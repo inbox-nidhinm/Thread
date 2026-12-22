@@ -103,7 +103,7 @@ enum Creations {
 
     /// Moves a file or folder so that an open project inside it follows:
     /// `NSDocument` is told of a coordinated move and keeps its file.
-    static func coordinatedMove(_ from: URL, to: URL) throws {
+    nonisolated static func coordinatedMove(_ from: URL, to: URL) throws {
         var failure: Error?
         var coordinationError: NSError?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: from, options: .forMoving,

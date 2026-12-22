@@ -15,6 +15,17 @@ public enum Timecode {
         return String(format: "%02lld:%02lld:%02lld:%02lld", seconds / 3600, (seconds / 60) % 60, seconds % 60, f)
     }
 
+    /// A time in whole seconds, as the ruler and the playhead say it: `8s`,
+    /// then `1:08` past a minute and `1:02:08` past an hour.
+    public static func brief(_ seconds: Double) -> String {
+        // A hair over, so a time worked out in floating point just under a
+        // second still reads as that second.
+        let whole = Int64(max(0, seconds + 1e-6))
+        if whole < 60 { return "\(whole)s" }
+        if whole < 3600 { return String(format: "%lld:%02lld", whole / 60, whole % 60) }
+        return String(format: "%lld:%02lld:%02lld", whole / 3600, (whole / 60) % 60, whole % 60)
+    }
+
     /// A typed timecode, as editors take one: parts split by colons,
     /// semicolons or full stops count from the right (frames, seconds,
     /// minutes, hours), and bare digits fill pairs from the right, so `112`

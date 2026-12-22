@@ -21,14 +21,17 @@ final class TimelineNSView: NSView {
     let editor: EditorModel
     let menus: MenuHost
 
-    /// The time at the clips' left edge, in seconds.
+    /// The time at `timeLeft`, a little in from the clips' left edge, in
+    /// seconds.
     private var leftTime: Double = 0
     /// How far the tracks are scrolled up, in points.
     private var scrollY: CGFloat = 0
 
     /// What a press and drag is doing.
     private enum Drag {
-        case scrub
+        /// `grip`: how far the playhead is from the pointer that took hold
+        /// of its pill, so it does not jump.
+        case scrub(grip: CGFloat)
         case move(grabbed: UUID, kind: TrackKind, track: Int, ids: Set<UUID>, start: NSPoint, startTime: Rational)
         /// `alone`: with Option, the clip without its linked clips (J and
         /// L cuts).
@@ -151,7 +154,7 @@ final class TimelineNSView: NSView {
     private func keepPlayheadInView() {
         guard editor.isPlaying, drag == nil else { return }
         let x = self.x(editor.playhead)
-        if x > bounds.maxX - Theme.space8 || x < clipsLeft {
+        if x > rulerRight - Theme.space8 || x < clipsLeft {
             leftTime = max(0, editor.playhead.seconds - 0.05 * Double(clipsWidth / pps))
         }
     }
@@ -163,12 +166,16 @@ final class TimelineNSView: NSView {
     private var rate: FrameRate { editor.rate }
     private var clipsLeft: CGFloat { Theme.trackHeader }
     private var clipsWidth: CGFloat { max(bounds.width - clipsLeft, 1) }
+    /// Where `leftTime` is.
+    private var timeLeft: CGFloat { clipsLeft + Theme.timelineLead }
+    /// Where the ruler ends and snapping and the zoom begin.
+    private var rulerRight: CGFloat { bounds.width - Theme.timelineTools }
 
-    func x(_ time: Rational) -> CGFloat { clipsLeft + CGFloat(time.seconds - leftTime) * pps }
+    func x(_ time: Rational) -> CGFloat { timeLeft + CGFloat(time.seconds - leftTime) * pps }
 
     /// The frame nearest to a point's x.
     private func time(atX x: CGFloat) -> Rational {
-        let seconds = max(0, leftTime + Double((x - clipsLeft) / pps))
+        let seconds = max(0, leftTime + Double((x - timeLeft) / pps))
         return frames(seconds)
     }
 
@@ -246,7 +253,7 @@ final class TimelineNSView: NSView {
     private func clip(at point: NSPoint) -> (Clip, Row)? {
         guard point.x >= clipsLeft, let row = row(at: point) else { return nil }
         let track = sequence.tracks(row.kind)[row.index]
-        let t = leftTime + Double((point.x - clipsLeft) / pps)
+        let t = leftTime + Double((point.x - timeLeft) / pps)
         guard let clip = track.clips.first(where: { $0.start.seconds <= t && t < $0.end.seconds }) else { return nil }
         return (clip, row)
     }
@@ -405,7 +412,7 @@ final class TimelineNSView: NSView {
         // The clips.
         context.saveGState()
         context.clip(to: NSRect(x: clipsLeft, y: Theme.ruler, width: clipsWidth, height: bounds.height))
-        let visibleStart = leftTime, visibleEnd = leftTime + Double(clipsWidth / pps)
+        let visibleStart = leftTime - Double(Theme.timelineLead / pps), visibleEnd = leftTime + Double(clipsWidth / pps)
         let lit = currentLitEdges(sequence)
         for row in rows where row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
             let track = sequence.tracks(row.kind)[row.index]
@@ -917,54 +924,79 @@ final class TimelineNSView: NSView {
         context.fillPath()
     }
 
-    /// Tick marks and timecodes, at a step that leaves room for each label.
+    /// Twine's ruler: times in the middle of the strip, whole seconds apart,
+    /// with dots between, and a line where the sequence ends.
     private func drawRuler(context: CGContext) {
         color(Theme.surfaceSunken).setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: Theme.ruler).fill()
-        color(Theme.borderHairline).setFill()
-        NSRect(x: 0, y: Theme.ruler - Theme.hairline, width: bounds.width, height: Theme.hairline).fill()
-
-        let frame = rate.frameDuration.seconds
-        let steps: [Double] = [frame, frame * 2, frame * 5, frame * 10, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
-        let labelWidth: CGFloat = Theme.space44 * 2
-        let step = steps.first { CGFloat($0) * pps >= labelWidth } ?? 3600
-        let minor = step >= 1 ? step / 5 : max(frame, step / 5)
-        let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.ruler, .foregroundColor: color(Theme.inkSecondary)]
 
         context.saveGState()
-        context.clip(to: NSRect(x: clipsLeft, y: 0, width: clipsWidth, height: Theme.ruler))
-        let visibleEnd = leftTime + Double(clipsWidth / pps)
-        var t = (leftTime / minor).rounded(.down) * minor
-        color(Theme.borderControl).setFill()
-        while t <= visibleEnd {
-            let px = clipsLeft + CGFloat(t - leftTime) * pps
-            let isMajor = abs((t / step).rounded() * step - t) < frame / 4
-            let h: CGFloat = isMajor ? Theme.space8 : Theme.space4
-            NSRect(x: px, y: Theme.ruler - h, width: Theme.hairline, height: h).fill()
-            if isMajor {
-                let label = Timecode.string(frames(t), rate: rate) as NSString
-                label.draw(at: NSPoint(x: px + Theme.space4, y: Theme.space3), withAttributes: attributes)
-                color(Theme.borderControl).setFill()
+        context.clip(to: NSRect(x: clipsLeft, y: 0, width: max(rulerRight - clipsLeft, 0), height: Theme.ruler))
+        let end = x(sequence.duration)
+        if end < rulerRight {
+            color(Theme.pastTheEnd).setFill()
+            NSRect(x: max(end, clipsLeft), y: 0, width: rulerRight - max(end, clipsLeft), height: Theme.ruler).fill()
+        }
+        let steps: [Double] = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
+        let step = steps.first { CGFloat($0) * pps >= Theme.rulerStep } ?? 7200
+        let minor = step / 5
+        let mid = Theme.ruler / 2
+        let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.ruler, .foregroundColor: color(Theme.inkTertiary)]
+        let dots = color(Theme.inkTertiary).withAlphaComponent(color(Theme.inkTertiary).alphaComponent * Theme.rulerDotOpacity)
+        // By counting, not adding, so a long ruler does not drift. One step
+        // to each side, for times half in view.
+        let first = max(0, Int(((leftTime - Double(Theme.timelineLead / pps)) / minor).rounded(.down)) - 5)
+        let last = Int(((leftTime + Double(clipsWidth / pps)) / minor).rounded(.up)) + 5
+        for i in first...max(first, last) {
+            let px = timeLeft + CGFloat(Double(i) * minor - leftTime) * pps
+            if i.isMultiple(of: 5) {
+                let label = Timecode.brief(Double(i / 5) * step) as NSString
+                let size = label.size(withAttributes: attributes)
+                label.draw(at: NSPoint(x: px - size.width / 2, y: mid - size.height / 2), withAttributes: attributes)
+            } else {
+                dots.setFill()
+                let side = Theme.rulerDot
+                NSBezierPath(ovalIn: NSRect(x: px - side / 2, y: mid - side / 2, width: side, height: side)).fill()
             }
-            t += minor
+        }
+        if sequence.duration > .zero {
+            color(Theme.inkTertiary).setFill()
+            NSRect(x: end - Theme.playheadLine / 2, y: 0, width: Theme.playheadLine, height: Theme.ruler).fill()
         }
         context.restoreGState()
+
+        color(Theme.borderHairline).setFill()
+        NSRect(x: 0, y: Theme.ruler - Theme.hairline, width: bounds.width, height: Theme.hairline).fill()
+        NSRect(x: clipsLeft - Theme.hairline, y: 0, width: Theme.hairline, height: Theme.ruler).fill()
     }
 
+    /// The playhead's pill, whole while the playhead is in view: at either
+    /// end it is pushed in, and the line still marks the time. Nil out of
+    /// view.
+    private func playheadPill() -> NSRect? {
+        let px = x(editor.playhead)
+        guard px >= clipsLeft - 1, px <= rulerRight else { return nil }
+        let width = playheadTime.size(withAttributes: [.font: TimelineType.playhead]).width + Theme.playheadPillPad * 2
+        return NSRect(x: min(max(px - width / 2, clipsLeft), rulerRight - width), y: (Theme.ruler - Theme.playheadPill) / 2,
+                      width: width, height: Theme.playheadPill)
+    }
+
+    private var playheadTime: NSString { Timecode.brief(editor.playhead.seconds) as NSString }
+
+    /// Twine's playhead: a line from the ruler down, and a pill on it with
+    /// the time in whole seconds.
     private func drawPlayhead() {
         let px = x(editor.playhead)
         guard px >= clipsLeft - 1, px <= bounds.maxX + 1 else { return }
         color(Theme.inkAccent).setFill()
-        NSRect(x: px - Theme.playheadLine / 2, y: 0, width: Theme.playheadLine, height: bounds.height).fill()
-        let head = NSBezierPath()
-        let w = Theme.playheadHead
-        head.move(to: NSPoint(x: px - w / 2, y: 0))
-        head.line(to: NSPoint(x: px + w / 2, y: 0))
-        head.line(to: NSPoint(x: px + w / 2, y: Theme.ruler - w))
-        head.line(to: NSPoint(x: px, y: Theme.ruler - w / 2))
-        head.line(to: NSPoint(x: px - w / 2, y: Theme.ruler - w))
-        head.close()
-        head.fill()
+        let top = px <= rulerRight ? Theme.ruler / 2 : Theme.ruler
+        NSRect(x: px - Theme.playheadLine / 2, y: top, width: Theme.playheadLine, height: bounds.height - top).fill()
+        guard let pill = playheadPill() else { return }
+        color(Theme.fillAccent).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
+        let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.playhead, .foregroundColor: color(Theme.inkOnAccent)]
+        let size = playheadTime.size(withAttributes: attributes)
+        playheadTime.draw(at: NSPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2), withAttributes: attributes)
     }
 
     private func color(_ c: Color) -> NSColor { NSColor(c) }
@@ -1044,6 +1076,10 @@ final class TimelineNSView: NSView {
                 return
             }
         }
+        if p.y < Theme.ruler, p.x >= clipsLeft, p.x <= rulerRight, marker(at: p) == nil, let pill = playheadPill(), pill.contains(p) {
+            Cursors.hand.set()
+            return
+        }
         Cursors.arrow.set()
     }
 
@@ -1059,11 +1095,18 @@ final class TimelineNSView: NSView {
             needsDisplay = true
             return
         }
-        if p.y < Theme.ruler, p.x >= clipsLeft {
+        if p.y < Theme.ruler {
+            // Under the play controls and the zoom there is no ruler.
+            guard p.x >= clipsLeft, p.x <= rulerRight else { return }
             editor.selectMarker(nil)
-            drag = .scrub
             if editor.isPlaying { editor.isPlaying = false }
-            editor.setPlayhead(time(atX: p.x))
+            if let pill = playheadPill(), pill.contains(p) {
+                drag = .scrub(grip: x(editor.playhead) - p.x)
+            } else {
+                drag = .scrub(grip: 0)
+                editor.setPlayhead(time(atX: p.x))
+            }
+            Cursors.handGrabbed.set()
             return
         }
         if p.x < clipsLeft {
@@ -1129,8 +1172,9 @@ final class TimelineNSView: NSView {
         guard let drag else { return }
         autoscroll(with: event)
         switch drag {
-        case .scrub:
-            editor.setPlayhead(time(atX: p.x))
+        case .scrub(let grip):
+            editor.setPlayhead(time(atX: p.x + grip))
+            Cursors.handGrabbed.set()
         case .move(_, let kind, let track, let ids, let start, _):
             var offset = frames(Double((p.x - start.x) / pps))
             // Snap the moving clips' edges to the others' and the playhead.
@@ -1422,18 +1466,18 @@ final class TimelineNSView: NSView {
 
     /// Zooms keeping the time under `x` where it is.
     func zoom(by factor: CGFloat, around px: CGFloat? = nil) {
-        let anchorX = px.map { max($0, clipsLeft) } ?? x(editor.playhead)
-        let anchorTime = leftTime + Double((anchorX - clipsLeft) / pps)
+        let anchorX = px.map { max($0, timeLeft) } ?? x(editor.playhead)
+        let anchorTime = leftTime + Double((anchorX - timeLeft) / pps)
         let next = min(max(pps * factor, EditorModel.zoomRange.lowerBound), EditorModel.zoomRange.upperBound)
         editor.pointsPerSecond = next
-        leftTime = max(0, anchorTime - Double((anchorX - clipsLeft) / next))
+        leftTime = max(0, anchorTime - Double((anchorX - timeLeft) / next))
         needsDisplay = true
     }
 
     /// The whole sequence in view.
     func zoomToFit() {
         let length = max(editor.sequence.duration.seconds, 1)
-        editor.pointsPerSecond = min(max((clipsWidth - Theme.space44) / CGFloat(length), EditorModel.zoomRange.lowerBound),
+        editor.pointsPerSecond = min(max((rulerRight - timeLeft - Theme.space44) / CGFloat(length), EditorModel.zoomRange.lowerBound),
                                      EditorModel.zoomRange.upperBound)
         leftTime = 0
         needsDisplay = true

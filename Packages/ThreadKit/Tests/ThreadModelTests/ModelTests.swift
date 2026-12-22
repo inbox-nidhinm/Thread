@@ -106,4 +106,15 @@ import Testing
         #expect(Timecode.clock(Rational(625, 10)) == "1:02.5")
         #expect(Timecode.clock(Rational(3725)) == "1:02:05.0")
     }
+
+    @Test func brief() {
+        #expect(Timecode.brief(0) == "0s")
+        #expect(Timecode.brief(1.96) == "1s")
+        #expect(Timecode.brief(59.99) == "59s")
+        #expect(Timecode.brief(65) == "1:05")
+        #expect(Timecode.brief(3600) == "1:00:00")
+        #expect(Timecode.brief(3728.5) == "1:02:08")
+        // 24 frames of 1/24, added up, fall just short of a second.
+        #expect(Timecode.brief((0..<24).reduce(0) { sum, _ in sum + 1.0 / 24 }) == "1s")
+    }
 }

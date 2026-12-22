@@ -38,8 +38,8 @@ private struct PlayerSurface: NSViewRepresentable {
     func updateNSView(_ view: ViewerNSView, context: Context) {}
 }
 
-/// The tools, on a floating bar, as Twine's Design tools: Select and Blade,
-/// then Snapping. One highlight slides to the tool in hand.
+/// The tools, on a floating bar, as Twine's Design tools. One highlight
+/// slides to the tool in hand. Snapping is by the timeline's zoom.
 struct ToolBar: View {
     @Bindable var editor: EditorModel
 
@@ -50,13 +50,6 @@ struct ToolBar: View {
                           size: Theme.modeButton, iconBox: Theme.icon) {
                     editor.tool = tool
                 }
-            }
-            Rectangle()
-                .fill(Theme.borderHairline)
-                .frame(width: Theme.hairline, height: Theme.iconRow)
-            BarButton(icon: .magnet, help: editor.snapping ? "Snapping is on (N)" : "Snapping is off (N)", isOn: editor.snapping,
-                      size: Theme.modeButton, iconBox: Theme.icon) {
-                editor.snapping.toggle()
             }
         }
         .padding(Theme.menuPad)

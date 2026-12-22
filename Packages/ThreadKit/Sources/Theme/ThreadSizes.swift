@@ -70,8 +70,10 @@ extension Theme {
     public static let clipTagTop: CGFloat = 4
     /// The opacity of a hidden or muted track's clips (opacity/disabled).
     public static let disabledOpacity: CGFloat = 0.4
-    /// width/track-header: the track headers' column, left of the clips.
-    public static let trackHeader: CGFloat = 120
+    /// The track headers' column, left of the clips: wide enough for the
+    /// play controls over it, and as wide as the media library, so the two
+    /// line up (the user, 22 December 2026; width/track-header, 120, before).
+    public static let trackHeader: CGFloat = panelWidth
     /// size/button-xs and radius/button-xs: a track header's switches.
     public static let trackSwitch: CGFloat = 24
     public static let radiusTrackSwitch: CGFloat = 6
@@ -112,19 +114,27 @@ extension Theme {
 
     // MARK: Timeline, not in Thread DS yet
 
-    /// The ruler above the tracks.
-    public static let ruler: CGFloat = 24
+    /// The strip above the tracks, as Twine's: play controls, the ruler,
+    /// then snapping and zoom, in a block this wide.
+    public static let ruler: CGFloat = 44
+    public static let timelineTools: CGFloat = 144
+    /// From the track headers to time zero, so 0s and the playhead's pill
+    /// have room there.
+    public static let timelineLead: CGFloat = 24
+    /// The ruler's dots between its times, and the playhead's pill: its
+    /// height and the room either side of the time.
+    public static let rulerDot: CGFloat = 2.5
+    public static let rulerDotOpacity: CGFloat = 0.7
+    public static let playheadPill: CGFloat = 22
+    public static let playheadPillPad: CGFloat = 11
+    /// The least room between two times on the ruler.
+    public static let rulerStep: CGFloat = 64
     /// The line between video and audio tracks.
     public static let trackDivider: CGFloat = 6
-    /// The timeline's bar above the ruler: timecode, transport, zoom.
-    public static let timelineHead: CGFloat = 40
     /// How near a clip's edge the pointer must be to trim it.
     public static let trimReach: CGFloat = 6
-    /// The playhead's line and its head on the ruler.
+    /// The playhead's line.
     public static let playheadLine: CGFloat = 1
-    public static let playheadHead: CGFloat = 10
-    /// The big timecode in the timeline's bar.
-    public static let timecode = Font.system(size: 15, weight: .medium).monospacedDigit()
 }
 
 /// The type the timeline draws itself with (an AppKit view, which takes
@@ -136,4 +146,6 @@ public enum TimelineType {
     /// Thread/Label/M Medium.
     public static let trackName = NSFont.systemFont(ofSize: 11, weight: .medium)
     public static let ruler = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    /// The time in the playhead's pill.
+    public static let playhead = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
 }

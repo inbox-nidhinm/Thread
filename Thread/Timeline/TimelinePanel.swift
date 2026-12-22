@@ -2,61 +2,64 @@ import SwiftUI
 import Theme
 import ThreadModel
 
-/// The bottom panel: a bar with the playhead's timecode, the transport and
-/// the zoom, over the timeline itself.
+/// The bottom panel, as Twine's timeline (the user, 22 December 2026): one
+/// strip with the play controls over the track headers, the ruler, then
+/// snapping and the zoom, over the tracks. The ruler is the canvas's own;
+/// the controls lie over its two ends.
 struct TimelinePanel: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            bar
-            PanelDivider()
-            TimelineCanvas(editor: editor)
+        TimelineCanvas(editor: editor)
+            .overlay(alignment: .topLeading) {
+                transport
+                    .frame(width: Theme.trackHeader - Theme.hairline, height: Theme.ruler - Theme.hairline)
+            }
+            .overlay(alignment: .topTrailing) {
+                tools
+                    .frame(width: Theme.timelineTools, height: Theme.ruler - Theme.hairline)
+                    .background(Theme.surfaceSunken)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Theme.borderHairline).frame(width: Theme.hairline)
+                    }
+            }
+    }
+
+    private var transport: some View {
+        HStack(spacing: Theme.transportGap) {
+            button(.jumpStart, "Go to Start (Home)") {
+                editor.isPlaying = false
+                editor.setPlayhead(.zero)
+            }
+            button(.stepBack, "Previous Frame (←)") { editor.step(-1) }
+            button(editor.isPlaying ? .pause : .play, editor.isPlaying ? "Pause (Space)" : "Play (Space)", lit: editor.isPlaying) {
+                editor.togglePlay()
+            }
+            button(.stepForward, "Next Frame (→)") { editor.step(1) }
+            button(.jumpEnd, "Go to End (End)") {
+                editor.isPlaying = false
+                editor.setPlayhead(editor.sequenceEnd)
+            }
         }
     }
 
-    private var bar: some View {
-        ZStack {
-            HStack(spacing: Theme.space8) {
-                Text(Timecode.string(editor.playhead, rate: editor.rate))
-                    .font(Theme.timecode)
-                    .foregroundStyle(Theme.inkPrimary)
-                    .help("The playhead's place: hours, minutes, seconds and frames")
-                Text(Self.format(editor.sequence.format))
-                    .font(ThemeFont.caption)
-                    .foregroundStyle(Theme.inkTertiary)
-                Spacer(minLength: 0)
-                IconButton(icon: .zoomOut, help: "Zoom Out (⌘-)") { editor.timelineView?.zoom(by: 0.5) }
-                IconButton(icon: .fitToScreen, help: "Zoom to Fit (⇧Z)") { editor.timelineView?.zoomToFit() }
-                IconButton(icon: .zoomIn, help: "Zoom In (⌘=)") { editor.timelineView?.zoom(by: 2) }
+    private var tools: some View {
+        HStack(spacing: Theme.transportGap) {
+            BarButton(icon: .magnet, help: editor.snapping ? "Snapping is on (N)" : "Snapping is off (N)", isOn: editor.snapping,
+                      size: Theme.transportButton, iconBox: Theme.transportIcon, onFill: Theme.fillHighlight) {
+                editor.snapping.toggle()
             }
-            HStack(spacing: Theme.transportGap) {
-                IconButton(icon: .jumpStart, help: "Go to Start (Home)", size: Theme.transportButton, iconBox: Theme.transportIcon) {
-                    editor.isPlaying = false
-                    editor.setPlayhead(.zero)
-                }
-                IconButton(icon: .stepBack, help: "Previous Frame (←)", size: Theme.transportButton, iconBox: Theme.transportIcon) {
-                    editor.step(-1)
-                }
-                IconButton(icon: editor.isPlaying ? .pause : .play, help: editor.isPlaying ? "Pause (Space)" : "Play (Space)",
-                           size: Theme.transportButton, iconBox: Theme.transportIcon) {
-                    editor.togglePlay()
-                }
-                IconButton(icon: .stepForward, help: "Next Frame (→)", size: Theme.transportButton, iconBox: Theme.transportIcon) {
-                    editor.step(1)
-                }
-                IconButton(icon: .jumpEnd, help: "Go to End (End)", size: Theme.transportButton, iconBox: Theme.transportIcon) {
-                    editor.isPlaying = false
-                    editor.setPlayhead(editor.sequenceEnd)
-                }
-            }
+            Rectangle()
+                .fill(Theme.borderHairline)
+                .frame(width: Theme.hairline, height: Theme.iconRow)
+                .padding(.horizontal, Theme.space4)
+            button(.zoomOut, "Zoom Out (⌘-)") { editor.timelineView?.zoom(by: 0.5) }
+            button(.fitToScreen, "Zoom to Fit (⇧Z)") { editor.timelineView?.zoomToFit() }
+            button(.zoomIn, "Zoom In (⌘=)") { editor.timelineView?.zoom(by: 2) }
         }
-        .padding(.horizontal, Theme.panelPad)
-        .frame(height: Theme.timelineHead)
     }
 
-    /// "1920 × 1080 · 25 · HDR HLG"
-    static func format(_ f: SequenceFormat) -> String {
-        "\(f.width) × \(f.height) · \(f.frameRate) fps · \(f.dynamicRange.label)"
+    private func button(_ icon: Icon, _ help: String, lit: Bool = false, _ action: @escaping () -> Void) -> some View {
+        BarButton(icon: icon, help: help, size: Theme.transportButton, iconBox: Theme.transportIcon, lit: lit, action: action)
     }
 }

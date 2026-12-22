@@ -473,34 +473,46 @@ final class Library {
     }
 
     /// A project's folder and file are renamed together. An open project
-    /// follows, as the moves are coordinated.
-    func rename(_ item: Item, to newName: String) {
+    /// follows, as the moves are coordinated. They are made in the
+    /// background: the second waits until the open project has heard of the
+    /// first, on the main thread, so made there they froze the app with the
+    /// folder renamed and the file not (22 December 2026). `failed` is given
+    /// what stopped it; without it, Home says so.
+    func rename(_ item: Item, to newName: String, failed: ((String) -> Void)? = nil) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != item.name, !trimmed.contains("/"), !trimmed.hasPrefix(".") else { return }
-        let fm = FileManager.default
         let ownFolder = item.container != item.url
         let parent = item.container.deletingLastPathComponent()
-        let newContainer = ownFolder ? parent.appendingPathComponent(trimmed, isDirectory: true)
+        let target = ownFolder ? parent.appendingPathComponent(trimmed, isDirectory: true)
             : parent.appendingPathComponent(trimmed).appendingPathExtension(ProjectFormat.fileExtension)
-        guard !fm.fileExists(atPath: newContainer.path) else {
-            return say("There is already a project called \u{201C}\(trimmed)\u{201D} here.")
+        guard !FileManager.default.fileExists(atPath: target.path) else {
+            let problem = "There is already a project called \u{201C}\(trimmed)\u{201D} here."
+            if let failed { failed(problem) } else { say(problem) }
+            return
         }
-        do {
-            if ownFolder {
-                try Creations.coordinatedMove(item.container, to: newContainer)
-                let inside = newContainer.appendingPathComponent(item.url.lastPathComponent)
-                let renamed = newContainer.appendingPathComponent(trimmed).appendingPathExtension(ProjectFormat.fileExtension)
-                try Creations.coordinatedMove(inside, to: renamed)
-                carry(from: item.url, to: renamed)
-            } else {
-                try Creations.coordinatedMove(item.url, to: newContainer)
-                carry(from: item.url, to: newContainer)
+        let (old, container) = (item.url, item.container)
+        let inside = target.appendingPathComponent(old.lastPathComponent)
+        let new = ownFolder ? target.appendingPathComponent(trimmed).appendingPathExtension(ProjectFormat.fileExtension) : target
+        Task {
+            do {
+                try await Task.detached {
+                    try Creations.coordinatedMove(container, to: target)
+                    if ownFolder { try Creations.coordinatedMove(inside, to: new) }
+                }.value
+                carry(from: old, to: new)
+            } catch {
+                NSApp.presentError(error)
             }
-        } catch {
-            NSApp.presentError(error)
+            OpenProjects.shared.noteRenamed()
+            refresh()
         }
-        OpenProjects.shared.noteRenamed()
-        refresh()
+    }
+
+    /// Renames an open project from its own tab.
+    func rename(_ document: ProjectDocument, to newName: String, failed: @escaping (String) -> Void) {
+        guard let url = document.fileURL else { return }
+        rename(Item(url: url, container: Creations.container(of: url), modified: Date(), thumbnail: nil, folder: nil),
+               to: newName, failed: failed)
     }
 
     /// Beside the original, with its folder and copied media.

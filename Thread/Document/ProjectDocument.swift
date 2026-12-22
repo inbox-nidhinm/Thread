@@ -37,9 +37,23 @@ final class ProjectDocument: NSDocument {
         editor.refreshMissing()
     }
 
+    /// The file was renamed or moved, from Home, the title or the Finder:
+    /// the tab and the title read the name again.
+    nonisolated override var fileURL: URL? {
+        didSet { if fileURL != oldValue { Task { @MainActor in OpenProjects.shared.noteRenamed() } } }
+    }
+
     /// The project's name, as the home screen and the tab show it.
     var name: String {
         fileURL?.deletingPathExtension().lastPathComponent ?? displayName
+    }
+
+    /// The Home folder it is in, or All Projects at the top, as Home names
+    /// them.
+    var folderName: String {
+        guard let fileURL else { return "" }
+        let parent = Creations.container(of: fileURL).deletingLastPathComponent().standardizedFileURL
+        return parent.path == Creations.folder.path ? "All Projects" : parent.lastPathComponent
     }
 
     /// Saves whatever is not saved yet, then closes and runs `then`. If the

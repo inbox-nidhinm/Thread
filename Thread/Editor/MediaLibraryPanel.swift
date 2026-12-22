@@ -13,6 +13,8 @@ struct MediaLibraryPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ProjectTitle(editor: editor)
+            PanelDivider()
             header
             PanelDivider()
             if editor.project.media.isEmpty {
