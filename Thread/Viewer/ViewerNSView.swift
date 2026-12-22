@@ -44,7 +44,6 @@ final class ViewerNSView: NSView {
     /// being read, the screen keeps it rather than going black.
     private var drawnTime: Rational?
     private var drawnRange: DynamicRange?
-    private var hasDrawn = false
 
     init(editor: EditorModel, drivesClock: Bool = true) {
         self.editor = editor
@@ -247,9 +246,15 @@ final class ViewerNSView: NSView {
             if let turn = turn(of: url) { image = image.oriented(Self.orientation(turn)) }
             return image
         }
-        // A frame still being read: keep what is on screen, unless the
-        // screen shows nothing yet.
-        if !complete, hasDrawn, !force { return }
+        // A frame still being read: keep what is on screen (the layer's own
+        // black before the first picture), even when made to draw. SwiftUI
+        // lays this view out on every playhead move, and drawing what was
+        // ready then flashed black or the track underneath. Forgetting the
+        // time makes sure the whole picture is drawn once it is in.
+        guard complete else {
+            drawnTime = nil
+            return
+        }
 
         let isHDR = format.dynamicRange.isHDR
         let space = CGColorSpace(name: isHDR ? CGColorSpace.extendedLinearITUR_2020 : CGColorSpace.sRGB)!
@@ -265,9 +270,8 @@ final class ViewerNSView: NSView {
         _ = try? context.startTask(toRender: picture, to: destination)
         buffer.present(drawable)
         buffer.commit()
-        drawnTime = complete ? time : nil
+        drawnTime = time
         drawnRange = format.dynamicRange
-        hasDrawn = true
     }
 
     // MARK: Pictures
