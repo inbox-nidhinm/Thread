@@ -41,6 +41,9 @@ public enum SequenceChange: Sendable {
     /// The clips' speed, 1 being as shot; what follows moves by the change.
     case setSpeed(Set<UUID>, Rational)
     case setReversed(Set<UUID>, Bool)
+    /// Picture clips' places in the frame, each its own, and what the step
+    /// is called.
+    case setTransforms([UUID: ClipTransform], name: String)
     /// A 2 second hold of the frame at a time in a picture clip, inserted.
     case freezeFrame(UUID, at: Rational)
     /// Transitions put at clips' edges, each its own.
@@ -83,6 +86,7 @@ public enum SequenceChange: Sendable {
         case .addTrack: "Add Track"
         case .setSpeed: "Change Speed"
         case .setReversed(_, let on): on ? "Reverse Clip" : "Play Forwards"
+        case .setTransforms(_, let name): name
         case .freezeFrame: "Freeze Frame"
         case .addTransitions(let added): added.count == 1 ? "Add Transition" : "Add Transitions"
         case .updateTransition: "Change Transition"
@@ -166,6 +170,8 @@ public enum SequenceChange: Sendable {
             sequence.setSpeed(ids, speed, rate: rate)
         case .setReversed(let ids, let on):
             sequence.setReversed(ids, on)
+        case .setTransforms(let transforms, _):
+            sequence.updateClips(Set(transforms.keys)) { $0.transform = (transforms[$0.id] ?? $0.transform).held }
         case .freezeFrame(let id, let time):
             sequence.freezeFrame(id, at: time, rate: rate)
         case .addTransitions(let added):

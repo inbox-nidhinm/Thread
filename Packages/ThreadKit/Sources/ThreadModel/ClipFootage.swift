@@ -68,7 +68,7 @@ extension Clip {
         left.trimEnd(time - end)
         left.transitionOut = nil
         var right = Clip(mediaID: mediaID, start: start, sourceStart: sourceStart, duration: duration, linkID: nil, volume: volume,
-                         speed: speed, isReversed: isReversed, transitionIn: nil, transitionOut: transitionOut)
+                         speed: speed, isReversed: isReversed, transform: transform, transitionIn: nil, transitionOut: transitionOut)
         right.trimStart(time - start)
         return (left, right)
     }

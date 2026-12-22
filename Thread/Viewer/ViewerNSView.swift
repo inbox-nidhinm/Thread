@@ -74,9 +74,16 @@ final class ViewerNSView: NSView {
 
     // MARK: Following the editor
 
+    /// What is drawn: the sequence at the playhead, or as a drag on the
+    /// timeline would leave it, or at the Blade's line. The export panel's
+    /// preview keeps to the playhead.
+    private var shownSequence: EditSequence { drivesClock ? editor.viewedSequence : editor.sequence }
+    private var shownTime: Rational { drivesClock ? editor.viewedTime : editor.playhead }
+
     private func follow() {
         withObservationTracking {
-            _ = editor.sequence
+            _ = shownSequence
+            _ = shownTime
             _ = editor.project.media
             _ = editor.missing
             _ = editor.playhead
@@ -90,7 +97,7 @@ final class ViewerNSView: NSView {
                 // moment is drawn again from it.
                 if self.drawnProxies != ProxyLibrary.shared.version { self.drawnTime = nil }
                 // So is an edit, or a file lost or found, at the playhead.
-                if self.drawnSequence != self.editor.sequence || self.drawnMedia != self.editor.project.media
+                if self.drawnSequence != self.shownSequence || self.drawnMedia != self.editor.project.media
                     || self.drawnMissing != self.editor.missing { self.drawnTime = nil }
                 self.playingChanged()
                 self.draw()
@@ -241,8 +248,8 @@ final class ViewerNSView: NSView {
 
     private func draw(force: Bool = false) {
         guard window != nil, let context, let queue else { return }
-        let time = editor.playhead
-        let format = editor.sequence.format
+        let sequence = shownSequence, time = shownTime
+        let format = sequence.format
         let size = metalLayer.drawableSize
         guard size.width > 1, size.height > 1 else { return }
         if !force, drawnTime == time, drawnRange == format.dynamicRange { return }
@@ -251,7 +258,7 @@ final class ViewerNSView: NSView {
         // has the sequence's shape.
         let frame = CGRect(origin: .zero, size: size)
         let backwards = editor.isPlaying && editor.playRate < 0
-        let (picture, complete) = Compositor.picture(of: editor.sequence, at: time, frame: frame) { clip, time in
+        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
             // A missing file shows nothing, and is not waited for.
             guard let (url, kind) = file(of: clip) else { return CIImage.empty() }
             if kind == .image { return still(url) }
@@ -289,7 +296,7 @@ final class ViewerNSView: NSView {
         buffer.commit()
         drawnTime = time
         drawnProxies = ProxyLibrary.shared.version
-        drawnSequence = editor.sequence
+        drawnSequence = sequence
         drawnMedia = editor.project.media
         drawnMissing = editor.missing
         drawnRange = format.dynamicRange

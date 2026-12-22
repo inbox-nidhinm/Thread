@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 32
+    static let pushes = 40
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -56,6 +56,15 @@ enum VersionHistory {
             "Media: where copied files, proxies and the cache are kept. Thumbnails and waveforms are now saved, so a project opens with them ready.",
             "Location: move a project to a Home folder, anywhere on the Mac or to another disk, with its copied media.",
             "Collapse All Tracks and Expand All Tracks in a track header's menu. A double click on a header collapses or expands that track.",
+            "Transform and Crop in the inspector for picture clips: position, scale, rotation, opacity, flip and crop, in the viewer and in exports.",
+            "The viewer shows the frame under the Blade's line, and a clip being moved as it reaches the playhead.",
+            "The pointer across a video's thumbnail in the library scrubs it.",
+        ], fixes: [
+            "Scrubbing with sound on no longer freezes the app.",
+            "A jump to a new place shows its picture sooner: about 40% in 4K H.264, three times as fast in 4K ProRes.",
+            "Exports from 4K footage are much faster and no longer fill the Mac's memory.",
+            "Up to 2 GB of video frames are given back when a project closes, is out of sight for half a minute, or another app has been in front for a minute.",
+            "The timeline scrolls to three times the length of what is on it, no further.",
         ]),
         .init(date: "22 December 2026", title: "A tidier editor", features: [
             "The media library is as wide as the inspector, its list shows each file's picture, and its rows have more room between them.",

@@ -3,10 +3,11 @@ import Theme
 import ThreadEditing
 import ThreadModel
 
-/// The right panel: what is selected. Clips on the timeline show their
-/// place and their link; a file in the library shows what was read from it;
-/// with nothing selected, nothing. The project's settings are on a card of
-/// their own (`ProjectSettingsCard`), opened from the button at the foot.
+/// The right panel: what is selected. Clips on the timeline show what can be
+/// changed about them, not facts (the user, 22 December 2026); a file in the
+/// library shows what was read from it; with nothing selected, nothing. The
+/// project's settings are on a card of their own (`ProjectSettingsCard`),
+/// opened from the button at the foot.
 struct InspectorPanel: View {
     @Bindable var editor: EditorModel
 
@@ -27,16 +28,21 @@ struct InspectorPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch shown {
                 case .clips(let ids):
-                    ClipSection(editor: editor, ids: ids)
                     let clips = ids.compactMap { editor.sequence.clip($0) }
+                    let pictures = editor.pictureClips(ids)
+                    if !pictures.isEmpty {
+                        TransformSection(editor: editor, clips: pictures)
+                        PanelDivider()
+                        CropSection(editor: editor, clips: pictures)
+                    }
                     if let freeze = clips.first, clips.count == 1, freeze.isFreeze {
                         PanelDivider()
                         FreezeSection(editor: editor, clip: freeze)
                     } else {
                         let sound = editor.soundClips(ids)
                         if !sound.isEmpty {
-                            PanelDivider()
-                            SoundSection(editor: editor, clips: sound)
+                            if !pictures.isEmpty { PanelDivider() }
+                            SoundSection(editor: editor, ids: ids, clips: sound)
                         }
                         let timed = clips.filter { !$0.isFreeze && editor.asset($0.mediaID).map { $0.kind != .image } ?? false }
                         if !timed.isEmpty {
@@ -113,43 +119,127 @@ private struct Fact: View {
 
 // MARK: Clips
 
-private struct ClipSection: View {
+/// How the selected picture clips sit in the frame (the user, 22 December
+/// 2026, in place of the clip's facts): moved from the middle, sized, 100%
+/// being fitted in the frame, turned, see-through and mirrored. A field with
+/// several values reads Mixed, and `+10` typed in one changes each clip from
+/// its own.
+private struct TransformSection: View {
     let editor: EditorModel
-    let ids: Set<UUID>
+    let clips: [Clip]
+
+    private var ids: Set<UUID> { Set(clips.map(\.id)) }
 
     var body: some View {
-        let clips = ids.compactMap { id in editor.sequence.clip(id).map { (id, $0) } }.sorted { $0.1.start < $1.1.start }
-        let linked = editor.sequence.hasLinks(ids)
-        let kinds = Set(ids.compactMap { editor.sequence.place(of: $0)?.kind })
-        Section(title: clips.count == 1 ? "Clip" : "\(clips.count) Clips") {
-            if clips.count == 1 || (clips.count == 2 && linked && kinds.count == 2), let first = clips.first?.1 {
-                let rate = editor.rate
-                Fact(label: "File", value: editor.asset(first.mediaID)?.name ?? "Missing",
-                     tint: editor.missing.contains(first.mediaID) ? Theme.inkDanger : Theme.inkPrimary)
-                Fact(label: "Start", value: Timecode.string(first.start, rate: rate))
-                Fact(label: "Length", value: Timecode.string(first.duration, rate: rate))
-                Fact(label: "End", value: Timecode.string(first.end, rate: rate))
-                Fact(label: "From file", value: Timecode.string(first.sourceStart, rate: rate))
-                    .help("Where the clip starts in its file")
-            } else {
-                let start = clips.map(\.1.start).min() ?? .zero
-                let end = clips.map(\.1.end).max() ?? .zero
-                Fact(label: "From", value: Timecode.string(start, rate: editor.rate))
-                Fact(label: "To", value: Timecode.string(end, rate: editor.rate))
-            }
-            let stills = clips.allSatisfy { editor.asset($0.1.mediaID)?.kind == .image }
-            Fact(label: "Sound", value: linked ? "Linked" : stills ? "None" : kinds == [.video] ? "None or detached" : "Detached",
-                 tint: linked ? Theme.inkPrimary : Theme.inkSecondary)
-            HStack(spacing: Theme.space8) {
-                if linked {
-                    PanelButton(title: "Detach Audio") { editor.detachAudio(ids) }
-                        .help("Parts the picture from its sound, so each moves on its own (⌃⇧S)")
-                } else if kinds.count == 2 {
-                    PanelButton(title: "Link") { editor.link(ids) }
-                        .help("Joins the selected clips, so they move together")
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderRow(title: "Transform") {
+                if clips.contains(where: { !$0.transform.isIdentity }) {
+                    IconButton(icon: .undo, help: "Reset the transform and crop") {
+                        editor.setTransform(ids, "Reset Transform") { $0 = ClipTransform() }
+                    }
                 }
             }
-            .padding(.top, Theme.space8)
+            VStack(alignment: .leading, spacing: Theme.space4) {
+                LabeledRow(label: "Position") {
+                    TransformField(editor: editor, clips: clips, path: \.x, name: "Move", unit: "X")
+                        .help("How far right of the middle, in the sequence's pixels")
+                    TransformField(editor: editor, clips: clips, path: \.y, name: "Move", unit: "Y")
+                        .help("How far below the middle, in the sequence's pixels")
+                }
+                LabeledRow(label: "Scale") {
+                    TransformField(editor: editor, clips: clips, path: \.scale, name: "Change Scale", times: 100, suffix: "%",
+                                   accepts: { ClipTransform.scales.contains($0) })
+                        .help("100% fits the clip in the frame")
+                }
+                LabeledRow(label: "Rotation") {
+                    TransformField(editor: editor, clips: clips, path: \.rotation, name: "Rotate", suffix: "°")
+                        .help("Clockwise, about the clip's middle")
+                }
+                LabeledRow(label: "Opacity") {
+                    TransformField(editor: editor, clips: clips, path: \.opacity, name: "Change Opacity", times: 100, suffix: "%",
+                                   accepts: { (0...1).contains($0) })
+                        .help("100% is solid; lower shows the tracks below")
+                }
+                LabeledRow(label: "Flip") {
+                    flip(.flipHorizontal, "Flip left to right", clips.allSatisfy(\.transform.isFlippedHorizontally)) {
+                        $0.setFlippedHorizontally($1)
+                    }
+                    flip(.flipVertical, "Flip top to bottom", clips.allSatisfy(\.transform.isFlippedVertically)) {
+                        $0.setFlippedVertically($1)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .gridBody()
+            .padding(.bottom, Theme.panelPad)
+        }
+    }
+
+    /// Lit while every clip is mirrored; with some mirrored and some not, a
+    /// click mirrors them all.
+    private func flip(_ icon: Icon, _ help: String, _ on: Bool, _ set: @escaping (inout ClipTransform, Bool) -> Void) -> some View {
+        BarButton(icon: icon, help: help, isOn: on, size: Theme.control, iconBox: Theme.iconRow, onFill: Theme.fillHighlight) {
+            editor.setTransform(ids, "Flip") { set(&$0, !on) }
+        }
+    }
+}
+
+/// How much of the picture is cut away from each side.
+private struct CropSection: View {
+    let editor: EditorModel
+    let clips: [Clip]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderRow(title: "Crop") {}
+            VStack(spacing: Theme.space8) {
+                HStack(spacing: Theme.space8) {
+                    side(.sideLeft, \.cropLeft, against: \.cropRight, "left")
+                    side(.sideRight, \.cropRight, against: \.cropLeft, "right")
+                }
+                HStack(spacing: Theme.space8) {
+                    side(.sideTop, \.cropTop, against: \.cropBottom, "top")
+                    side(.sideBottom, \.cropBottom, against: \.cropTop, "bottom")
+                }
+            }
+            .gridBody()
+            .padding(.bottom, Theme.panelPad)
+        }
+    }
+
+    /// A side stops where the opposite one is, for every clip.
+    private func side(_ icon: Icon, _ path: WritableKeyPath<ClipTransform, Double>, against other: KeyPath<ClipTransform, Double>,
+                      _ name: String) -> some View {
+        let room = 1 - (clips.map { $0.transform[keyPath: other] }.max() ?? 0)
+        return TransformField(editor: editor, clips: clips, path: path, name: "Crop", icon: icon, times: 100, suffix: "%",
+                              accepts: { $0 >= 0 && $0 <= room + 1e-9 })
+            .help("Cut away from the \(name)")
+    }
+}
+
+/// One number of the selected clips' transforms.
+private struct TransformField: View {
+    let editor: EditorModel
+    let clips: [Clip]
+    let path: WritableKeyPath<ClipTransform, Double>
+    /// The undo step's name.
+    let name: String
+    var unit = ""
+    var icon: Icon?
+    /// How the number is shown: 100 for a share as a percentage.
+    var times = 1.0
+    var suffix = ""
+    var accepts: (Double) -> Bool = { _ in true }
+
+    var body: some View {
+        let ids = Set(clips.map(\.id))
+        let values = clips.map { $0.transform[keyPath: path] }
+        UnitField(unit: unit, icon: icon, value: values[0] * times, decimals: 1, suffix: suffix, step: 1,
+                  accepts: { accepts($0 / times) }, mixed: Set(values).count > 1,
+                  commitEach: { change in
+                      editor.setTransform(ids, name) { $0[keyPath: path] = change($0[keyPath: path] * times) / times }
+                  }) { v in
+            editor.setTransform(ids, name) { $0[keyPath: path] = v / times }
         }
     }
 }
@@ -162,18 +252,31 @@ private struct ClipSection: View {
 /// simple (the user, 22 December 2026).
 private struct SoundSection: View {
     let editor: EditorModel
+    /// The selection, which Detach Audio and Link act on.
+    let ids: Set<UUID>
+    /// Its sound.
     let clips: [Clip]
 
     var body: some View {
-        let ids = Set(clips.map(\.id))
+        let sounds = Set(clips.map(\.id))
+        let linked = editor.sequence.hasLinks(ids)
         Section(title: "Sound") {
             LabeledRow(label: "Volume") {
                 UnitField(value: (clips[0].volume * 100).rounded(), suffix: "%", step: 1,
                           accepts: { $0 >= 0 && $0 <= Clip.loudest * 100 },
                           mixed: Set(clips.map(\.volume)).count > 1) {
-                    editor.setVolume(ids, $0 / 100)
+                    editor.setVolume(sounds, $0 / 100)
                 }
                 .help("How loud the sound is: 100% as the file has it, 0% silent, up to 200%")
+            }
+            if linked {
+                PanelButton(title: "Detach Audio") { editor.detachAudio(ids) }
+                    .help("Parts the picture from its sound, so each moves on its own (⌃⇧S)")
+                    .padding(.top, Theme.space8)
+            } else if !editor.pictureClips(ids).isEmpty, !sounds.isDisjoint(with: ids) {
+                PanelButton(title: "Link") { editor.link(ids) }
+                    .help("Joins the selected clips, so they move together")
+                    .padding(.top, Theme.space8)
             }
         }
     }

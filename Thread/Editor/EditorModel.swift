@@ -101,7 +101,20 @@ final class EditorModel {
     /// The files selected in the media library.
     var selectedMedia = Set<UUID>()
     /// Where the playhead is, in the sequence.
-    var playhead: Rational = .zero
+    var playhead: Rational = .zero {
+        // The playhead moved (a key, a click on the ruler): the viewer goes
+        // back to it until the pointer moves again.
+        didSet { if skim != nil, playhead != oldValue { skim = nil } }
+    }
+    /// The moment under the Blade's line, which the viewer shows in place of
+    /// the playhead's while the pointer is over the tracks.
+    var skim: Rational?
+    /// The sequence as a drag on the timeline would leave it, which the
+    /// viewer shows until the drag ends.
+    var draft: EditSequence?
+    /// What the viewer shows.
+    var viewedSequence: EditSequence { draft ?? sequence }
+    var viewedTime: Rational { isPlaying ? playhead : skim ?? playhead }
     var isPlaying = false
     /// How fast and which way it plays: 1 forwards at speed, 2 and 4
     /// faster, negative backwards (J, K and L). Sound plays at 1 only.
@@ -680,6 +693,30 @@ final class EditorModel {
         } else {
             self.change(change)
         }
+    }
+
+    /// Changes how the picture clips among `ids` sit in the frame, each from
+    /// its own. Dragging a field in the inspector is one undo step.
+    func setTransform(_ ids: Set<UUID>, _ name: String, _ change: (inout ClipTransform) -> Void) {
+        var changed: [UUID: ClipTransform] = [:]
+        for clip in pictureClips(ids) {
+            var transform = clip.transform
+            change(&transform)
+            if transform.held != clip.transform { changed[clip.id] = transform.held }
+        }
+        guard !changed.isEmpty else { return }
+        let step = SequenceChange.setTransforms(changed, name: name)
+        if isLive {
+            liveName = step.actionName
+            store.performLive([.sequence(sequence.id, step)])
+        } else {
+            self.change(step)
+        }
+    }
+
+    /// The clips on picture tracks among `ids`, in time order.
+    func pictureClips(_ ids: Set<UUID>) -> [Clip] {
+        sequence.videoTracks.flatMap(\.clips).filter { ids.contains($0.id) }.sorted { $0.start < $1.start }
     }
 
     /// Places files from the library at `time` on the given tracks: a video
