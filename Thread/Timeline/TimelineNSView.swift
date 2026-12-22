@@ -76,6 +76,15 @@ final class TimelineNSView: NSView {
     /// Where the pointer was last in a drag, for Option pressed or let go
     /// with the pointer still.
     private var dragPoint: NSPoint?
+    /// Tracks a drag past the last one has added, how many of each kind.
+    /// They show until the drag ends, wherever the clips go meanwhile, so
+    /// the rows never jump under the pointer; one still empty then is not
+    /// made.
+    private var newTracks: [TrackKind: Int] = [:]
+    /// The wait before a drag held past the last track adds one, so passing
+    /// over makes none (the user, 23 December 2026).
+    private var trackWait: (kind: TrackKind, timer: Timer)?
+    private static let trackDelay: TimeInterval = 0.5
     /// The edge a drag snapped to, drawn as a line.
     private var snappedAt: Rational?
     private var marquee: NSRect?
@@ -333,15 +342,64 @@ final class TimelineNSView: NSView {
 
     /// The nearest track of `kind` to a point's height: above the video
     /// tracks is the highest, below V1 is V1, and the same for audio.
-    /// Worked out on the tracks as they were before a drag, as copies being
-    /// dragged can add one and move the rest.
+    /// Worked out on `based`, as copies being dragged can add a track for
+    /// what is linked to them and move the rest.
     private func track(_ kind: TrackKind, nearestTo y: CGFloat) -> Int {
-        let candidates = rows(for: editor.sequence).filter { $0.kind == kind }
+        let candidates = rows(for: based).filter { $0.kind == kind }
         guard let first = candidates.first else { return 0 }
         if let hit = candidates.first(where: { $0.rect.minY <= y && y < $0.rect.maxY }) { return hit.index }
         let top = candidates.map(\.rect.minY).min() ?? 0
         if y < top { return kind == .video ? candidates.map(\.index).max() ?? 0 : first.index }
         return kind == .video ? 0 : candidates.map(\.index).max() ?? 0
+    }
+
+    /// The sequence a drag works on: as it is, with the tracks the drag has
+    /// added.
+    private var based: EditSequence {
+        var s = editor.sequence
+        for (kind, count) in newTracks { s.ensureTracks(kind, count: s.tracks(kind).count + count) }
+        return s
+    }
+
+    /// Whether a point's height is past the last track of `kind`: over the
+    /// highest video track, or under the lowest audio track.
+    private func isPast(_ kind: TrackKind, _ y: CGFloat) -> Bool {
+        let rows = rows(for: based).filter { $0.kind == kind }.map(\.rect)
+        return kind == .video ? y < (rows.map(\.minY).min() ?? 0) : y >= (rows.map(\.maxY).max() ?? .infinity)
+    }
+
+    /// Called for every step of a drag: once `count` new tracks have been
+    /// wanted for half a second they are added, and `then` runs. Each kind
+    /// is added to once a drag. Nil, or none wanted, ends the wait.
+    private func want(_ count: Int, _ kind: TrackKind?, then: @escaping @MainActor @Sendable () -> Void = {}) {
+        guard let kind, count > 0, newTracks[kind] == nil else {
+            trackWait?.timer.invalidate()
+            trackWait = nil
+            return
+        }
+        guard trackWait?.kind != kind else { return }
+        trackWait?.timer.invalidate()
+        let timer = Timer(timeInterval: Self.trackDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.trackWait?.kind == kind else { return }
+                self.trackWait = nil
+                self.newTracks[kind] = count
+                // A new audio track can be below what is in view.
+                if kind == .audio, let last = self.rows(for: self.based).last {
+                    self.scrollY += max(0, last.rect.maxY - self.bounds.height)
+                }
+                then()
+                self.needsDisplay = true
+            }
+        }
+        // Also while files are dragged in, which has a run loop mode of its own.
+        RunLoop.main.add(timer, forMode: .common)
+        trackWait = (kind, timer)
+    }
+
+    private func endNewTracks() {
+        want(0, nil)
+        newTracks = [:]
     }
 
     private func rect(of clip: Clip, in row: Row) -> NSRect {
@@ -1403,8 +1461,18 @@ final class TimelineNSView: NSView {
             offset = offset + snap.shift
             snappedAt = snap.at
         }
+        // Past the last track, one more is added after a moment; or more,
+        // with clips selected on tracks beyond the one grabbed. Not when it
+        // would only leave the last one empty behind it, to go.
+        let tracks = editor.sequence.tracks(kind)
+        let highest = tracks.lastIndex { t in (copying || !t.isLocked) && t.clips.contains { moving.contains($0.id) } } ?? track
+        let leavesLast = !copying && tracks.count > EditSequence.tracksKept && tracks[tracks.count - 1].clips.allSatisfy { moving.contains($0.id) }
+        want(isPast(kind, p.y) && !leavesLast ? highest - track + 1 : 0, kind) { [weak self] in
+            guard let self, let at = self.dragPoint else { return }
+            self.dragClips(to: at, copying: self.optionDown)
+        }
         let shift = self.track(kind, nearestTo: p.y) - track
-        var s = editor.sequence
+        var s = based
         if copying {
             if copies.isEmpty { copies = s.copies(of: ids) }
             landing = s.dropped(copies, by: offset, kind, tracks: shift)
@@ -1423,6 +1491,7 @@ final class TimelineNSView: NSView {
             copies = []
             landing = []
             dragPoint = nil
+            endNewTracks()
             hoverPoint = convert(event.locationInWindow, from: nil)
             preview = nil
             snappedAt = nil
@@ -1569,6 +1638,9 @@ final class TimelineNSView: NSView {
                 .item("Add Video Track") { [editor] in editor.addTrack(.video) },
                 .item("Add Audio Track") { [editor] in editor.addTrack(.audio) },
             ]
+            if editor.sequence.hasEmptyTracks {
+                entries.append(.item("Delete Empty Tracks") { [editor] in editor.removeEmptyTracks() })
+            }
         } else if let (clip, _) = clip(at: p) {
             if !editor.selection.contains(clip.id) { editor.select(clip.id) }
             let selection = editor.selection
@@ -1723,24 +1795,31 @@ final class TimelineNSView: NSView {
     }
 
     /// Where a drop would go: the time under the pointer and the tracks.
-    private func dropTarget(_ info: NSDraggingInfo) -> (Rational, Int, Int) {
+    /// Held past the last track of a kind it brings, it gets a new one.
+    private func dropTarget(_ info: NSDraggingInfo, picture: Bool, sound: Bool) -> (Rational, Int, Int) {
         let p = convert(info.draggingLocation, from: nil)
         let at = snapped(time(atX: p.x))
+        let past: TrackKind? = picture && isPast(.video, p.y) ? .video : sound && isPast(.audio, p.y) ? .audio : nil
+        want(past == nil ? 0 : 1, past)
         var videoTrack = 0, audioTrack = 0
-        if let row = row(at: p) {
-            if row.kind == .video { videoTrack = row.index } else { audioTrack = row.index }
-        } else if p.y > dividerY {
-            audioTrack = editor.sequence.audioTracks.count
-        }
+        let divider = rows(for: based).first { $0.kind == .audio }?.rect.minY ?? 0
+        if p.y < divider { videoTrack = track(.video, nearestTo: p.y) } else { audioTrack = track(.audio, nearestTo: p.y) }
         return (at, videoTrack, audioTrack)
+    }
+
+    /// Whether files bring picture and sound.
+    private func brings(_ ids: [UUID]) -> (picture: Bool, sound: Bool) {
+        let assets = ids.compactMap(editor.asset)
+        return (assets.contains { $0.kind != .audio }, assets.contains { $0.kind == .audio || $0.info.hasSound })
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         if let ids = droppedMedia(sender) {
-            let (at, v, a) = dropTarget(sender)
-            var s = editor.sequence
+            let has = brings(ids)
+            let (at, v, a) = dropTarget(sender, picture: has.picture, sound: has.sound)
+            var s = based
             var start = at
             var placed: [(Clip, TrackKind, Int)] = []
             for id in ids {
@@ -1763,20 +1842,28 @@ final class TimelineNSView: NSView {
             needsDisplay = true
             return .copy
         }
-        return droppedFiles(sender).isEmpty ? [] : .copy
+        guard !droppedFiles(sender).isEmpty else { return [] }
+        // What is in them is not known yet: only a new track shows.
+        _ = dropTarget(sender, picture: true, sound: true)
+        dropPreview = newTracks.isEmpty ? nil : based
+        needsDisplay = true
+        return .copy
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         dropPreview = nil
+        endNewTracks()
         needsDisplay = true
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer {
             dropPreview = nil
+            endNewTracks()
             needsDisplay = true
         }
-        let (at, v, a) = dropTarget(sender)
+        let has = droppedMedia(sender).map(brings) ?? (true, true)
+        let (at, v, a) = dropTarget(sender, picture: has.0, sound: has.1)
         let insert = Self.inserting
         if let ids = droppedMedia(sender) {
             editor.place(ids, at: at, videoTrack: v, audioTrack: a, insert: insert)

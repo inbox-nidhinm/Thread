@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 46
+    static let pushes = 47
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -47,6 +47,7 @@ enum VersionHistory {
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",
+            "Drag a clip above the top video track, or a sound below the last audio track, and hold for half a second: a new track is made for it. Tracks above the first two go when nothing is left on them.",
             "The media library, as tiles or a list with each file's picture. The pointer across a video's thumbnail scrubs it.",
             "The project's name and its folder stand over the media library. A click on the name renames the project.",
             "A viewer that keeps frames in memory, so scrubbing backwards is as quick as forwards, and shows HDR. It shows the frame under the Blade's line, and a clip being moved as it reaches the playhead.",
@@ -88,6 +89,7 @@ enum VersionHistory {
             "Up to 2 GB of video frames are given back when a project closes, is out of sight for half a minute, or another app has been in front for a minute.",
             "Thumbnails and waveforms are saved, so a project opens with them ready.",
             "The timeline scrolls to three times the length of what is on it, no further.",
+            "A clip dragged onto a locked track is no longer lost: it stays on its own track.",
             "Every tile and row in the library lights up under the pointer, never two at once.",
             "Portrait and very wide videos no longer stretch their tiles.",
             "Renaming an open project no longer freezes the app.",

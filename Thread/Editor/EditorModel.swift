@@ -798,7 +798,7 @@ final class EditorModel {
 
     func moveClips(_ ids: Set<UUID>, by offset: Rational, videoTracks: Int, audioTracks: Int) {
         guard offset != .zero || videoTracks != 0 || audioTracks != 0 else { return }
-        change(.move(ids, by: offset, videoTracks: videoTracks, audioTracks: audioTracks))
+        change(.move(ids, by: offset, videoTracks: videoTracks, audioTracks: audioTracks, addingTracks: true))
     }
 
     /// `alone`: the clip without the clips linked to it, for J and L cuts.
@@ -1006,6 +1006,8 @@ final class EditorModel {
     func setAllCollapsed(_ on: Bool) { change(.setAllCollapsed(on)) }
 
     func addTrack(_ kind: TrackKind) { change(.addTrack(kind)) }
+
+    func removeEmptyTracks() { change(.removeEmptyTracks) }
 
     func setFormat(_ format: SequenceFormat) {
         guard format != sequence.format else { return }

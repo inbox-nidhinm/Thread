@@ -164,7 +164,7 @@ extension EditSequence {
     public mutating func ensureTracks(_ kind: TrackKind, count: Int) {
         withTracks(kind) { tracks in
             while tracks.count < count {
-                tracks.append(Track(name: "\(kind == .video ? "V" : "A")\(tracks.count + 1)"))
+                tracks.append(Track(name: Self.trackName(kind, tracks.count)))
             }
         }
     }
@@ -186,9 +186,11 @@ extension EditSequence {
     /// Moves clips (and those linked to them) by `offset` in time, and
     /// video clips up by `videoTracks` and audio clips down by `audioTracks`
     /// tracks. The move is held so nothing starts before zero and no clip
-    /// lands off the tracks; what it lands on is overwritten. Clips on a
-    /// locked track stay where they are.
-    public mutating func move(_ ids: Set<UUID>, by offset: Rational, videoTracks videoShift: Int = 0, audioTracks audioShift: Int = 0) {
+    /// lands off the tracks (or, `addingTracks`, those it needs are added);
+    /// what it lands on is overwritten. Clips on a locked track stay where
+    /// they are, and clips that would land on one keep to their own tracks.
+    public mutating func move(_ ids: Set<UUID>, by offset: Rational, videoTracks videoShift: Int = 0, audioTracks audioShift: Int = 0,
+                              addingTracks: Bool = false) {
         let moving = withLinked(ids).compactMap { id in place(of: id).map { (id, $0) } }
             .filter { !tracks($0.1.kind)[$0.1.track].isLocked }
         guard !moving.isEmpty else { return }
@@ -199,7 +201,9 @@ extension EditSequence {
         func held(_ kind: TrackKind, _ shift: Int) -> Int {
             let rows = moving.filter { $0.1.kind == kind }.map(\.1.track)
             guard let low = rows.min(), let high = rows.max() else { return 0 }
-            return min(max(shift, -low), tracks(kind).count - 1 - high)
+            if addingTracks { ensureTracks(kind, count: high + shift + 1) }
+            let shift = min(max(shift, -low), tracks(kind).count - 1 - high)
+            return rows.contains { tracks(kind)[$0 + shift].isLocked } ? 0 : shift
         }
         let shifts: [TrackKind: Int] = [.video: held(.video, videoShift), .audio: held(.audio, audioShift)]
         var lifted: [(Clip, TrackKind, Int)] = []
@@ -214,7 +218,7 @@ extension EditSequence {
                 for t in tracks.indices { tracks[t].clips.removeAll { movingIDs.contains($0.id) } }
             }
         }
-        for (clip, kind, track) in lifted where tracks(kind)[track].isLocked == false { put(clip, kind, track: track) }
+        for (clip, kind, track) in lifted { put(clip, kind, track: track) }
     }
 
     // MARK: Trimming

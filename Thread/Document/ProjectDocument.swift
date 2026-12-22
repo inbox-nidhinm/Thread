@@ -171,9 +171,13 @@ final class ProjectDocument: NSDocument {
               let data = file.regularFileContents else {
             throw ProjectFileError.unreadable
         }
-        let project = try ProjectFormat.decode(data)
+        var project = try ProjectFormat.decode(data)
+        // Empty tracks above the first two are not kept from one opening to
+        // the next.
+        for i in project.sequences.indices { project.sequences[i].removeEmptyTracks() }
+        let opened = project
         MainActor.assumeIsolated {
-            store.reset(to: project)
+            store.reset(to: opened)
             onDisk = store.project
         }
     }

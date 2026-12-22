@@ -42,8 +42,10 @@ public enum EditorCommand: Sendable {
         case .removeMedia(let ids):
             let gone = Set(ids)
             project.media.removeAll { gone.contains($0.id) }
-            // Clips of removed media go with it.
+            // Clips of removed media go with it, and tracks left empty.
             for s in project.sequences.indices {
+                let used = project.sequences[s].tracksInUse
+                defer { project.sequences[s].removeEmptyTracks(among: used) }
                 for t in project.sequences[s].videoTracks.indices { project.sequences[s].videoTracks[t].clips.removeAll { gone.contains($0.mediaID) } }
                 for t in project.sequences[s].audioTracks.indices { project.sequences[s].audioTracks[t].clips.removeAll { gone.contains($0.mediaID) } }
             }
@@ -60,7 +62,10 @@ public enum EditorCommand: Sendable {
         case .sequence(let id, let change):
             guard let i = project.sequences.firstIndex(where: { $0.id == id }) else { return }
             let media = project.media
+            let used = project.sequences[i].tracksInUse
             change.apply(to: &project.sequences[i], media: media)
+            // A track goes with the last clip on it.
+            project.sequences[i].removeEmptyTracks(among: used)
         }
     }
 }

@@ -13,7 +13,8 @@ public enum SequenceChange: Sendable {
     /// Deleting clips and closing the time they leave.
     case rippleDelete(Set<UUID>)
     case closeGap(at: Rational, TrackKind, track: Int)
-    case move(Set<UUID>, by: Rational, videoTracks: Int, audioTracks: Int)
+    /// `addingTracks`: past the last track, those needed are added.
+    case move(Set<UUID>, by: Rational, videoTracks: Int, audioTracks: Int, addingTracks: Bool = false)
     /// A plain trim, held by the neighbours. `alone` leaves linked clips
     /// as they are (a J or L cut).
     case trim(UUID, ClipEdge, by: Rational, alone: Bool)
@@ -40,6 +41,7 @@ public enum SequenceChange: Sendable {
     /// Every track, video and audio, collapsed or expanded.
     case setAllCollapsed(Bool)
     case addTrack(TrackKind)
+    case removeEmptyTracks
     /// The clips' speed, 1 being as shot; what follows moves by the change.
     case setSpeed(Set<UUID>, Rational)
     case setReversed(Set<UUID>, Bool)
@@ -88,6 +90,7 @@ public enum SequenceChange: Sendable {
             }
         case .setAllCollapsed(let on): on ? "Collapse All Tracks" : "Expand All Tracks"
         case .addTrack: "Add Track"
+        case .removeEmptyTracks: "Delete Empty Tracks"
         case .setSpeed: "Change Speed"
         case .setReversed(_, let on): on ? "Reverse Clip" : "Play Forwards"
         case .setTransforms(_, let name): name
@@ -118,8 +121,8 @@ public enum SequenceChange: Sendable {
             sequence.rippleDelete(ids)
         case .closeGap(let time, let kind, let track):
             sequence.closeGap(at: time, kind, track: track)
-        case .move(let ids, let offset, let v, let a):
-            sequence.move(ids, by: offset, videoTracks: v, audioTracks: a)
+        case .move(let ids, let offset, let v, let a, let adding):
+            sequence.move(ids, by: offset, videoTracks: v, audioTracks: a, addingTracks: adding)
         case .trim(let id, let edge, let offset, let alone):
             sequence.trim(id, edge, by: offset, least: rate.frameDuration, alone: alone, length: length)
         case .ripple(let id, let edge, let offset, let alone):
@@ -172,6 +175,8 @@ public enum SequenceChange: Sendable {
             }
         case .addTrack(let kind):
             sequence.ensureTracks(kind, count: sequence.tracks(kind).count + 1)
+        case .removeEmptyTracks:
+            sequence.removeEmptyTracks()
         case .setSpeed(let ids, let speed):
             sequence.setSpeed(ids, speed, rate: rate)
         case .setReversed(let ids, let on):
