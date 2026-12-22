@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 56
+    static let pushes = 57
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -76,6 +76,8 @@ enum VersionHistory {
             "Project Settings also choose where copied files, proxies and the cache are kept, and move a project to a Home folder, anywhere on the Mac or to another disk, with its copied media.",
             "Settings, at the foot of Home's sidebar or with Command-comma: the projects folder, how long the Trash keeps projects, what a new project starts with, what the viewer reads, sound while scrubbing, where exports go, and the theme.",
             "New projects can start at a resolution, frame rate and colour of your choice, or match the first clip, and can copy their files in from the start.",
+            "Claude and other AI apps can work in your projects through MCP: import files, look through footage, cut, arrange, add transitions and export. Each thing they do is one undo step. Connect Claude Code from Settings, or turn it off there.",
+            "Claude's mark shows beside a project's name while it is working on it.",
             "Light and dark: match the Mac, or keep to one. The panels can take a fine grain.",
             "Version History, from Settings or the Thread menu.",
         ], fixes: [

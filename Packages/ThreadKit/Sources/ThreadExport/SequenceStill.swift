@@ -36,12 +36,24 @@ public struct SequenceStill: Sendable {
                           files: media.mapValues(\.url))
     }
 
+    /// The whole frame's size, in pixels.
+    public var size: (width: Int, height: Int) { (content.format.width, content.format.height) }
+
     private static let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!,
                                                      .cacheIntermediates: false])
 
     /// The picture, `longSide` pixels at most; nil when a file it needs is
     /// missing or cannot be read.
     public func png(longSide: Int) -> Data? {
+        guard let image = image(longSide: longSide) else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    /// The same, not yet a file's bytes.
+    public func image(longSide: Int) -> CGImage? {
         autoreleasepool {
             let format = content.format
             guard format.width > 0, format.height > 0, content.clips.allSatisfy({ media[$0.mediaID] != nil }) else { return nil }
@@ -56,12 +68,7 @@ public struct SequenceStill: Sendable {
             if format.dynamicRange.isHDR {
                 picture = picture.applyingFilter("CIToneMapHeadroom", parameters: ["inputTargetHeadroom": 1.0])
             }
-            guard let image = Self.context.createCGImage(picture, from: frame, format: .RGBA8,
-                                                         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
-            let data = NSMutableData()
-            guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(destination, image, nil)
-            return CGImageDestinationFinalize(destination) ? data as Data : nil
+            return Self.context.createCGImage(picture, from: frame, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
         }
     }
 }
