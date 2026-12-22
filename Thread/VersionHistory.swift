@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 46
+    static let pushes = 47
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -58,7 +58,7 @@ enum VersionHistory {
             "Pictures go on video tracks as 5 second stills.",
             "Transform and Crop in the inspector for picture clips: position, scale, rotation, opacity, flip and crop, in the viewer and in exports. Crop, Sound and Speed fold away under their names until you open them.",
             "Cross Dissolve, Dip to Colour and Wipe, on a cut or at a clip's lone edge, with the linked sound fading along.",
-            "Speed as a percentage, with what follows moving along and the sound keeping its pitch. Reverse, and Freeze Frame with Option-F.",
+            "Speed as a percentage or as how long the clip should last, each setting the other, with what follows moving along and the sound keeping its pitch. Reverse, and Freeze Frame with Option-F.",
             "A clip's volume as a percentage, through the same limiter as Twine. A soft fade at both ends of every sound clip, so cuts do not click.",
             "Moving the playhead plays a snippet of the sound under it. Shift-S turns it off.",
             "Export from the top of the inspector or with Command-E, on Twine's export panel: H.264, HEVC or ProRes 422 HQ, at full size, 1080p or 720p, and the whole sequence, a part of it or the selected clips, with a preview that plays the range.",

@@ -320,36 +320,42 @@ private struct SoundSection: View {
 
 // MARK: Speed
 
-/// The selected clips' speed and direction (Thread DS page "Transitions and
-/// speed", approved 22 December 2026): a percentage typed or picked from
-/// its menu, and Reverse. Shown for clips of video or sound, under Sound.
+/// The selected clips' speed, length and direction: a percentage and a
+/// duration, each setting the other (the user, 23 December 2026), and
+/// Reverse. The duration is greyed while it only follows, and reads as set
+/// once it is typed. Shown for clips of video or sound, under Sound.
 private struct SpeedSection: View {
     let editor: EditorModel
     let clips: [Clip]
-    @Environment(MenuHost.self) private var menus
-    @State private var menuFrame: CGRect = .zero
+
+    /// The clips whose lengths are shown and typed: a picture answers for
+    /// the sound linked to it, which may be longer or shorter.
+    private var timed: [Clip] {
+        let pictures = editor.pictureClips(Set(clips.map(\.id)))
+        let own = Set(pictures.map(\.id)), links = Set(pictures.compactMap(\.linkID))
+        return clips.filter { own.contains($0.id) || $0.linkID.map { !links.contains($0) } ?? true }
+    }
 
     var body: some View {
         let ids = Set(clips.map(\.id))
         let speeds = Set(clips.map(\.speed))
         let reversed = clips.allSatisfy(\.isReversed)
+        let timed = timed
         FoldingSection(editor: editor, fold: .speed) {
             LabeledRow(label: "Speed") {
-                HStack(spacing: Theme.space4) {
-                    UnitField(value: (clips[0].speed.seconds * 100 * 10).rounded() / 10, decimals: 1, suffix: speeds.count > 1 ? "" : "%", step: 1,
-                              accepts: { $0 >= 1 && $0 <= 1000 }, mixed: speeds.count > 1) {
-                        editor.setSpeed(ids, Rational(Int64(($0 * 10).rounded()), 1000))
-                    }
-                    .frame(width: Theme.speedField)
-                    .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
-                    IconButton(icon: .chevronDown, help: "Common speeds", size: Theme.control) {
-                        menus.show(Self.presets.map { percent in
-                            let speed = Rational(Int64(percent), 100)
-                            return MenuEntry.item("\(percent)%", checked: speeds == [speed]) { editor.setSpeed(ids, speed) }
-                        }, at: CGPoint(x: menuFrame.maxX - Theme.cardWidth / 2, y: menuFrame.maxY + Theme.space4))
-                    }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menuFrame = $0 }
+                UnitField(value: (clips[0].speed.seconds * 100 * 10).rounded() / 10, decimals: 1, suffix: speeds.count > 1 ? "" : "%", step: 1,
+                          accepts: { $0 >= 1 && $0 <= 1000 }, mixed: speeds.count > 1) {
+                    editor.setSpeed(ids, Rational(Int64(($0 * 10).rounded()), 1000))
                 }
+                .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
+            }
+            LabeledRow(label: "Duration") {
+                TimecodeField(value: timed[0].duration, rate: editor.rate, isSet: timed.allSatisfy(\.hasTypedDuration),
+                              mixed: Set(timed.map(\.duration)).count > 1,
+                              accepts: { length in timed.allSatisfy { $0.speed(lasting: length) != nil } }) {
+                    editor.setDuration(Set(timed.map(\.id)), $0)
+                }
+                .help("How long the clip lasts. Changing it changes the speed, and moves the clips after it.")
             }
             // Some reversed and some not reads Off; turning it on reverses
             // them all (settled 22 December 2026).
@@ -357,8 +363,6 @@ private struct SpeedSection: View {
                 .help("Plays the clip backwards.")
         }
     }
-
-    static let presets = [25, 50, 100, 200, 400]
 }
 
 /// A freeze frame: how long its still is held.

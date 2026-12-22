@@ -909,6 +909,12 @@ final class EditorModel {
         }
     }
 
+    /// How long the clips last, which sets their speed.
+    func setDuration(_ ids: Set<UUID>, _ length: Rational) {
+        guard !ids.isEmpty else { return }
+        change(.setDuration(ids, length))
+    }
+
     func setReversed(_ ids: Set<UUID>, _ on: Bool) {
         guard !ids.isEmpty else { return }
         change(.setReversed(ids, on))
