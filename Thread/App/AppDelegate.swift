@@ -3,7 +3,20 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Cursors.useAppArrowEverywhere()
+        AppSettings.shared.applyAppearance()
+        ExportNotice.start()
         NSApp.mainMenu = MainMenu.build()
+    }
+
+    /// Settings live on the home screen, so that is where this goes.
+    @objc func showSettings(_ sender: Any?) {
+        OpenProjects.shared.showHome()
+        HomeWindowController.shared.library.showsSettings = true
+    }
+
+    @objc func showVersionHistory(_ sender: Any?) {
+        OpenProjects.shared.showHome()
+        HomeWindowController.shared.library.showsVersionHistory = true
     }
 
     /// The one window opens on Home. A project double-clicked in the Finder

@@ -46,7 +46,11 @@ struct HomeView: View {
             TabBar()
             HStack(spacing: 0) {
                 sidebarColumn
-                shelf
+                if library.showsSettings {
+                    SettingsPage(library: library, margin: margin, titleBlock: titleBlock)
+                } else {
+                    shelf
+                }
             }
             .background(Theme.surfaceGround.grained())
             // The app's arrow everywhere, never the system's.
@@ -59,20 +63,44 @@ struct HomeView: View {
                 }
             }
         }
+        .overlay {
+            if library.showsVersionHistory {
+                VersionHistoryCard { library.showsVersionHistory = false }
+                    .transition(.opacity)
+            }
+        }
         .overlay { MenuLayer() }
         .overlay { DialogLayer() }
+        .animation(.easeOut(duration: 0.14), value: library.showsVersionHistory)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)
     }
 
     // MARK: Sidebar
 
+    /// The logo's artwork, read once.
+    private static let logo: NSImage? = Bundle.main.url(forResource: "thread-symbol", withExtension: "svg").flatMap(NSImage.init(contentsOf:))
+
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The wordmark over the rows, with a rule under it across the
-            // whole panel, level with the shelf's.
-            Text("Thread")
-                .displayTitle(Theme.homeTitle)
+            // whole panel, level with the shelf's. Thread's logo before it,
+            // as Twine has its own (the user, 22 December 2026): Figma node
+            // 152:7111 of `52APW41jucO8Thka27x6E8`, kept as
+            // `Resources/thread-symbol.svg` (its outer edge
+            // alone: the fill and outline Figma has leave a seam when small) and drawn in the words' colour.
+            HStack(spacing: Theme.space8) {
+                if let logo = Self.logo {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .renderingMode(.template)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(height: Theme.homeLogo)
+                        .accessibilityHidden(true)
+                }
+                Text("Thread")
+                    .displayTitle(Theme.homeTitle)
+            }
             .foregroundStyle(Theme.inkPrimary)
             .padding(.horizontal, Theme.homeSidebarInset + Theme.homeRowPad)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,7 +111,7 @@ struct HomeView: View {
 
             // The folders scroll when there are more than fit (5 October
             // 2026): before, every one made the sidebar taller and the window
-            // grew to hold it.
+            // grew to hold it. Settings stays at the foot, outside.
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     sidebarRow("All Projects", icon: .dashboard, on: library.showsAll) { library.selectedFolder = nil }
@@ -123,6 +151,18 @@ struct HomeView: View {
                 .padding(.vertical, Theme.space8 - Theme.homeSidebarGap / 2)
             }
             .frame(maxHeight: .infinity)
+
+            // Parts the list from Settings, as the title is parted from it.
+            Rectangle().fill(Theme.borderHairline)
+                .frame(height: Theme.hairline)
+
+            // Opens Settings; picking a folder is what comes back. Alone at
+            // the foot, it has no gap, and stays level with Settings' own foot.
+            sidebarRow("Settings", icon: .settings, on: library.showsSettings, gap: 0) {
+                endNewFolder()
+                library.showsSettings = true
+            }
+            .frame(height: Theme.homeFoot)
         }
         .frame(width: sidebar)
         .frame(maxHeight: .infinity)
@@ -211,7 +251,7 @@ struct HomeView: View {
             nameField(placeholder: "Folder name", onSubmit: { commitFolderRename(folder) },
                       onCancel: { renamingFolder = nil })
         } else {
-            sidebarRow(folder.name, icon: .folder, on: !library.showsTrash && library.selectedFolder == folder.url) {
+            sidebarRow(folder.name, icon: .folder, on: !library.showsSettings && !library.showsTrash && library.selectedFolder == folder.url) {
                 library.selectedFolder = folder.url
             }
             .background(dropHighlight(folder.url))

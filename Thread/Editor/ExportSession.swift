@@ -65,6 +65,12 @@ final class ExportSession {
             return
         }
         let settings = settings(end: sequence.duration)
+        // Straight into the folder Settings names, under a free name, when it
+        // is still there.
+        if let folder = AppSettings.shared.exportFolder,
+           (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            return run(sequence, media: media, settings: settings, to: Self.free(name, settings.kind.fileExtension, in: folder))
+        }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [kind == .proRes ? .quickTimeMovie : .mpeg4Movie]
         panel.nameFieldStringValue = "\(name).\(kind.fileExtension)"
@@ -76,6 +82,16 @@ final class ExportSession {
             self?.run(sequence, media: media, settings: settings, to: url)
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: start) } else { start(panel.runModal()) }
+    }
+
+    /// `name` in `folder`, numbered (Name 2, Name 3) past any already there.
+    static func free(_ name: String, _ type: String, in folder: URL) -> URL {
+        var n = 1
+        while true {
+            let url = folder.appendingPathComponent(n == 1 ? name : "\(name) \(n)").appendingPathExtension(type)
+            if !FileManager.default.fileExists(atPath: url.path) { return url }
+            n += 1
+        }
     }
 
     func cancel() { job?.cancel() }
@@ -118,6 +134,8 @@ final class ExportSession {
         case .success:
             lastProgress = 1
             completed = url
+            if AppSettings.shared.revealsExports { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            ExportNotice.finished(url)
             finished = url
             finishedToken += 1
             let token = finishedToken
@@ -127,6 +145,7 @@ final class ExportSession {
         case .failure(ExportError.cancelled):
             break
         case .failure(let error):
+            ExportNotice.failed(url)
             Dialog.ask("The export failed", error.localizedDescription,
                        [.init(title: "OK", kind: .primary, isDefault: true, isCancel: true) {}])
         }

@@ -130,6 +130,11 @@ extension Theme {
     public static let exportPercentWidth: CGFloat = 30
     public static let exportNameWidth: CGFloat = 200
 
+    /// The logo beside the name on Home, and a point before a line in
+    /// Version History.
+    public static let homeLogo: CGFloat = 20
+    public static let readingBullet: CGFloat = 3
+
     // MARK: Timeline, not in Thread DS yet
 
     /// The strip above the tracks, as Twine's: play controls and the ruler.

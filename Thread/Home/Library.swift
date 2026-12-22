@@ -41,8 +41,17 @@ final class Library {
     private(set) var trashed: [Item] = []
     /// The folder the shelf shows, nil for All Projects.
     var selectedFolder: URL? {
-        didSet { showsTrash = false }
+        didSet {
+            showsTrash = false
+            showsSettings = false
+        }
     }
+    /// Settings takes the shelf's place.
+    var showsSettings = false {
+        didSet { if showsSettings { showsTrash = false } }
+    }
+    /// What Thread has been, on a card over Home.
+    var showsVersionHistory = false
     /// The shelf shows the Trash. Set through `showTrash()`.
     private(set) var showsTrash = false
 
@@ -51,7 +60,7 @@ final class Library {
         showsTrash = true
     }
 
-    var showsAll: Bool { selectedFolder == nil && !showsTrash }
+    var showsAll: Bool { selectedFolder == nil && !showsTrash && !showsSettings }
 
     /// A note for the home screen, shown for a few seconds.
     private(set) var notice: String?
@@ -156,6 +165,17 @@ final class Library {
         elsewhere[file.standardizedFileURL.path] = (try? file.bookmarkData()) ?? Data()
     }
 
+    /// Makes `folder` the projects folder. The projects made so far stay
+    /// where they are, and Home still lists them.
+    func keepProjects(in folder: URL) {
+        guard folder.standardizedFileURL != Creations.folder.standardizedFileURL else { return }
+        for item in items { noteElsewhere(item.url) }
+        selectedFolder = nil
+        Creations.setFolder(folder)
+        showsSettings = true
+        refresh()
+    }
+
     func isElsewhere(_ item: Item) -> Bool { elsewhere[item.url.path] != nil }
 
     /// Where those projects are now.
@@ -163,6 +183,11 @@ final class Library {
         var found: [URL] = []
         for (path, bookmark) in elsewhere {
             if FileManager.default.fileExists(atPath: path) {
+                // Back in the projects folder, which lists it by itself.
+                if Creations.holds(Creations.container(of: path.asFileURL).deletingLastPathComponent()) {
+                    elsewhere[path] = nil
+                    continue
+                }
                 found.append(path.asFileURL.standardizedFileURL)
                 continue
             }
@@ -251,16 +276,14 @@ final class Library {
     // MARK: Trash
 
     /// Thread's own Trash, as Twine's: a hidden folder in the projects
-    /// folder, never the Mac's. A project stays there `trashDays` days,
-    /// then is deleted for good as the home screen next looks. What went in
+    /// folder, never the Mac's. A project stays there `AppSettings.trashDays`
+    /// days, then is deleted for good as the home screen next looks. What went in
     /// when, and from which folder, is kept in `Trashed.json` there.
     struct TrashEntry: Codable {
         var trashed: Date
         var folder: String?
         var name: String?
     }
-
-    static let trashDays = 30
 
     private static var trashLogURL: URL { Creations.trashFolder.appendingPathComponent("Trashed.json") }
 
@@ -282,10 +305,12 @@ final class Library {
 
     func isTrashed(_ item: Item) -> Bool { item.trashedOn != nil }
 
-    /// Whole days before a project in the Trash is deleted for good.
+    /// Whole days before a project in the Trash is deleted for good; nil when
+    /// Settings keeps them until it is emptied.
     func daysLeft(_ item: Item) -> Int? {
-        guard let on = item.trashedOn else { return nil }
-        let left = Double(Self.trashDays) - Date().timeIntervalSince(on) / 86_400
+        let days = AppSettings.shared.trashDays
+        guard days > 0, let on = item.trashedOn else { return nil }
+        let left = Double(days) - Date().timeIntervalSince(on) / 86_400
         return max(Int(left.rounded(.up)), 1)
     }
 
@@ -295,11 +320,12 @@ final class Library {
         let found = ((try? fm.contentsOfDirectory(at: Creations.trashFolder, includingPropertiesForKeys: [.addedToDirectoryDateKey],
                                                    options: [.skipsHiddenFiles])) ?? [])
             .filter { $0.lastPathComponent != "Trashed.json" }
+        let days = AppSettings.shared.trashDays
         var log = readTrashLog()
         let before = log.count
         var kept = Set<String>()
         for url in found {
-            if Date().timeIntervalSince(Self.trashDate(of: url, in: log)) > Double(Self.trashDays) * 86_400,
+            if days > 0, Date().timeIntervalSince(Self.trashDate(of: url, in: log)) > Double(days) * 86_400,
                (try? fm.removeItem(at: url)) != nil {
                 continue
             }

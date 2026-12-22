@@ -35,6 +35,28 @@ enum Creations {
 
     private static let folderKey = "projectsFolder"
 
+    /// Kept as a plain path, since the app is not sandboxed. Projects already
+    /// made stay where they are (`Library.keepProjects(in:)`).
+    static func setFolder(_ url: URL) {
+        UserDefaults.standard.set(url.standardizedFileURL.path, forKey: folderKey)
+        try? ensureFolder()
+    }
+
+    /// Asks for a folder on the window, and hands back the one picked.
+    static func chooseFolder(for window: NSWindow, then done: @escaping (URL) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Where should Thread keep your projects?"
+        panel.directoryURL = folder.deletingLastPathComponent()
+        panel.beginSheetModal(for: window) { response in
+            if response == .OK, let url = panel.url { done(url) }
+        }
+    }
+
     static func ensureFolder() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
@@ -73,7 +95,7 @@ enum Creations {
 
     // MARK: Making one
 
-    /// Writes an empty project as `Name/Name.thread`, the first of
+    /// Writes an empty project, as Settings has new ones start, as `Name/Name.thread`, the first of
     /// `Untitled`, `Untitled 2` free in `directory`, and returns its file.
     static func makeProject(named base: String = "Untitled", in directory: URL? = nil) throws -> URL {
         try ensureFolder()
@@ -82,7 +104,7 @@ enum Creations {
         let container = parent.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: container, withIntermediateDirectories: false)
         let file = container.appendingPathComponent(name).appendingPathExtension(ProjectFormat.fileExtension)
-        try write(Project(), to: file)
+        try write(AppSettings.shared.newProject, to: file)
         return file.standardizedFileURL
     }
 

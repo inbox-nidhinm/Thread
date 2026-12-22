@@ -9,6 +9,7 @@ These are Twine's, carried over.
 - **No em dashes anywhere**: UI strings, comments, docs, commit messages.
 - No third-party dependencies without asking.
 - Every milestone ends with: `./make-app.sh` with no warnings, `./test.sh` passing, a commit, and a push to `inbox-nidhinm/Thread`. Milestones have a gate after each, where the user tries the app.
+- **Builds are releases, not changes**, as in Twine: write each change as a line in the top build of `Thread/VersionHistory.swift`, in the list that fits (`features`, `fixes`, `misc`); start a new build, which raises the version number, only when the user says to cut one. Raise `VersionHistory.pushes` by one in every commit you push: it is the repo's commit count with that commit in it.
 - The user is a designer, not an engineer. Explain in plain terms.
 - No help text in the UI. States are shown, not explained. Put explanations in `.help()` tooltips.
 - Views never write literals: every colour, size, radius and type style comes from `Theme` (`Packages/ThreadKit/Sources/Theme`). Thread's own sizes are in `ThreadSizes.swift`; the rest is a copy of Twine's Theme (see `docs/decisions/app.md`).
@@ -28,7 +29,7 @@ These are Twine's, carried over.
 | `Packages/ThreadKit/Sources/ThreadExport` | `ExportSettings` (H.264, HEVC or ProRes, sizes, range, sound) and `SequenceExporter` (a sequence into a movie: frames drawn with Core Image, HDR tagged, sound from `MixReader`, stoppable through `ExportJob`) | Foundation, AVFoundation, CoreImage, CoreVideo, Synchronization, ThreadModel, ThreadPlayback |
 | `Vendor/Twine` | Twine itself, a git submodule pinned to a commit (22 December 2026, the user's choice to share Twine's sound code). Only its `Packages/MotionSound` (`PeakLimiter`) is used. To take a newer Twine: `cd Vendor/Twine && git fetch && git checkout <commit>`, then commit the new pin. Never edit Twine here: change it in its own repo and move the pin. `make-app.sh` fetches it when missing | |
 | `Packages/ThreadKit/Sources/Theme` | Tokens, type, icons, from Twine; Thread's own sizes and the stand-ins in `ThreadSizes.swift` | SwiftUI, AppKit |
-| `Thread/` | The app: AppKit lifecycle, `NSDocument`, SwiftUI views. `App/` the one window, tabs and menus; `Home/` the home screen; `Editor/` `EditorModel` (every edit goes through it to the store), the media library and the editor's layout; `Timeline/` the AppKit timeline; `Viewer/` the Metal viewer (`ViewerNSView`), the sound player and the tool bar; `Inspector/` | everything |
+| `Thread/` | The app: AppKit lifecycle, `NSDocument`, SwiftUI views. `App/` the one window, tabs and menus; `Home/` the home screen and Settings; `Editor/` `EditorModel` (every edit goes through it to the store), the media library and the editor's layout; `Timeline/` the AppKit timeline; `Viewer/` the Metal viewer (`ViewerNSView`), the sound player and the tool bar; `Inspector/` | everything |
 
 ## Decisions
 

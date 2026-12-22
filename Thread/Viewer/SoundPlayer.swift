@@ -38,11 +38,10 @@ final class SoundPlayer {
     /// How long a scrub's snippet is.
     private static let snippet = 0.08
 
-    static let scrubsKey = "ScrubSound"
     /// Whether moving the playhead plays a snippet (Shift-S).
     static var scrubs: Bool {
-        get { UserDefaults.standard.object(forKey: scrubsKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: scrubsKey) }
+        get { AppSettings.shared.scrubsSound }
+        set { AppSettings.shared.scrubsSound = newValue }
     }
 
     init(editor: EditorModel) {

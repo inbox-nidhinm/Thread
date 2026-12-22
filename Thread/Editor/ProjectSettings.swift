@@ -66,19 +66,14 @@ private struct Option<Content: View>: View {
 private struct SequencePage: View {
     let editor: EditorModel
 
-    private static let sizes: [(String, Int, Int)] = [
-        ("4K UHD", 3840, 2160), ("4K DCI", 4096, 2160), ("QHD 1440", 2560, 1440), ("HD 1080", 1920, 1080), ("HD 720", 1280, 720),
-        ("Vertical 4K", 2160, 3840), ("Vertical 1080", 1080, 1920), ("Portrait 4:5", 1080, 1350), ("Square 1080", 1080, 1080),
-    ]
     /// The smallest and largest side a sequence takes.
     private static let sides = 16.0...8192.0
-    private static let rates: [FrameRate] = [.film, .fps24, .fps25, .ntsc30, .fps30, .fps50, .ntsc60, .fps60]
 
     var body: some View {
         let format = editor.sequence.format
         Option(label: "Resolution") {
-            MenuField(value: Self.sizes.first { $0.1 == format.width && $0.2 == format.height }?.0 ?? "Custom") {
-                Self.sizes.map { name, w, h in
+            MenuField(value: FormatChoices.name(of: format)) {
+                FormatChoices.sizes.map { name, w, h in
                     .item("\(name)  \(w) × \(h)", checked: format.width == w && format.height == h) {
                         change { $0.width = w; $0.height = h }
                     }
@@ -99,14 +94,14 @@ private struct SequencePage: View {
         }
         Option(label: "Frame rate") {
             MenuField(value: "\(format.frameRate) fps") {
-                Self.rates.map { rate in
+                FormatChoices.rates.map { rate in
                     .item("\(rate) fps", checked: format.frameRate == rate) { change { $0.frameRate = rate } }
                 }
             }
         }
         Option(label: "Colour") {
             MenuField(value: format.dynamicRange.label) {
-                [DynamicRange.sdr, .hlg, .pq].map { range in
+                FormatChoices.ranges.map { range in
                     .item(range.label, checked: format.dynamicRange == range) { change { $0.dynamicRange = range } }
                 }
             }

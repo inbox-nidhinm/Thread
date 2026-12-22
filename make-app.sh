@@ -16,6 +16,13 @@ case "${1:-release}" in
     *) CONFIG=Release ;;
 esac
 
+# The version is the number of builds listed in Thread/VersionHistory.swift, so
+# the bundle, Settings and the card always agree. The project file says it too.
+VERSION=$(grep -c '^        \.init(date:' Thread/VersionHistory.swift)
+if ! grep -q "MARKETING_VERSION = $VERSION;" Thread.xcodeproj/project.pbxproj; then
+    sed -i '' -E "s/(MARKETING_VERSION|CURRENT_PROJECT_VERSION) = [0-9.]+;/\1 = $VERSION;/" Thread.xcodeproj/project.pbxproj
+fi
+
 LOG=build/xcodebuild.log
 mkdir -p build
 if ! xcodebuild -project Thread.xcodeproj -scheme Thread -configuration "$CONFIG" \
@@ -30,4 +37,4 @@ grep -E "warning:" "$LOG" | grep -v "appintentsmetadataprocessor" | sort -u || t
 
 rm -rf build/Thread.app
 cp -R "build/DerivedData/Build/Products/$CONFIG/Thread.app" build/Thread.app
-echo "built build/Thread.app ($CONFIG)"
+echo "built build/Thread.app (build $VERSION, $CONFIG)"
