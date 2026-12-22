@@ -101,7 +101,10 @@ final class TimelineNSView: NSView {
         self.menus = menus
         super.init(frame: .zero)
         registerForDraggedTypes([.string, .fileURL])
+        playheadView.timeline = self
+        addSubview(playheadView)
         follow()
+        followPlayhead()
     }
 
     @available(*, unavailable)
@@ -130,12 +133,12 @@ final class TimelineNSView: NSView {
 
     // MARK: Following the editor
 
-    /// Draws again whenever anything it shows changes.
+    /// Draws again whenever anything it shows changes, but for the playhead,
+    /// which moves many times a second and has a view of its own.
     private func follow() {
         withObservationTracking {
             _ = editor.sequence
             _ = editor.selection
-            _ = editor.playhead
             _ = editor.pointsPerSecond
             _ = editor.tool
             _ = editor.snapping
@@ -145,7 +148,6 @@ final class TimelineNSView: NSView {
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                self.keepPlayheadInView()
                 self.keepTracksInView()
                 self.keepInReach()
                 if self.lastTool != self.editor.tool {
@@ -156,6 +158,43 @@ final class TimelineNSView: NSView {
                 self.follow()
             }
         }
+    }
+
+    /// Only the playhead's own view follows it, so a long timeline is not
+    /// drawn again for every frame played: unless the view turned a page, or
+    /// the Blade's line, which snaps to the playhead, is showing.
+    private func followPlayhead() {
+        withObservationTracking { _ = editor.playhead } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                let left = self.leftTime
+                self.keepPlayheadInView()
+                if self.leftTime != left || self.bladeTime != nil { self.needsDisplay = true } else { self.placePlayhead() }
+                self.followPlayhead()
+            }
+        }
+    }
+
+    private let playheadView = PlayheadView()
+
+    /// Puts the playhead's view where it is now. Every draw of the timeline
+    /// does too, as the time under a point may have changed.
+    private func placePlayhead() {
+        let px = x(editor.playhead)
+        guard px >= clipsLeft - 1, px <= bounds.maxX + 1 else {
+            playheadView.isHidden = true
+            return
+        }
+        let line = NSRect(x: px - Theme.playheadLine / 2, y: 0, width: Theme.playheadLine, height: bounds.height)
+        playheadView.frame = line.union(playheadPill() ?? line).insetBy(dx: -1, dy: 0).integral
+        playheadView.isHidden = false
+        playheadView.needsDisplay = true
+    }
+
+    /// The playhead follows whatever else moved.
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        placePlayhead()
     }
 
     /// Tracks that collapse, or a taller timeline, never leave it scrolled
@@ -469,10 +508,18 @@ final class TimelineNSView: NSView {
         context.clip(to: NSRect(x: clipsLeft, y: Theme.ruler, width: clipsWidth, height: bounds.height))
         let visibleStart = leftTime - Double(Theme.timelineLead / pps), visibleEnd = leftTime + Double(clipsWidth / pps)
         let lit = currentLitEdges(sequence)
+        let look = Look(hovered: Set(hoveredClips(sequence)))
         for row in rows where row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
             let track = sequence.tracks(row.kind)[row.index]
+            look.covered = [:]
+            if row.kind == .video {
+                for placed in track.placedTransitions {
+                    guard let under = placed.outgoing, placed.range.lowerBound > under.start else { continue }
+                    look.covered[under.id] = placed.range.lowerBound
+                }
+            }
             for clip in track.clips where clip.end.seconds > visibleStart && clip.start.seconds < visibleEnd {
-                drawClip(clip, in: row, track: track, lit: lit[clip.id] ?? [], context: context)
+                drawClip(clip, in: row, track: track, lit: lit[clip.id] ?? [], look: look, context: context)
             }
         }
         for row in rows where row.kind == .video && row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
@@ -508,7 +555,6 @@ final class TimelineNSView: NSView {
         drawHeaders(rows: rows, sequence: sequence)
         drawRuler(context: context)
         drawMarkers()
-        drawPlayhead()
     }
 
     // MARK: Trim tags and markers
@@ -626,11 +672,28 @@ final class TimelineNSView: NSView {
             .flatMap { abs(x($0.time) - p.x) <= Theme.markerWidth / 2 + 1 ? $0 : nil }
     }
 
-    private func drawClip(_ clip: Clip, in row: Row, track: Track, lit: Set<ClipEdge>, context: CGContext) {
+    /// What the clips of one draw look up, found once and not by each of
+    /// them: a thousand clips asked the disk a thousand times.
+    private final class Look {
+        /// Each file's asset and where it is.
+        var files: [UUID: (asset: MediaAsset?, url: URL?)] = [:]
+        /// The clips showing their trim handles.
+        let hovered: Set<UUID>
+        /// Where a transition begins to cover a clip's end, on this track.
+        var covered: [UUID: Rational] = [:]
+
+        init(hovered: Set<UUID>) { self.hovered = hovered }
+    }
+
+    private func drawClip(_ clip: Clip, in row: Row, track: Track, lit: Set<ClipEdge>, look: Look, context: CGContext) {
         let r = rect(of: clip, in: row)
         let selected = editor.selection.contains(clip.id)
         let missing = editor.missing.contains(clip.mediaID)
-        let asset = editor.asset(clip.mediaID)
+        if look.files[clip.mediaID] == nil {
+            let asset = editor.asset(clip.mediaID)
+            look.files[clip.mediaID] = (asset, asset.flatMap(editor.url(of:)))
+        }
+        let (asset, url) = look.files[clip.mediaID]!
         let dimmed = track.isHidden || track.isMuted
 
         let shape = NSBezierPath(roundedRect: r, xRadius: Theme.radiusClip, yRadius: Theme.radiusClip)
@@ -649,7 +712,7 @@ final class TimelineNSView: NSView {
             // A collapsed track's clips are strips carrying their names; a
             // missing file has nothing else to show.
             drawName(clip, asset: asset, in: r, missing: missing)
-        } else if let asset, let url = editor.url(of: asset) {
+        } else if let asset, let url {
             switch row.kind {
             case .video: drawFilmstrip(clip, url: url, kind: asset.kind, in: r, context: context)
             case .audio:
@@ -663,7 +726,7 @@ final class TimelineNSView: NSView {
         // Under the pointer, and on the clips linked to it, the trim
         // handles at both ends.
         // With the Trim tool, or while trimming, the edges that would move.
-        let edges: Set<ClipEdge> = hoverShows(clip) ? [.start, .end] : lit
+        let edges: Set<ClipEdge> = look.hovered.contains(clip.id) ? [.start, .end] : lit
         if !edges.isEmpty, !missing {
             context.saveGState()
             shape.addClip()
@@ -675,11 +738,7 @@ final class TimelineNSView: NSView {
         }
         if !missing {
             // Clear of a transition lying over the clip's end.
-            let covered = row.kind == .video
-                ? track.placedTransitions.filter { $0.range.lowerBound > clip.start && $0.range.lowerBound < clip.end
-                    && $0.range.upperBound >= clip.end }.map { x($0.range.lowerBound) }.min()
-                : nil
-            drawMarks(clip, kind: row.kind, in: r, end: covered ?? r.maxX)
+            drawMarks(clip, kind: row.kind, in: r, end: look.covered[clip.id].map(x) ?? r.maxX)
         }
         // Selected: a line drawn inside the clip; otherwise its edge.
         let width = selected ? Theme.line : Theme.hairline
@@ -839,12 +898,6 @@ final class TimelineNSView: NSView {
     private func hoveredClips(_ sequence: EditSequence) -> [UUID] {
         guard drag == nil, editor.tool == .select, let hoveredClip, let hovered = sequence.clip(hoveredClip) else { return [] }
         return hovered.linkID.map { link in sequence.allClips.filter { $0.linkID == link }.map(\.id) } ?? [hoveredClip]
-    }
-
-    private func hoverShows(_ clip: Clip) -> Bool {
-        guard let hoveredClip else { return false }
-        if clip.id == hoveredClip { return drag == nil && editor.tool == .select }
-        return hoveredClips(sequence).contains(clip.id)
     }
 
     /// The name tags over the clip under the pointer and the clips linked
@@ -1039,7 +1092,7 @@ final class TimelineNSView: NSView {
 
     /// Twine's playhead: a line from the ruler down, and a pill on it with
     /// the time in whole seconds.
-    private func drawPlayhead() {
+    fileprivate func drawPlayhead() {
         let px = x(editor.playhead)
         guard px >= clipsLeft - 1, px <= bounds.maxX + 1 else { return }
         color(Theme.inkAccent).setFill()
@@ -1552,7 +1605,10 @@ final class TimelineNSView: NSView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
+        // SwiftUI lays this view out as the playhead moves, at the size it has.
+        let isNew = newSize != frame.size
         super.setFrameSize(newSize)
+        guard isNew else { return }
         keepTracksInView()
         keepInReach()
         needsDisplay = true
@@ -1717,4 +1773,21 @@ struct TimelineCanvas: NSViewRepresentable {
     }
 
     func updateNSView(_ view: TimelineNSView, context: Context) {}
+}
+
+/// The playhead, over the timeline and no wider than its pill: it moves for
+/// every frame played while what is under it stays drawn. The pointer goes
+/// through to the timeline.
+private final class PlayheadView: NSView {
+    weak var timeline: TimelineNSView?
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let timeline, let context = NSGraphicsContext.current?.cgContext else { return }
+        // Drawn where it is in the timeline.
+        context.translateBy(x: -frame.minX, y: -frame.minY)
+        timeline.drawPlayhead()
+    }
 }
