@@ -3,17 +3,53 @@ import ThreadModel
 
 extension EditSequence {
     /// What is heard: every clip on the audio tracks, muted tracks left out,
-    /// or all but the soloed ones while any is soloed, at its volume. Clips
-    /// whose file `url` cannot give are left out. Playback and export both
-    /// hear this.
+    /// or all but the soloed ones while any is soloed, at its volume and
+    /// speed. Clips whose file `url` cannot give are left out. A sound clip
+    /// linked to a picture with a transition at the same edge crossfades
+    /// there (reaching into its file's spare sound past the cut, silence
+    /// where there is none), or fades from or to nothing at a lone edge.
+    /// Playback and export both hear this.
     public func soundSources(url: (UUID) -> URL?) -> [SoundSource] {
+        // Each picture transition's stretch before and after its edge, on the
+        // sound linked to the clips it joins.
+        var rises: [UUID: (before: Rational, after: Rational)] = [:]
+        var falls: [UUID: (before: Rational, after: Rational)] = [:]
+        let sounds = audioTracks.flatMap(\.clips)
+        for track in videoTracks {
+            for placed in track.placedTransitions {
+                if let out = placed.outgoing, let link = out.linkID {
+                    for sound in sounds where sound.linkID == link && sound.end == out.end {
+                        falls[sound.id] = (out.end - placed.range.lowerBound, placed.range.upperBound - out.end)
+                    }
+                }
+                if let into = placed.incoming, let link = into.linkID {
+                    for sound in sounds where sound.linkID == link && sound.start == into.start {
+                        rises[sound.id] = (into.start - placed.range.lowerBound, placed.range.upperBound - into.start)
+                    }
+                }
+            }
+        }
         var made: [SoundSource] = []
         let soloing = audioTracks.contains(where: \.isSolo)
         for track in audioTracks where !track.isMuted && (!soloing || track.isSolo) {
-            for clip in track.clips {
-                guard let file = url(clip.mediaID) else { continue }
-                made.append(SoundSource(url: file, start: clip.start.seconds, sourceStart: clip.sourceStart.seconds,
-                                        duration: clip.duration.seconds, gain: Float(clip.volume)))
+            for original in track.clips where !original.isFreeze {
+                guard let file = url(original.mediaID) else { continue }
+                var clip = original
+                var fadeIn = Rational.zero, fadeOut = Rational.zero
+                // A reversed clip keeps to its own footage.
+                if let rise = rises[clip.id] {
+                    let reach = clip.isReversed ? .zero : min(rise.before, clip.headRoom(file: nil) ?? .zero)
+                    clip.trimStart(Rational.zero - reach)
+                    fadeIn = reach + rise.after
+                }
+                if let fall = falls[clip.id] {
+                    let reach = clip.isReversed ? .zero : fall.after
+                    clip.trimEnd(reach)
+                    fadeOut = fall.before + reach
+                }
+                made.append(SoundSource(url: file, start: clip.start.seconds, sourceStart: max(clip.sourceStart.seconds, 0),
+                                        duration: clip.duration.seconds, gain: Float(clip.volume), speed: clip.speed.seconds,
+                                        reversed: clip.isReversed, fadeIn: fadeIn.seconds, fadeOut: fadeOut.seconds))
             }
         }
         return made

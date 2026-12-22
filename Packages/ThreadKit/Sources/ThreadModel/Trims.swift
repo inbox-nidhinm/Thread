@@ -56,12 +56,12 @@ extension EditSequence {
             switch edge {
             case .end:
                 change = max(change, least - clip.duration)
-                if let file { change = min(change, file - clip.sourceStart - clip.duration) }
+                if let room = clip.tailRoom(file: file) { change = min(change, room) }
             case .start:
                 // Shortening: at most down to `least`. Lengthening: back to
                 // the file's start.
                 change = max(change, least - clip.duration)
-                change = min(change, clip.sourceStart)
+                if let room = clip.headRoom(file: file) { change = min(change, room) }
             }
         }
         // What the clips that stay allow, when closing up.
@@ -93,10 +93,12 @@ extension EditSequence {
             var clip = clipAt(p)
             switch edge {
             case .end:
-                clip.duration = clip.duration + change
+                clip.trimEnd(change)
             case .start:
-                clip.sourceStart = clip.sourceStart - change
-                clip.duration = clip.duration + change
+                // The head gets longer and the clip stays where it starts.
+                let start = clip.start
+                clip.trimStart(Rational.zero - change)
+                clip.start = start
             }
             setClip(clip, at: p)
         }
@@ -132,18 +134,18 @@ extension EditSequence {
         for p in starts {
             let clip = clipAt(p)
             offset = min(offset, clip.duration - least)
-            offset = max(offset, Rational.zero - clip.sourceStart)
+            if let room = clip.headRoom(file: length(clip.mediaID)) { offset = max(offset, Rational.zero - room) }
             let clips = tracks(p.kind)[p.track].clips
             offset = max(offset, (p.index > 0 ? clips[p.index - 1].end : .zero) - clip.start)
         }
         for (l, r) in pairs {
             let left = clipAt(l)
             offset = max(offset, least - left.duration)
-            if let file = length(left.mediaID) { offset = min(offset, file - left.sourceStart - left.duration) }
+            if let room = left.tailRoom(file: length(left.mediaID)) { offset = min(offset, room) }
             if let r {
                 let right = clipAt(r)
                 offset = min(offset, right.duration - least)
-                offset = max(offset, Rational.zero - right.sourceStart)
+                if let room = right.headRoom(file: length(right.mediaID)) { offset = max(offset, Rational.zero - room) }
             } else {
                 let clips = tracks(l.kind)[l.track].clips
                 if l.index + 1 < clips.count { offset = min(offset, clips[l.index + 1].start - left.end) }
@@ -152,20 +154,16 @@ extension EditSequence {
         guard offset != .zero else { return }
         for p in starts {
             var clip = clipAt(p)
-            clip.start = clip.start + offset
-            clip.sourceStart = clip.sourceStart + offset
-            clip.duration = clip.duration - offset
+            clip.trimStart(offset)
             setClip(clip, at: p)
         }
         for (l, r) in pairs {
             var left = clipAt(l)
-            left.duration = left.duration + offset
+            left.trimEnd(offset)
             setClip(left, at: l)
             if let r {
                 var right = clipAt(r)
-                right.start = right.start + offset
-                right.sourceStart = right.sourceStart + offset
-                right.duration = right.duration - offset
+                right.trimStart(offset)
                 setClip(right, at: r)
             }
         }
@@ -181,13 +179,13 @@ extension EditSequence {
         var offset = offset
         for p in places {
             let clip = clipAt(p)
-            offset = max(offset, Rational.zero - clip.sourceStart)
-            if let file = length(clip.mediaID) { offset = min(offset, file - clip.duration - clip.sourceStart) }
+            if let room = clip.headRoom(file: length(clip.mediaID)) { offset = max(offset, Rational.zero - room) }
+            if let room = clip.tailRoom(file: length(clip.mediaID)) { offset = min(offset, room) }
         }
         guard offset != .zero else { return }
         for p in places {
             var clip = clipAt(p)
-            clip.sourceStart = clip.sourceStart + offset
+            clip.slip(offset)
             setClip(clip, at: p)
         }
     }
@@ -212,7 +210,7 @@ extension EditSequence {
             if let before {
                 let b = clipAt(before)
                 offset = max(offset, least - b.duration)
-                if let file = length(b.mediaID) { offset = min(offset, file - b.sourceStart - b.duration) }
+                if let room = b.tailRoom(file: length(b.mediaID)) { offset = min(offset, room) }
             } else {
                 let earliest = p.index > 0 ? clips[p.index - 1].end : .zero
                 offset = max(offset, earliest - clip.start)
@@ -220,7 +218,7 @@ extension EditSequence {
             if let after {
                 let a = clipAt(after)
                 offset = min(offset, a.duration - least)
-                offset = max(offset, Rational.zero - a.sourceStart)
+                if let room = a.headRoom(file: length(a.mediaID)) { offset = max(offset, Rational.zero - room) }
             } else if p.index + 1 < clips.count {
                 offset = min(offset, clips[p.index + 1].start - clip.end)
             }
@@ -237,27 +235,25 @@ extension EditSequence {
             let clip = clipAt(p)
             let clips = tracks(p.kind)[p.track].clips
             offset = max(offset, least - clip.duration)
-            if let file = length(clip.mediaID) { offset = min(offset, file - clip.sourceStart - clip.duration) }
+            if let room = clip.tailRoom(file: length(clip.mediaID)) { offset = min(offset, room) }
             if p.index + 1 < clips.count { offset = min(offset, clips[p.index + 1].start - clip.end) }
         }
         for p in startFollowers {
             let clip = clipAt(p)
             let clips = tracks(p.kind)[p.track].clips
             offset = min(offset, clip.duration - least)
-            offset = max(offset, Rational.zero - clip.sourceStart)
+            if let room = clip.headRoom(file: length(clip.mediaID)) { offset = max(offset, Rational.zero - room) }
             offset = max(offset, (p.index > 0 ? clips[p.index - 1].end : .zero) - clip.start)
         }
         guard offset != .zero else { return }
         for p in endFollowers {
             var clip = clipAt(p)
-            clip.duration = clip.duration + offset
+            clip.trimEnd(offset)
             setClip(clip, at: p)
         }
         for p in startFollowers {
             var clip = clipAt(p)
-            clip.start = clip.start + offset
-            clip.sourceStart = clip.sourceStart + offset
-            clip.duration = clip.duration - offset
+            clip.trimStart(offset)
             setClip(clip, at: p)
         }
         for (p, before, after) in plan {
@@ -266,14 +262,12 @@ extension EditSequence {
             setClip(clip, at: p)
             if let before {
                 var b = clipAt(before)
-                b.duration = b.duration + offset
+                b.trimEnd(offset)
                 setClip(b, at: before)
             }
             if let after {
                 var a = clipAt(after)
-                a.start = a.start + offset
-                a.sourceStart = a.sourceStart + offset
-                a.duration = a.duration - offset
+                a.trimStart(offset)
                 setClip(a, at: after)
             }
         }

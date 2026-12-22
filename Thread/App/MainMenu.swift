@@ -101,6 +101,20 @@ enum MainMenu {
         // Shift-Delete is the timeline's own key, so it never reaches past a text field.
         menu.addItem(item("Ripple Delete    \u{21E7}\u{232B}", #selector(EditorWindowController.rippleDelete(_:))))
         menu.addItem(.separator())
+        menu.addItem(item("Add Transition", #selector(EditorWindowController.addTransition(_:)), "t"))
+        let speed = NSMenu(title: "Speed")
+        for (title, percent) in [("Slow 25%", 25), ("Slow 50%", 50), ("Normal", 100), ("Fast 200%", 200), ("Fast 400%", 400)] {
+            let entry = item(title, #selector(EditorWindowController.setSpeedFromMenu(_:)))
+            entry.tag = percent
+            speed.addItem(entry)
+        }
+        speed.addItem(.separator())
+        speed.addItem(item("Reverse Clip", #selector(EditorWindowController.toggleReverse(_:))))
+        let speedItem = NSMenuItem(title: "Speed", action: nil, keyEquivalent: "")
+        speedItem.submenu = speed
+        menu.addItem(speedItem)
+        menu.addItem(item("Freeze Frame", #selector(EditorWindowController.freezeFrame(_:)), "f", .option))
+        menu.addItem(.separator())
         menu.addItem(item("Detach Audio", #selector(EditorWindowController.detachAudio(_:)), "s", [.control, .shift]))
         menu.addItem(item("Link", #selector(EditorWindowController.linkClips(_:)), "l"))
         menu.addItem(.separator())

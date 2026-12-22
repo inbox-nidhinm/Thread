@@ -173,4 +173,118 @@ import ThreadModel
                                         job: ExportJob()) { _ in }
         }
     }
+
+    // MARK: Speed, reversing, freeze frames and transitions
+
+    /// A 2 second clip, red for its first second and blue for its second.
+    static let redThenBlue: URL = colourClip("red-blue") { $0 < 25 ? (255, 0, 0) : (0, 0, 255) }
+    static let greenClip: URL = colourClip("green") { _ in (0, 255, 0) }
+
+    static func colourClip(_ name: String, _ colour: (Int) -> (UInt8, UInt8, UInt8)) -> URL {
+        let url = folder.appending(path: "\(name).mov")
+        let writer = try! AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: 320, AVVideoHeightKey: 180])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 320,
+            kCVPixelBufferHeightKey as String: 180])
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        for n in 0..<50 {
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.001) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
+            CVPixelBufferLockBaseAddress(buffer!, [])
+            let base = CVPixelBufferGetBaseAddress(buffer!)!.assumingMemoryBound(to: UInt8.self)
+            let (r, g, b) = colour(n)
+            for i in 0..<(CVPixelBufferGetBytesPerRow(buffer!) * 180 / 4) {
+                base[i * 4] = b; base[i * 4 + 1] = g; base[i * 4 + 2] = r; base[i * 4 + 3] = 255
+            }
+            CVPixelBufferUnlockBaseAddress(buffer!, [])
+            adaptor.append(buffer!, withPresentationTime: CMTime(value: Int64(n), timescale: 25))
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        return url
+    }
+
+    let ramp = UUID(), green = UUID()
+
+    func colours(_ clips: [Clip], at frames: [Int], seconds: Int64 = 2) async throws -> [(Int, Int, Int)] {
+        let seq = EditSequence(name: "S", format: SequenceFormat(width: 320, height: 180, frameRate: .fps25),
+                               videoTracks: [Track(name: "V1", clips: clips)], audioTracks: [])
+        let url = Self.folder.appending(path: "\(UUID().uuidString).mov")
+        let media = [ramp: ExportMedia(url: Self.redThenBlue, kind: .video, name: "rb"),
+                     green: ExportMedia(url: Self.greenClip, kind: .video, name: "g")]
+        try SequenceExporter.export(seq, media: media, settings: ExportSettings(kind: .proRes, range: .zero..<seq.duration, sound: false),
+                                    to: url, job: ExportJob()) { _ in }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        var found: [(Int, Int, Int)] = []
+        for f in frames {
+            let image = try await generator.image(at: CMTime(value: Int64(f), timescale: 25)).image
+            let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image.cropping(to: CGRect(x: 160, y: 90, width: 1, height: 1))!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let p = context.data!.assumingMemoryBound(to: UInt8.self)
+            found.append((Int(p[0]), Int(p[1]), Int(p[2])))
+        }
+        return found
+    }
+
+    func isRed(_ c: (Int, Int, Int)) -> Bool { c.0 > 180 && c.2 < 80 }
+    func isBlue(_ c: (Int, Int, Int)) -> Bool { c.2 > 180 && c.0 < 80 }
+    /// ProRes keeps colour close, not exact: pure green comes back with
+    /// some red.
+    func isGreen(_ c: (Int, Int, Int)) -> Bool { c.1 > 200 && c.1 - c.0 > 100 && c.2 < 80 }
+
+    @Test func reversedStartsWithTheEnd() async throws {
+        let clip = Clip(mediaID: ramp, start: .zero, duration: Rational(2), isReversed: true)
+        let c = try await colours([clip], at: [2, 47])
+        #expect(isBlue(c[0]))
+        #expect(isRed(c[1]))
+    }
+
+    @Test func doubleSpeedReachesTheBlueSooner() async throws {
+        let clip = Clip(mediaID: ramp, start: .zero, duration: Rational(1), speed: Rational(2))
+        let c = try await colours([clip], at: [5, 18])
+        #expect(isRed(c[0]))
+        #expect(isBlue(c[1]))
+    }
+
+    @Test func aFreezeFrameHolds() async throws {
+        let clip = Clip(mediaID: ramp, start: .zero, sourceStart: Rational(3, 2), duration: Rational(2), speed: .zero)
+        let c = try await colours([clip], at: [0, 49])
+        #expect(isBlue(c[0]) && isBlue(c[1]))
+    }
+
+    @Test func aCrossDissolveMixesTheTwo() async throws {
+        // Red-then-blue's first second, then green, dissolving over 1 s
+        // centred on the cut at 1 s.
+        let a = Clip(mediaID: ramp, start: .zero, duration: Rational(1))
+        let b = Clip(mediaID: green, start: Rational(1), duration: Rational(1), transitionIn: Transition())
+        let c = try await colours([a, b], at: [5, 25, 45])
+        #expect(isRed(c[0]))
+        // Half way: the outgoing clip runs on into its blue footage past
+        // the cut, mixed with green.
+        #expect(c[1].1 > 120 && c[1].2 > 120 && c[1].0 < 120)
+        #expect(isGreen(c[2]))
+    }
+
+    @Test func aDipAndAWipe() async throws {
+        let a = Clip(mediaID: green, start: .zero, duration: Rational(1),
+                     transitionOut: Transition(kind: .dipToColour, duration: Rational(1), colour: "#FFFFFF"))
+        let c = try await colours([a], at: [24])
+        #expect(c[0].0 > 200 && c[0].2 > 200)
+        let b = Clip(mediaID: ramp, start: .zero, duration: Rational(1))
+        let w = Clip(mediaID: green, start: Rational(1), duration: Rational(1), transitionIn: Transition(kind: .wipe, direction: .right))
+        // Half way through a wipe to the right, the middle is just at the
+        // edge: one side of it green, the other not.
+        let d = try await colours([b, w], at: [20])
+        #expect(isRed(d[0]) || isGreen(d[0]))
+    }
 }

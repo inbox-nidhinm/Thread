@@ -109,7 +109,7 @@ public enum SequenceExporter {
         let space = colourSpace(dynamicRange)
         let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!,
                                           .cacheIntermediates: false])
-        let pictures = Pictures(media: media)
+        let pictures = Pictures(media: media, frame: rate.frameDuration)
         let frame = CGRect(x: 0, y: 0, width: width, height: height)
         let offset = range.lowerBound.seconds
         var soundDone = audio == nil
@@ -133,12 +133,9 @@ public enum SequenceExporter {
             if !videoDone, video.isReadyForMoreMediaData {
                 let time = range.lowerBound + Rational(Int64(n)) * rate.frameDuration
                 let stamp = CMTime(value: Int64(n) * rate.frameDuration.numerator, timescale: CMTimeScale(rate.frameDuration.denominator))
-                var picture = CIImage(color: .black).cropped(to: frame)
-                for track in sequence.videoTracks where !track.isHidden {
-                    guard let clip = track.clips.first(where: { $0.start <= time && time < $0.end }),
-                          let image = pictures.image(for: clip, at: time) else { continue }
-                    picture = fitted(image, into: frame).composited(over: picture)
-                }
+                var picture = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
+                    pictures.image(for: clip, at: time)
+                }.picture
                 if !dynamicRange.isHDR && format.dynamicRange.isHDR {
                     // Brought down to SDR's brightness rather than clipped.
                     picture = picture.applyingFilter("CIToneMapHeadroom", parameters: ["inputTargetHeadroom": 1.0])
@@ -269,18 +266,6 @@ public enum SequenceExporter {
         CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, p[AVVideoYCbCrMatrixKey]! as CFString, .shouldPropagate)
     }
 
-    /// Fitted inside `frame`, centred, as the viewer does.
-    static func fitted(_ image: CIImage, into frame: CGRect) -> CIImage {
-        let extent = image.extent
-        guard extent.width > 0, extent.height > 0, extent.width.isFinite else { return image }
-        let scale = min(frame.width / extent.width, frame.height / extent.height)
-        return image
-            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            .transformed(by: CGAffineTransform(translationX: frame.minX + (frame.width - extent.width * scale) / 2,
-                                               y: frame.minY + (frame.height - extent.height * scale) / 2))
-    }
-
     private static func restamp(_ buffer: CMSampleBuffer, by seconds: Double) -> CMSampleBuffer? {
         var timing = CMSampleTimingInfo()
         guard CMSampleBufferGetSampleTimingInfo(buffer, at: 0, timingInfoOut: &timing) == noErr else { return nil }
@@ -294,13 +279,21 @@ public enum SequenceExporter {
 }
 
 /// The picture of each clip on screen: a video's frames read in order from
-/// where it is first needed, a picture's file read once.
+/// where it is first needed (backwards a stretch at a time for a reversed
+/// clip), a picture's file read once.
 private final class Pictures {
     private let media: [UUID: ExportMedia]
+    private let frameLength: Rational
     private var readers: [UUID: ClipFrames] = [:]
     private var stills: [URL: CIImage] = [:]
+    /// How long after its end a clip may still be needed: the longest a
+    /// transition reaches past a cut.
+    private let reach = Rational(30)
 
-    init(media: [UUID: ExportMedia]) { self.media = media }
+    init(media: [UUID: ExportMedia], frame: Rational) {
+        self.media = media
+        frameLength = frame
+    }
 
     func image(for clip: Clip, at time: Rational) -> CIImage? {
         guard let file = media[clip.mediaID] else { return nil }
@@ -313,9 +306,11 @@ private final class Pictures {
         case .video:
             // Readers for clips already passed are let go.
             for (id, reader) in readers where reader.end <= time { readers[id] = nil }
-            let seconds = (clip.sourceStart + (time - clip.start)).seconds
+            // Before the file's start (a transition's incoming clip with no
+            // footage there) its first frame holds; past its end, its last.
+            let seconds = max(clip.sourceTime(at: time, frame: frameLength).seconds, 0)
             if readers[clip.id] == nil {
-                readers[clip.id] = ClipFrames(file.url, from: seconds, to: (clip.sourceStart + clip.duration).seconds, end: clip.end)
+                readers[clip.id] = ClipFrames(file.url, backwards: clip.isReversed, end: clip.end + reach)
             }
             return readers[clip.id]?.frame(at: seconds)
         case .audio:
@@ -324,56 +319,92 @@ private final class Pictures {
     }
 }
 
-/// One clip's frames, read in order.
+/// One clip's frames. Read forwards, it keeps only the frames around the
+/// moment asked for; asked for an earlier moment than it holds (a reversed
+/// clip, or a transition's incoming clip), it starts again a little before.
 private final class ClipFrames {
     let end: Rational
-    private let reader: AVAssetReader
-    private let output: AVAssetReaderTrackOutput
+    private let asset: AVURLAsset
+    private let track: AVAssetTrack
     private let orientation: CGImagePropertyOrientation
-    private var current: (time: Double, image: CIImage)?
-    private var upcoming: (time: Double, image: CIImage)?
+    private let backwards: Bool
+    private var reader: AVAssetReader?
+    private var output: AVAssetReaderTrackOutput?
+    private var kept: [(time: Double, image: CIImage)] = []
     private var exhausted = false
+    /// How far back a reversed clip reads at a time.
+    private let stretch = 0.5
+    private let slack = 0.0005
 
-    init?(_ url: URL, from: Double, to: Double, end: Rational) {
-        let asset = AVURLAsset(url: url)
-        guard let (track, transform) = Self.videoTrack(of: asset), let reader = try? AVAssetReader(asset: asset) else { return nil }
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
-        ])
-        output.alwaysCopiesSampleData = false
-        // A little before, so the frame showing at `from` is read too.
-        let start = max(from - 0.5, 0)
-        reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 90000),
-                                       end: CMTime(seconds: to + 0.1, preferredTimescale: 90000))
-        guard reader.canAdd(output) else { return nil }
-        reader.add(output)
-        guard reader.startReading() else { return nil }
-        self.reader = reader
-        self.output = output
+    init?(_ url: URL, backwards: Bool, end: Rational) {
+        asset = AVURLAsset(url: url)
+        guard let (track, transform) = Self.videoTrack(of: asset) else { return nil }
+        self.track = track
+        self.backwards = backwards
         self.end = end
         orientation = Self.orientation(transform)
     }
 
     deinit {
-        if reader.status == .reading { reader.cancelReading() }
+        if reader?.status == .reading { reader?.cancelReading() }
     }
 
     /// The frame showing at `seconds` in the file: the last that starts at
     /// or before it.
     func frame(at seconds: Double) -> CIImage? {
-        while true {
-            if upcoming == nil { upcoming = pull() }
-            guard let next = upcoming, next.time <= seconds + 0.0005 else { break }
-            current = next
-            upcoming = nil
+        if reader == nil || kept.first.map({ seconds < $0.time - slack }) == true {
+            open(from: seconds - (backwards ? stretch : 0.5), to: backwards ? kept.first?.time : nil)
         }
-        return current?.image ?? upcoming?.image
+        // Read on until the frame after `seconds` is in hand.
+        while !exhausted, kept.last.map({ $0.time <= seconds + slack }) ?? true {
+            guard let next = pull() else { break }
+            kept.append(next)
+        }
+        guard let index = kept.lastIndex(where: { $0.time <= seconds + slack }) else { return kept.first?.image }
+        let found = kept[index].image
+        // Forwards, what is behind is not needed again; backwards, what is
+        // ahead is not.
+        if backwards {
+            kept.removeSubrange(min(index + 2, kept.count)...)
+        } else {
+            kept.removeSubrange(..<index)
+        }
+        return found
     }
 
-    private func pull() -> (Double, CIImage)? {
+    private func open(from start: Double, to stop: Double?) {
+        if reader?.status == .reading { reader?.cancelReading() }
+        kept = []
+        exhausted = false
+        guard let reader = try? AVAssetReader(asset: asset) else {
+            exhausted = true
+            return
+        }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ])
+        // Frames held a while (backwards) must not be the reader's own.
+        output.alwaysCopiesSampleData = backwards
+        let from = CMTime(seconds: max(start, 0), preferredTimescale: 90000)
+        reader.timeRange = stop.map { CMTimeRange(start: from, end: CMTime(seconds: $0 + 0.05, preferredTimescale: 90000)) }
+            ?? CMTimeRange(start: from, duration: .positiveInfinity)
+        guard reader.canAdd(output) else {
+            exhausted = true
+            return
+        }
+        reader.add(output)
+        guard reader.startReading() else {
+            exhausted = true
+            return
+        }
+        self.reader = reader
+        self.output = output
+    }
+
+    private func pull() -> (time: Double, image: CIImage)? {
         while !exhausted {
-            guard let sample = output.copyNextSampleBuffer() else {
+            guard let sample = output?.copyNextSampleBuffer() else {
                 exhausted = true
                 return nil
             }

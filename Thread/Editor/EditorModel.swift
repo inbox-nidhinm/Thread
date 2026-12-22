@@ -79,11 +79,25 @@ final class EditorModel {
     var snapping = true
     /// The clips selected on the timeline.
     var selection = Set<UUID>() {
-        didSet { if !selection.isEmpty, selectedMarker != nil { selectedMarker = nil } }
+        didSet {
+            guard !selection.isEmpty else { return }
+            if selectedMarker != nil { selectedMarker = nil }
+            if selectedTransition != nil { selectedTransition = nil }
+        }
     }
     /// The marker selected on the ruler; selecting one leaves no clip
     /// selected.
-    var selectedMarker: UUID?
+    var selectedMarker: UUID? {
+        didSet { if selectedMarker != nil, selectedTransition != nil { selectedTransition = nil } }
+    }
+    /// The transition selected on the timeline: alone, as a marker is.
+    var selectedTransition: UUID? {
+        didSet {
+            guard selectedTransition != nil else { return }
+            if !selection.isEmpty { selection = [] }
+            if selectedMarker != nil { selectedMarker = nil }
+        }
+    }
     /// The files selected in the media library.
     var selectedMedia = Set<UUID>()
     /// Where the playhead is, in the sequence.
@@ -444,6 +458,11 @@ final class EditorModel {
     }
 
     func deleteSelection() {
+        if let transition = selectedTransition {
+            change(.removeTransitions([transition]))
+            selectedTransition = nil
+            return
+        }
         if let marker = selectedMarker {
             change(.removeMarkers([marker]))
             selectedMarker = nil
@@ -452,6 +471,102 @@ final class EditorModel {
         guard !selection.isEmpty else { return }
         change(.remove(selection))
         selection = []
+    }
+
+    // MARK: Speed and transitions
+
+    /// The selected clips' speed, 1 being as shot. Dragging the inspector's
+    /// field is one undo step.
+    func setSpeed(_ ids: Set<UUID>, _ speed: Rational) {
+        guard !ids.isEmpty else { return }
+        let change = SequenceChange.setSpeed(ids, speed)
+        if isLive {
+            liveName = change.actionName
+            store.performLive([.sequence(sequence.id, change)])
+        } else {
+            self.change(change)
+        }
+    }
+
+    func setReversed(_ ids: Set<UUID>, _ on: Bool) {
+        guard !ids.isEmpty else { return }
+        change(.setReversed(ids, on))
+    }
+
+    /// The picture clip Freeze Frame acts on: a selected one under the
+    /// playhead, or else the top one there.
+    var freezeTarget: UUID? {
+        let under = sequence.videoTracks.reversed().filter { !$0.isLocked }.compactMap { track in
+            track.clips.first { $0.start <= playhead && playhead < $0.end && !$0.isFreeze && asset($0.mediaID)?.kind == .video }
+        }
+        return (under.first { selection.contains($0.id) } ?? under.first)?.id
+    }
+
+    /// Option-F: a 2 second hold of the frame at the playhead, inserted,
+    /// and selected.
+    func freezeFrame() {
+        guard let target = freezeTarget, let track = sequence.place(of: target)?.track else { return }
+        isPlaying = false
+        let time = playhead.floored(to: rate)
+        change(.freezeFrame(target, at: time))
+        if let made = sequence.videoTracks[track].clips.first(where: { $0.start == time && $0.isFreeze }) { selection = [made.id] }
+    }
+
+    /// Command-T: a cross dissolve at both ends of each selected picture
+    /// clip that has none there, or with nothing selected, at the cut
+    /// nearest the playhead. The new one is selected when there is one.
+    func addTransitions() {
+        var added: [TransitionPlacement] = []
+        let pictures = selection.filter { sequence.place(of: $0)?.kind == .video }
+        if !pictures.isEmpty {
+            for id in pictures {
+                guard let clip = sequence.clip(id), let p = sequence.place(of: id) else { continue }
+                let clips = sequence.videoTracks[p.track].clips
+                let before = p.index > 0 && clips[p.index - 1].end == clip.start ? clips[p.index - 1] : nil
+                let after = p.index + 1 < clips.count && clips[p.index + 1].start == clip.end ? clips[p.index + 1] : nil
+                if clip.transitionIn == nil && before?.transitionOut == nil {
+                    added.append(TransitionPlacement(Transition(), clip: id, edge: .start))
+                }
+                if clip.transitionOut == nil && after?.transitionIn == nil, !(after.map { pictures.contains($0.id) } ?? false) {
+                    added.append(TransitionPlacement(Transition(), clip: id, edge: .end))
+                }
+            }
+        } else if let edge = nearestEdge() {
+            added.append(TransitionPlacement(Transition(), clip: edge.0, edge: edge.1))
+        }
+        guard !added.isEmpty else { return }
+        change(.addTransitions(added))
+        if added.count == 1 { selectedTransition = added[0].transition.id }
+    }
+
+    /// The picture clip edge nearest the playhead on an unlocked track, a
+    /// cut counted once (as the start of the clip after it).
+    private func nearestEdge() -> (UUID, ClipEdge)? {
+        var best: (UUID, ClipEdge, Rational)?
+        for track in sequence.videoTracks where !track.isLocked {
+            for (i, clip) in track.clips.enumerated() {
+                let touchesAfter = i + 1 < track.clips.count && track.clips[i + 1].start == clip.end
+                var edges: [(ClipEdge, Rational)] = [(.start, clip.start)]
+                if !touchesAfter { edges.append((.end, clip.end)) }
+                for (edge, time) in edges {
+                    let distance = time > playhead ? time - playhead : playhead - time
+                    if best.map({ distance < $0.2 }) ?? true { best = (clip.id, edge, distance) }
+                }
+            }
+        }
+        return best.map { ($0.0, $0.1) }
+    }
+
+    /// Changes a transition; dragging a field in the inspector is one undo
+    /// step.
+    func updateTransition(_ transition: Transition) {
+        let change = SequenceChange.updateTransition(transition)
+        if isLive {
+            liveName = change.actionName
+            store.performLive([.sequence(sequence.id, change)])
+        } else {
+            self.change(change)
+        }
     }
 
     func detachAudio(_ ids: Set<UUID>) {

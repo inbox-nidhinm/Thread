@@ -82,6 +82,17 @@ import Testing
 }
 
 @Suite struct TimecodeTests {
+    @Test func typed() {
+        #expect(Timecode.time("00:00:01:12", rate: .fps25) == Rational(1) + Rational(12, 25))
+        #expect(Timecode.time("1:12", rate: .fps25) == Rational(1) + Rational(12, 25))
+        #expect(Timecode.time("112", rate: .fps25) == Rational(1) + Rational(12, 25))
+        #expect(Timecode.time("200", rate: .fps25) == Rational(2))
+        #expect(Timecode.time("12", rate: .fps25) == Rational(12, 25))
+        #expect(Timecode.time("1:00:00:00", rate: .fps25) == Rational(3600))
+        #expect(Timecode.time("abc", rate: .fps25) == nil)
+        #expect(Timecode.time("", rate: .fps25) == nil)
+    }
+
     @Test func countsFrames() {
         #expect(Timecode.string(.zero, rate: .fps25) == "00:00:00:00")
         #expect(Timecode.string(Rational(62) + Rational(12, 25), rate: .fps25) == "00:01:02:12")

@@ -86,6 +86,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         editor.selection = []
         editor.selectedMedia = []
         editor.selectedMarker = nil
+        editor.selectedTransition = nil
     }
 
     @objc func splitAtPlayhead(_ sender: Any?) { editor.split(at: editor.playhead) }
@@ -95,6 +96,13 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func insertAtPlayhead(_ sender: Any?) { editor.placeAtPlayhead(insert: true) }
     @objc func overwriteAtPlayhead(_ sender: Any?) { editor.placeAtPlayhead(insert: false) }
     @objc func rippleDelete(_ sender: Any?) { editor.rippleDeleteSelection() }
+    @objc func addTransition(_ sender: Any?) { editor.addTransitions() }
+    @objc func setSpeedFromMenu(_ sender: NSMenuItem) { editor.setSpeed(editor.selection, Rational(Int64(sender.tag), 100)) }
+    @objc func toggleReverse(_ sender: Any?) {
+        let reversed = editor.selection.compactMap { editor.sequence.clip($0) }.allSatisfy(\.isReversed)
+        editor.setReversed(editor.selection, !reversed)
+    }
+    @objc func freezeFrame(_ sender: Any?) { editor.freezeFrame() }
 
     @objc func pickSelectTool(_ sender: Any?) { editor.tool = .select }
     @objc func pickBladeTool(_ sender: Any?) { editor.tool = .blade }
@@ -134,7 +142,9 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         switch item.action {
         case #selector(importMedia(_:)): return editor.work == nil
         case #selector(delete(_:)):
-            return editor.focus == .timeline ? !editor.selection.isEmpty || editor.selectedMarker != nil : !editor.selectedMedia.isEmpty
+            return editor.focus == .timeline
+                ? !editor.selection.isEmpty || editor.selectedMarker != nil || editor.selectedTransition != nil
+                : !editor.selectedMedia.isEmpty
         case #selector(splitAtPlayhead(_:)):
             let targets = editor.selection.isEmpty ? sequence.clips(at: editor.playhead) : editor.selection
             return targets.contains { id in sequence.clip(id).map { $0.start < editor.playhead && editor.playhead < $0.end } ?? false }
@@ -146,6 +156,19 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
             return !editor.selectedMedia.isEmpty
         case #selector(insertAtPlayhead(_:)), #selector(overwriteAtPlayhead(_:)): return !editor.selectedMedia.isEmpty
         case #selector(rippleDelete(_:)): return !editor.selection.isEmpty
+        case #selector(addTransition(_:)):
+            return editor.selection.contains { sequence.place(of: $0)?.kind == .video }
+                || (editor.selection.isEmpty && sequence.videoTracks.contains { !$0.clips.isEmpty })
+        case #selector(setSpeedFromMenu(_:)):
+            let clips = editor.selection.compactMap { sequence.clip($0) }.filter { !$0.isFreeze }
+            let speeds = Set(clips.map(\.speed))
+            item.state = speeds == [Rational(Int64(item.tag), 100)] ? .on : .off
+            return !clips.isEmpty
+        case #selector(toggleReverse(_:)):
+            let clips = editor.selection.compactMap { sequence.clip($0) }.filter { !$0.isFreeze }
+            item.state = !clips.isEmpty && clips.allSatisfy(\.isReversed) ? .on : .off
+            return !clips.isEmpty
+        case #selector(freezeFrame(_:)): return editor.freezeTarget != nil
         case #selector(pickSelectTool(_:)): item.state = editor.tool == .select ? .on : .off
         case #selector(pickBladeTool(_:)): item.state = editor.tool == .blade ? .on : .off
         case #selector(pickTrimTool(_:)): item.state = editor.tool == .trim ? .on : .off

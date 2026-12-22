@@ -15,11 +15,23 @@ struct InspectorPanel: View {
                 switch shown {
                 case .clips(let ids):
                     ClipSection(editor: editor, ids: ids)
-                    let sound = editor.soundClips(ids)
-                    if !sound.isEmpty {
+                    let clips = ids.compactMap { editor.sequence.clip($0) }
+                    if let freeze = clips.first, clips.count == 1, freeze.isFreeze {
                         PanelDivider()
-                        SoundSection(editor: editor, clips: sound)
+                        FreezeSection(editor: editor, clip: freeze)
+                    } else {
+                        let sound = editor.soundClips(ids)
+                        if !sound.isEmpty {
+                            PanelDivider()
+                            SoundSection(editor: editor, clips: sound)
+                        }
+                        let timed = clips.filter { !$0.isFreeze && editor.asset($0.mediaID).map { $0.kind != .image } ?? false }
+                        if !timed.isEmpty {
+                            PanelDivider()
+                            SpeedSection(editor: editor, clips: timed)
+                        }
                     }
+                case .transition(let placed): TransitionSection(editor: editor, placed: placed)
                 case .marker(let marker): MarkerSection(editor: editor, marker: marker)
                 case .file(let asset): FileSection(editor: editor, asset: asset)
                 case .sequence:
@@ -34,6 +46,7 @@ struct InspectorPanel: View {
 
     private enum Shown {
         case clips(Set<UUID>)
+        case transition(PlacedTransition)
         case marker(Marker)
         case file(MediaAsset)
         case sequence
@@ -44,6 +57,7 @@ struct InspectorPanel: View {
         case .timeline:
             let ids = editor.selection.filter { editor.sequence.clip($0) != nil }
             if !ids.isEmpty { return .clips(ids) }
+            if let id = editor.selectedTransition, let placed = editor.sequence.placedTransition(id) { return .transition(placed) }
             if let id = editor.selectedMarker, let marker = editor.sequence.markers.first(where: { $0.id == id }) { return .marker(marker) }
         case .library:
             if editor.selectedMedia.count == 1, let asset = editor.asset(editor.selectedMedia.first!) { return .file(asset) }
@@ -151,6 +165,138 @@ private struct SoundSection: View {
                 }
                 .help("How loud the sound is: 100% as the file has it, 0% silent, up to 200%")
             }
+        }
+    }
+}
+
+// MARK: Speed
+
+/// The selected clips' speed and direction (Thread DS page "Transitions and
+/// speed", approved 22 December 2026): a percentage typed or picked from
+/// its menu, and Reverse. Shown for clips of video or sound, under Sound.
+private struct SpeedSection: View {
+    let editor: EditorModel
+    let clips: [Clip]
+    @Environment(MenuHost.self) private var menus
+    @State private var menuFrame: CGRect = .zero
+
+    var body: some View {
+        let ids = Set(clips.map(\.id))
+        let speeds = Set(clips.map(\.speed))
+        let reversed = clips.allSatisfy(\.isReversed)
+        Section(title: "Speed") {
+            LabeledRow(label: "Speed") {
+                HStack(spacing: Theme.space4) {
+                    UnitField(value: (clips[0].speed.seconds * 100 * 10).rounded() / 10, decimals: 1, suffix: speeds.count > 1 ? "" : "%", step: 1,
+                              accepts: { $0 >= 1 && $0 <= 1000 }, mixed: speeds.count > 1) {
+                        editor.setSpeed(ids, Rational(Int64(($0 * 10).rounded()), 1000))
+                    }
+                    .frame(width: Theme.speedField)
+                    .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
+                    IconButton(icon: .chevronDown, help: "Common speeds", size: Theme.control) {
+                        menus.show(Self.presets.map { percent in
+                            let speed = Rational(Int64(percent), 100)
+                            return MenuEntry.item("\(percent)%", checked: speeds == [speed]) { editor.setSpeed(ids, speed) }
+                        }, at: CGPoint(x: menuFrame.maxX - Theme.cardWidth / 2, y: menuFrame.maxY + Theme.space4))
+                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menuFrame = $0 }
+                }
+            }
+            // Some reversed and some not reads Off; turning it on reverses
+            // them all (settled 22 December 2026).
+            ToggleRow(label: "Reverse", isOn: reversed) { editor.setReversed(ids, !reversed) }
+                .help("Plays the clip backwards.")
+        }
+    }
+
+    static let presets = [25, 50, 100, 200, 400]
+}
+
+/// A freeze frame: how long its still is held.
+private struct FreezeSection: View {
+    let editor: EditorModel
+    let clip: Clip
+
+    var body: some View {
+        Section(title: "Freeze Frame") {
+            LabeledRow(label: "Duration") {
+                TimecodeField(value: clip.duration, rate: editor.rate, accepts: { $0 >= editor.rate.frameDuration }) {
+                    editor.ripple(clip.id, .end, by: $0 - clip.duration)
+                }
+                .help("How long the still is held. Changing it moves the clips after it.")
+            }
+        }
+    }
+}
+
+// MARK: A transition
+
+/// The selected transition, alone in the inspector: its kind, length, and
+/// for a dip its colour, for a wipe its direction.
+private struct TransitionSection: View {
+    let editor: EditorModel
+    let placed: PlacedTransition
+
+    var body: some View {
+        let transition = placed.transition
+        Section(title: "Transition") {
+            LabeledRow(label: "Kind") {
+                MenuField(value: transition.kind.title) {
+                    ThreadModel.Transition.Kind.allCases.map { kind in
+                        MenuEntry.item(kind.title, checked: kind == transition.kind) {
+                            var changed = transition
+                            changed.kind = kind
+                            editor.updateTransition(changed)
+                        }
+                    }
+                }
+                .help("How one clip becomes the next")
+            }
+            LabeledRow(label: "Duration") {
+                TimecodeField(value: transition.duration, rate: editor.rate, accepts: { $0 >= editor.rate.frameDuration }) {
+                    var changed = transition
+                    changed.duration = $0
+                    editor.updateTransition(changed)
+                }
+                .help("How long it lasts, half before the cut and half after")
+            }
+            if transition.kind == .dipToColour {
+                LabeledRow(label: "Colour") {
+                    ColourField(color: RGBA(hex: transition.colour) ?? RGBA(0, 0, 0),
+                                onChange: { picked in
+                                    var changed = transition
+                                    changed.colour = "#" + picked.hex6
+                                    editor.updateTransition(changed)
+                                },
+                                onBegin: { editor.beginLive() }, onEnd: { editor.endLive() })
+                        .help("The colour it dips to")
+                }
+            }
+            if transition.kind == .wipe {
+                VStack(alignment: .leading, spacing: Theme.space8) {
+                    Text("Direction")
+                        .font(ThemeFont.label)
+                        .foregroundStyle(Theme.inkSecondary)
+                    SegmentRow(selection: transition.direction, options: ThreadModel.Transition.Direction.allCases,
+                               title: { $0.rawValue.capitalized }, icon: Self.icon) { direction in
+                        var changed = transition
+                        changed.direction = direction
+                        editor.updateTransition(changed)
+                    }
+                    .frame(width: Theme.directionSegments)
+                    .help("Left, Right, Up, Down: the way the wipe travels")
+                }
+                .padding(.vertical, Theme.space4)
+            }
+        }
+    }
+
+    static func icon(_ direction: ThreadModel.Transition.Direction) -> Icon {
+        switch direction {
+        case .left: .arrowLeft
+        case .right: .arrowRight
+        case .up: .arrowUp
+        case .down: .arrowDown
         }
     }
 }

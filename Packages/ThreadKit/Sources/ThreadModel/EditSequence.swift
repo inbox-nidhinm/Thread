@@ -114,7 +114,10 @@ public struct Track: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// A piece of one media file placed on a track: from `sourceStart` in the
-/// file, `duration` long, at `start` in the sequence.
+/// file, at `start` in the sequence, `duration` long there. At a `speed`
+/// other than 1 it shows `duration × speed` of the file (0 holds one frame:
+/// a freeze frame), and reversed it runs from the end of that footage back
+/// (`ClipFootage.swift`).
 public struct Clip: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public var mediaID: UUID
@@ -129,11 +132,22 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// A plain percentage, not decibels: Thread is meant to be simple (the
     /// user, 22 December 2026).
     public var volume: Double = 1
+    /// How fast the footage plays: 1 as shot, 1/2 half speed, 2 double; 0
+    /// is a freeze frame.
+    public var speed: Rational = Rational(1)
+    public var isReversed = false
+    /// The transition at the clip's start: from the clip touching it, or
+    /// from nothing when none does.
+    public var transitionIn: Transition?
+    /// The transition at its end, into nothing: only where no clip touches
+    /// its end (a cut's transition belongs to the clip after it).
+    public var transitionOut: Transition?
 
     public static let loudest = 2.0
 
     public init(id: UUID = UUID(), mediaID: UUID, start: Rational, sourceStart: Rational = .zero, duration: Rational, linkID: UUID? = nil,
-                volume: Double = 1) {
+                volume: Double = 1, speed: Rational = Rational(1), isReversed: Bool = false, transitionIn: Transition? = nil,
+                transitionOut: Transition? = nil) {
         self.id = id
         self.mediaID = mediaID
         self.start = start
@@ -141,14 +155,21 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         self.duration = duration
         self.linkID = linkID
         self.volume = volume
+        self.speed = speed
+        self.isReversed = isReversed
+        self.transitionIn = transitionIn
+        self.transitionOut = transitionOut
     }
 
     public var end: Rational { start + duration }
 
-    private enum CodingKeys: String, CodingKey { case id, mediaID, start, sourceStart, duration, linkID, volume = "level" }
+    private enum CodingKeys: String, CodingKey {
+        case id, mediaID, start, sourceStart, duration, linkID, volume = "level", speed, isReversed = "reversed",
+             transitionIn, transitionOut
+    }
 
-    // Volume is written only when changed, and read as 100% from files made
-    // before it existed.
+    // Volume, speed, reversing and transitions are written only when set,
+    // and read as unset from files made before they existed.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -158,6 +179,10 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         duration = try c.decode(Rational.self, forKey: .duration)
         linkID = try c.decodeIfPresent(UUID.self, forKey: .linkID)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        speed = try c.decodeIfPresent(Rational.self, forKey: .speed) ?? Rational(1)
+        isReversed = try c.decodeIfPresent(Bool.self, forKey: .isReversed) ?? false
+        transitionIn = try c.decodeIfPresent(Transition.self, forKey: .transitionIn)
+        transitionOut = try c.decodeIfPresent(Transition.self, forKey: .transitionOut)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -169,5 +194,9 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         try c.encode(duration, forKey: .duration)
         try c.encodeIfPresent(linkID, forKey: .linkID)
         if volume != 1 { try c.encode(volume, forKey: .volume) }
+        if speed != Rational(1) { try c.encode(speed, forKey: .speed) }
+        if isReversed { try c.encode(true, forKey: .isReversed) }
+        try c.encodeIfPresent(transitionIn, forKey: .transitionIn)
+        try c.encodeIfPresent(transitionOut, forKey: .transitionOut)
     }
 }

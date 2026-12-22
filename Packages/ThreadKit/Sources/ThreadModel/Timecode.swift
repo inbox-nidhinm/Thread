@@ -15,6 +15,38 @@ public enum Timecode {
         return String(format: "%02lld:%02lld:%02lld:%02lld", seconds / 3600, (seconds / 60) % 60, seconds % 60, f)
     }
 
+    /// A typed timecode, as editors take one: parts split by colons,
+    /// semicolons or full stops count from the right (frames, seconds,
+    /// minutes, hours), and bare digits fill pairs from the right, so `112`
+    /// is 1 second 12 frames and `200` is 2 seconds. Nil for anything else.
+    public static func time(_ typed: String, rate: FrameRate) -> Rational? {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+        var parts: [Int64]
+        if text.contains(where: { ":;.".contains($0) }) {
+            let pieces = text.split(separator: /[:;.]/, omittingEmptySubsequences: false)
+            guard pieces.count <= 4, pieces.allSatisfy({ $0.isEmpty || $0.allSatisfy(\.isNumber) }) else { return nil }
+            parts = pieces.map { Int64($0) ?? 0 }
+        } else {
+            guard text.allSatisfy(\.isNumber), text.count <= 8 else { return nil }
+            var digits = Substring(text)
+            parts = []
+            while !digits.isEmpty {
+                parts.insert(Int64(digits.suffix(2))!, at: 0)
+                digits = digits.dropLast(2)
+            }
+        }
+        let fps = max(1, Int64(rate.perSecond.seconds.rounded()))
+        var units: [Int64] = [1, fps, fps * 60, fps * 3600]
+        var frames: Int64 = 0
+        for part in parts.reversed() {
+            guard let unit = units.first else { return nil }
+            frames += part * unit
+            units.removeFirst()
+        }
+        return rate.frameDuration * Rational(frames)
+    }
+
     /// Minutes and seconds with tenths (`1:02.5`), for sound and anything
     /// without a frame rate.
     public static func clock(_ time: Rational) -> String {

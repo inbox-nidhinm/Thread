@@ -1,0 +1,38 @@
+# Speed and transitions
+
+Milestone 8, 22 December 2026. The model is in `ThreadModel` (`ClipFootage.swift`, `Speed.swift`, `Transitions.swift`), the picture in `ThreadPlayback/Compositor.swift`, shared by the viewer and every export, and the sound in `MixReader` and `SoundSources`.
+
+## Speed
+
+- A clip's `speed` is a factor of how it was shot: 1 as shot, 0.5 half speed, 2 double. The inspector and the menus show it as a percentage, from 1% to 1,000% (`EditSequence.speeds`).
+- Changing it keeps the footage the clip shows and changes its length, kept to whole frames. **What follows on the track moves with it** (the user's choice, 22 December 2026, as Final Cut does): a slower clip pushes later clips back, a faster one pulls them in. Linked clips change together, and clips on other tracks that are linked to moved clips move too; a clip that is not moved holds the place of the others on its track.
+- Every edit that touches a clip's footage goes through `ClipFootage` (`trimStart`, `trimEnd`, `slip`, `cut`, `headRoom`, `tailRoom`, `sourceTime`), never `sourceStart` sums of its own, so trims, splits, slips and slides all work at any speed and either way round. A slip or a trim tag is in the sequence's time; the footage moves `speed` times as far.
+- **Sound at another speed keeps its pitch** (the user's choice): the reader stretches the footage in an `AVMutableComposition` (`scaleTimeRange`) and reads it with the spectral pitch algorithm.
+
+## Reverse
+
+- `isReversed` plays the same footage from its end. Trimming the start of a reversed clip moves the end of its footage, and the other way round. Splitting one gives two reversed clips that play on as one.
+- Reversed pictures are read backwards half a second at a time (`ClipFrames` in the exporter; the viewer's frame cache reads around the playhead either way). Reversed sound is read whole into memory and turned round, which is fine for the clip lengths reversing is used on.
+
+## Freeze frames
+
+- A freeze frame is a clip with `speed` 0: it shows the frame at its `sourceStart` for as long as it lasts. Option-F inserts one 2 seconds long at the playhead on the picture clip there (a selected one first), pushing the rest of the track later (the user's choice), and selects it. It has no sound. Speed and Reverse leave it alone.
+
+## Transitions
+
+- Three kinds: Cross Dissolve, Dip to Colour (a colour, black to start) and Wipe (left, right, up or down). One second long to start. Command-T adds a cross dissolve at both ends of each selected picture clip, or with nothing selected at the cut nearest the playhead.
+- A transition belongs to a clip edge: `transitionIn` at its start, `transitionOut` at its end. One added at an end that touches the next clip goes onto that clip's start, so a cut has only one.
+- **Where it sits** (`Track.placedTransitions`): at a cut, centred on it, each half no longer than the clip it lies over; at a lone edge (nothing touching), inside its clip, fading from or to what is below. Clips never move for a transition.
+- **A transition keeps its length** (the user's choice): past the end of the outgoing clip's footage, or before the start of the incoming one's, the last or first frame holds.
+- A dip at a lone edge goes the whole way to or from its colour; a dissolve or wipe there goes to what is below (black on the bottom track).
+- **Sound follows the picture**: a sound clip linked to a picture clip with a transition at the same edge fades too. At a cut it crossfades with equal-power curves, reaching into the file's spare sound past the cut where there is some; at a lone edge it fades from or to silence. Reversed sound stays inside its own footage.
+
+## How it looks and is used
+
+From the Thread DS page "Transitions and speed" (245:2), approved by the user on 22 December 2026.
+
+- **On the timeline** a transition is a dark bar (`fillTransition`) with a cross, as tall as the clips: both diagonals at a cut, one on a fade, which is drawn as long as it plays. Under the pointer it shows its name and lime handles on the ends that drag; selected, a lime line inside. It sits over the clips' edges, so a click there selects it and its ends change its length (at a cut, both ways at once), with the lime tag showing how much. The Trim tool still trims the edges under it. Delete removes it.
+- **Clip marks**, at a clip's top right and always shown: its speed when not 100%, a reverse mark, a freeze mark (stand-in icons from Hugeicons, `Icons/STAND-INS.md`). They keep clear of a transition over the clip's end, and are left out on a clip too short for them.
+- **The inspector**: a Speed section under Sound for clips of video or sound (a percentage field, a menu of 25% to 400%, and Reverse, which reads Off when only some are reversed and turns them all on); a freeze frame shows only Freeze Frame and its Duration, typed as timecode, which moves the clips after it. A selected transition shows only its section: Kind, Duration (timecode), and Colour for a dip (Twine's colour picker, brought over) or Direction for a wipe (the way it travels).
+- **Menus**: Clip > Add Transition (Command-T), Speed (Slow 25%, Slow 50%, Normal, Fast 200%, Fast 400%, Reverse Clip), Freeze Frame (Option-F).
+- Typed timecode (`Timecode.time`) takes `00:00:01:12`, `1:12` or bare digits filled in pairs from the right (`112`, `200`), as editors do.

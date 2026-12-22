@@ -33,6 +33,15 @@ public enum SequenceChange: Sendable {
     case setVolume(Set<UUID>, Double)
     case setTrack(TrackKind, Int, TrackSwitch, Bool)
     case addTrack(TrackKind)
+    /// The clips' speed, 1 being as shot; what follows moves by the change.
+    case setSpeed(Set<UUID>, Rational)
+    case setReversed(Set<UUID>, Bool)
+    /// A 2 second hold of the frame at a time in a picture clip, inserted.
+    case freezeFrame(UUID, at: Rational)
+    /// Transitions put at clips' edges, each its own.
+    case addTransitions([TransitionPlacement])
+    case updateTransition(Transition)
+    case removeTransitions(Set<UUID>)
 
     public var actionName: String {
         switch self {
@@ -65,6 +74,12 @@ public enum SequenceChange: Sendable {
             case .collapsed: on ? "Collapse Track" : "Expand Track"
             }
         case .addTrack: "Add Track"
+        case .setSpeed: "Change Speed"
+        case .setReversed(_, let on): on ? "Reverse Clip" : "Play Forwards"
+        case .freezeFrame: "Freeze Frame"
+        case .addTransitions(let added): added.count == 1 ? "Add Transition" : "Add Transitions"
+        case .updateTransition: "Change Transition"
+        case .removeTransitions(let ids): ids.count == 1 ? "Delete Transition" : "Delete Transitions"
         }
     }
 
@@ -131,7 +146,32 @@ public enum SequenceChange: Sendable {
             }
         case .addTrack(let kind):
             sequence.ensureTracks(kind, count: sequence.tracks(kind).count + 1)
+        case .setSpeed(let ids, let speed):
+            sequence.setSpeed(ids, speed, rate: rate)
+        case .setReversed(let ids, let on):
+            sequence.setReversed(ids, on)
+        case .freezeFrame(let id, let time):
+            sequence.freezeFrame(id, at: time, rate: rate)
+        case .addTransitions(let added):
+            for a in added { sequence.addTransition(a.transition, at: a.clip, a.edge) }
+        case .updateTransition(let transition):
+            sequence.updateTransition(transition)
+        case .removeTransitions(let ids):
+            sequence.removeTransitions(ids)
         }
+    }
+}
+
+/// A transition and the clip edge it goes on.
+public struct TransitionPlacement: Sendable {
+    public var transition: Transition
+    public var clip: UUID
+    public var edge: ClipEdge
+
+    public init(_ transition: Transition, clip: UUID, edge: ClipEdge) {
+        self.transition = transition
+        self.clip = clip
+        self.edge = edge
     }
 }
 

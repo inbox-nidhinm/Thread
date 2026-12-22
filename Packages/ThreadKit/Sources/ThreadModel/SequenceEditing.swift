@@ -93,23 +93,20 @@ extension EditSequence {
                     continue
                 }
                 if clip.start < start {
-                    var left = clip
-                    left.duration = start - clip.start
-                    kept.append(left)
+                    kept.append(clip.cut(at: start).0)
                 }
                 if clip.end > end {
-                    var right = clip
+                    // The second half of a clip cut in two is a clip of its
+                    // own, no longer linked; a clip cut only at its head
+                    // stays itself.
                     if clip.start < start {
-                        // The second half of a clip cut in two is a clip of
-                        // its own, no longer linked.
-                        right = Clip(mediaID: clip.mediaID, start: clip.start, sourceStart: clip.sourceStart,
-                                     duration: clip.duration, linkID: nil, volume: clip.volume)
+                        kept.append(clip.cut(at: end).1)
+                    } else {
+                        var right = clip
+                        right.trimStart(end - clip.start)
+                        right.transitionIn = nil
+                        kept.append(right)
                     }
-                    let cut = end - clip.start
-                    right.start = end
-                    right.sourceStart = clip.sourceStart + cut
-                    right.duration = clip.duration - cut
-                    kept.append(right)
                 }
             }
             tracks[track].clips = kept.sorted { $0.start < $1.start }
@@ -204,14 +201,15 @@ extension EditSequence {
             switch edge {
             case .start:
                 // Earliest: the file's start, zero, the clip before.
-                let low = max(Rational.zero - clip.sourceStart, before - clip.start)
+                var low = before - clip.start
+                if let room = clip.headRoom(file: length(clip.mediaID)) { low = max(low, Rational.zero - room) }
                 let high = clip.duration - least
                 offset = min(max(offset, low), high)
             case .end:
                 // No stand-in for "no limit": a huge number overflows when
                 // compared with a time over 90,000ths of a second.
                 offset = max(offset, least - clip.duration)
-                if let file = length(clip.mediaID) { offset = min(offset, file - clip.sourceStart - clip.duration) }
+                if let room = clip.tailRoom(file: length(clip.mediaID)) { offset = min(offset, room) }
                 if let after { offset = min(offset, after - clip.end) }
             }
         }
@@ -221,11 +219,9 @@ extension EditSequence {
                 var clip = tracks[p.track].clips[p.index]
                 switch edge {
                 case .start:
-                    clip.start = clip.start + offset
-                    clip.sourceStart = clip.sourceStart + offset
-                    clip.duration = clip.duration - offset
+                    clip.trimStart(offset)
                 case .end:
-                    clip.duration = clip.duration + offset
+                    clip.trimEnd(offset)
                 }
                 tracks[p.track].clips[p.index] = clip
             }
@@ -251,16 +247,15 @@ extension EditSequence {
                             clips.append(clip)
                             continue
                         }
-                        var left = clip
-                        left.duration = time - clip.start
+                        let (left, cutOff) = clip.cut(at: time)
+                        var right = cutOff
                         let link = clip.linkID.map { old in
                             if let new = newLinks[old] { return new }
                             let new = UUID()
                             newLinks[old] = new
                             return new
                         }
-                        let right = Clip(mediaID: clip.mediaID, start: time, sourceStart: clip.sourceStart + left.duration,
-                                         duration: clip.duration - left.duration, linkID: link, volume: clip.volume)
+                        right.linkID = link
                         made.insert(right.id)
                         clips.append(left)
                         clips.append(right)

@@ -197,26 +197,30 @@ final class ViewerNSView: NSView {
         let sign = editor.playRate < 0 ? -1.0 : 1.0
         for step in [1.0, 2.0] {
             let t = time + Rational(seconds: sign * step * abs(editor.playRate) , denominator: 1000)
-            for (clip, url, kind) in visibleClips(at: t) where kind == .video {
-                cache.prefetch(url, at: (clip.sourceStart + (t - clip.start)).seconds)
+            for clip in Compositor.clips(of: editor.sequence, at: t) {
+                guard let (url, kind) = file(of: clip), kind == .video else { continue }
+                cache.prefetch(url, at: seconds(of: clip, at: t))
             }
         }
     }
 
     // MARK: Drawing
 
-    /// Each video track's clip at `time`, bottom track first, with its
-    /// file; hidden tracks and missing files left out.
-    private func visibleClips(at time: Rational) -> [(Clip, URL, MediaKind)] {
-        var found: [(Clip, URL, MediaKind)] = []
-        for track in editor.sequence.videoTracks where !track.isHidden {
-            guard let clip = track.clips.first(where: { $0.start <= time && time < $0.end }),
-                  !editor.missing.contains(clip.mediaID),
-                  let asset = editor.asset(clip.mediaID), asset.kind != .audio,
-                  let url = editor.url(of: asset) else { continue }
-            found.append((clip, url, asset.kind))
-        }
-        return found
+    /// A clip's file and kind; nil for sound, or a file that cannot be
+    /// found.
+    private func file(of clip: Clip) -> (URL, MediaKind)? {
+        guard !editor.missing.contains(clip.mediaID), let asset = editor.asset(clip.mediaID), asset.kind != .audio,
+              let url = editor.url(of: asset) else { return nil }
+        return (url, asset.kind)
+    }
+
+    /// The moment of a clip's file shown at `time`, at its speed and either
+    /// way round, held inside the file: a transition reaching past the
+    /// footage holds the first or last frame (the user, 22 December 2026).
+    private func seconds(of clip: Clip, at time: Rational) -> Double {
+        let seconds = clip.sourceTime(at: time, frame: editor.rate.frameDuration).seconds
+        let length = editor.asset(clip.mediaID)?.info.duration?.seconds ?? .infinity
+        return min(max(seconds, 0), max(length - 0.001, 0))
     }
 
     private func draw(force: Bool = false) {
@@ -230,25 +234,18 @@ final class ViewerNSView: NSView {
         // The frame, in drawable pixels: the picture fills the view, which
         // has the sequence's shape.
         let frame = CGRect(origin: .zero, size: size)
-        var picture = CIImage(color: .black).cropped(to: frame)
-        var complete = true
-        for (clip, url, kind) in visibleClips(at: time) {
-            if kind == .image {
-                guard let still = still(url) else {
-                    complete = false
-                    continue
-                }
-                picture = fitted(still, into: frame).composited(over: picture)
-                continue
-            }
-            let seconds = (clip.sourceStart + (time - clip.start)).seconds
-            guard let found = cache.frame(url, at: seconds) else {
-                complete = false
-                continue
-            }
-            // Keep the next second coming while scrubbing forwards.
-            cache.prefetch(url, at: seconds + 1)
-            picture = fitted(found.buffer, url: url, into: frame).composited(over: picture)
+        let backwards = editor.isPlaying && editor.playRate < 0
+        let (picture, complete) = Compositor.picture(of: editor.sequence, at: time, frame: frame) { clip, time in
+            // A missing file shows nothing, and is not waited for.
+            guard let (url, kind) = file(of: clip) else { return CIImage.empty() }
+            if kind == .image { return still(url) }
+            let at = seconds(of: clip, at: time)
+            guard let found = cache.frame(url, at: at) else { return nil }
+            // Keep the next second coming the way the footage runs.
+            cache.prefetch(url, at: at + (clip.isReversed != backwards ? -1 : 1))
+            var image = CIImage(cvPixelBuffer: found.buffer)
+            if let turn = turn(of: url) { image = image.oriented(Self.orientation(turn)) }
+            return image
         }
         // A frame still being read: keep what is on screen, unless the
         // screen shows nothing yet.
@@ -271,27 +268,6 @@ final class ViewerNSView: NSView {
         drawnTime = complete ? time : nil
         drawnRange = format.dynamicRange
         hasDrawn = true
-    }
-
-    /// A decoded frame turned upright as its file says, and fitted inside
-    /// `frame`, centred, as Premiere Pro's Scale to Frame Size does.
-    private func fitted(_ buffer: CVPixelBuffer, url: URL, into frame: CGRect) -> CIImage {
-        var image = CIImage(cvPixelBuffer: buffer)
-        if let turn = turn(of: url) {
-            image = image.oriented(Self.orientation(turn))
-        }
-        return fitted(image, into: frame)
-    }
-
-    private func fitted(_ image: CIImage, into frame: CGRect) -> CIImage {
-        let extent = image.extent
-        guard extent.width > 0, extent.height > 0 else { return image }
-        let scale = min(frame.width / extent.width, frame.height / extent.height)
-        return image
-            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            .transformed(by: CGAffineTransform(translationX: frame.minX + (frame.width - extent.width * scale) / 2,
-                                               y: frame.minY + (frame.height - extent.height * scale) / 2))
     }
 
     // MARK: Pictures

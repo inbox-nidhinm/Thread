@@ -29,6 +29,25 @@ extension Theme {
     public static let inkWaveform = pair("#A9DCCD", "#8CC4B4")
     public static let borderClipEdge = pair("#00000040", "#00000073")
     public static let borderClipSelected = pair("#D8E66C", "#D8E66C")
+    /// fill/transition (page "Transitions and speed", approved 22 December
+    /// 2026): a transition's bar and its name tag.
+    public static let fillTransition = pair("#3B3B3B", "#4D4D4D")
+    /// The cross on a transition's bar: its line, and how strong.
+    public static let transitionCross: CGFloat = 1
+    public static let transitionCrossOpacity: CGFloat = 0.5
+    /// A clip mark's icon (reverse, freeze).
+    public static let clipMarkIcon: CGFloat = 10
+    /// Thread / Swatch: a colour field's square, and its corners.
+    public static let swatch: CGFloat = 12
+    public static let radiusSwatch: CGFloat = 3
+    /// How far above its field the colour picker's card opens, so the
+    /// picker's square sits level with the field, as in Twine.
+    public static let pickerLift: CGFloat = 40
+    /// The Speed field, left of its menu button (Thread DS page
+    /// "Transitions and speed").
+    public static let speedField: CGFloat = 96
+    /// A wipe's four direction buttons, stacked under their label.
+    public static let directionSegments: CGFloat = 154
     /// A selected tile, and a track switch that is on.
     public static let fillAccentHighlight = pair("#E9EDD3", "#B2C24826")
 

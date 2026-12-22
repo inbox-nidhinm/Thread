@@ -12,13 +12,34 @@ public struct SoundSource: Sendable, Equatable {
     public var duration: Double
     /// A factor: 1 as the file has it, 0 silent.
     public var gain: Float
+    /// How fast the file plays (its pitch kept), and whether backwards.
+    public var speed: Double
+    public var reversed: Bool
+    /// Seconds at its start to rise from silence over, and at its end to
+    /// fall to it: a transition's crossfade, or a fade from or to nothing.
+    public var fadeIn: Double
+    public var fadeOut: Double
 
-    public init(url: URL, start: Double, sourceStart: Double, duration: Double, gain: Float = 1) {
+    public init(url: URL, start: Double, sourceStart: Double, duration: Double, gain: Float = 1, speed: Double = 1,
+                reversed: Bool = false, fadeIn: Double = 0, fadeOut: Double = 0) {
         self.url = url
         self.start = start
         self.sourceStart = sourceStart
         self.duration = duration
         self.gain = gain
+        self.speed = speed
+        self.reversed = reversed
+        self.fadeIn = fadeIn
+        self.fadeOut = fadeOut
+    }
+
+    /// The level at `seconds` into the source: equal-power fades, so a
+    /// crossfade keeps the loudness even.
+    func envelope(at seconds: Double) -> Float {
+        var g = 1.0
+        if fadeIn > 0, seconds < fadeIn { g = sin(max(seconds, 0) / fadeIn * .pi / 2) }
+        if fadeOut > 0, duration - seconds < fadeOut { g = min(g, sin(max(duration - seconds, 0) / fadeOut * .pi / 2)) }
+        return Float(g)
     }
 }
 
@@ -146,7 +167,15 @@ public final class MixReader: @unchecked Sendable {
             let at = Int(max(placed.first - from, 0))
             let length = Int(min(placed.end, to) - (from + Int64(at)))
             guard length > 0 else { continue }
-            reader.add(into: &mix, at: at, count: length, gain: placed.source.gain)
+            let source = placed.source
+            let into = from + Int64(at) - placed.first
+            if source.fadeIn > 0 || source.fadeOut > 0 {
+                reader.add(into: &mix, at: at, count: length) { k in
+                    source.gain * source.envelope(at: Double(into + Int64(k)) / Self.rate)
+                }
+            } else {
+                reader.add(into: &mix, at: at, count: length) { _ in source.gain }
+            }
         }
     }
 
@@ -211,7 +240,7 @@ public final class MixReader: @unchecked Sendable {
 /// One file's sound, read from a point on as 48 kHz stereo floats.
 private final class SourceReader {
     private let reader: AVAssetReader
-    private let output: AVAssetReaderTrackOutput
+    private let output: AVAssetReaderOutput
     private var pending: [Float] = []
     private var index = 0
     private var exhausted = false
@@ -226,24 +255,67 @@ private final class SourceReader {
         AVNumberOfChannelsKey: 2,
     ] }
 
+    /// The asset is held here: a track keeps only a weak hold on it.
+    private let asset: AVAsset
+
     init?(_ source: SoundSource, skipping into: Double) {
-        // The asset is held here: a track keeps only a weak hold on it.
-        let asset = AVURLAsset(url: source.url)
-        guard let track = Self.soundTrack(of: asset), let reader = try? AVAssetReader(asset: asset) else { return nil }
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.settings)
-        output.alwaysCopiesSampleData = false
-        reader.timeRange = CMTimeRange(start: CMTime(seconds: source.sourceStart + into, preferredTimescale: 48000),
-                                       duration: CMTime(seconds: source.duration - into, preferredTimescale: 48000))
+        let file = AVURLAsset(url: source.url)
+        guard let track = Self.soundTrack(of: file) else { return nil }
+        let length = CMTime(seconds: source.duration, preferredTimescale: 48000)
+        if source.speed == 1 && !source.reversed {
+            guard let reader = try? AVAssetReader(asset: file) else { return nil }
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.settings)
+            output.alwaysCopiesSampleData = false
+            reader.timeRange = CMTimeRange(start: CMTime(seconds: source.sourceStart + into, preferredTimescale: 48000),
+                                           duration: CMTime(seconds: source.duration - into, preferredTimescale: 48000))
+            guard reader.canAdd(output) else { return nil }
+            reader.add(output)
+            guard reader.startReading() else { return nil }
+            asset = file
+            self.reader = reader
+            self.output = output
+            return
+        }
+        // At another speed: the footage stretched to the clip's length in a
+        // composition, read with its pitch kept (the user, 22 December 2026).
+        let composition = AVMutableComposition()
+        guard let stretched = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { return nil }
+        let footage = CMTimeRange(start: CMTime(seconds: source.sourceStart, preferredTimescale: 48000),
+                                  duration: CMTime(seconds: source.duration * source.speed, preferredTimescale: 48000))
+        do { try stretched.insertTimeRange(footage, of: track, at: .zero) } catch { return nil }
+        stretched.scaleTimeRange(CMTimeRange(start: .zero, duration: footage.duration), toDuration: length)
+        guard let reader = try? AVAssetReader(asset: composition) else { return nil }
+        let output = AVAssetReaderAudioMixOutput(audioTracks: [stretched], audioSettings: Self.settings)
+        output.audioTimePitchAlgorithm = .spectral
+        // Backwards: all of it is read, then played from the end.
+        let skip = source.reversed ? 0 : into
+        reader.timeRange = CMTimeRange(start: CMTime(seconds: skip, preferredTimescale: 48000),
+                                       duration: CMTime(seconds: source.duration - skip, preferredTimescale: 48000))
         guard reader.canAdd(output) else { return nil }
         reader.add(output)
         guard reader.startReading() else { return nil }
+        asset = composition
         self.reader = reader
         self.output = output
+        if source.reversed {
+            var all: [Float] = []
+            while let sample = output.copyNextSampleBuffer() { all += MixReader.floats(in: sample) }
+            var backwards = [Float](repeating: 0, count: all.count)
+            let frames = all.count / 2
+            for f in 0..<frames {
+                backwards[f * 2] = all[(frames - 1 - f) * 2]
+                backwards[f * 2 + 1] = all[(frames - 1 - f) * 2 + 1]
+            }
+            pending = backwards
+            index = min(Int(into * MixReader.rate) * 2, pending.count)
+            exhausted = true
+        }
     }
 
-    /// Adds `count` frames of this sound into `mix` from frame `at`, at
-    /// `gain`. Past the file's end it adds nothing.
-    func add(into mix: inout [Float], at: Int, count: Int, gain: Float) {
+    /// Adds `count` frames of this sound into `mix` from frame `at`, each at
+    /// its `gain`. Past the file's end it adds nothing.
+    func add(into mix: inout [Float], at: Int, count: Int, gain: (Int) -> Float) {
         var f = 0
         while f < count {
             if index >= pending.count {
@@ -252,8 +324,9 @@ private final class SourceReader {
             let available = (pending.count - index) / 2
             let take = min(available, count - f)
             for k in 0..<take {
-                mix[(at + f + k) * 2] += pending[index + k * 2] * gain
-                mix[(at + f + k) * 2 + 1] += pending[index + k * 2 + 1] * gain
+                let g = gain(f + k)
+                mix[(at + f + k) * 2] += pending[index + k * 2] * g
+                mix[(at + f + k) * 2 + 1] += pending[index + k * 2 + 1] * g
             }
             index += take * 2
             f += take
