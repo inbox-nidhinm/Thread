@@ -132,7 +132,8 @@ final class EditorModel {
         // Only the project is watched: the library is told outside, or two
         // open projects would set each other off for ever.
         let (files, playing) = withObservationTracking {
-            (project.media.filter { $0.kind == .video && !missing.contains($0.id) }, isPlaying)
+            _ = store.project.settings
+            return (project.media.filter { $0.kind == .video && !missing.contains($0.id) }, isPlaying)
         } onChange: { [weak self] in
             Task { @MainActor in self?.followProxies() }
         }
@@ -141,17 +142,33 @@ final class EditorModel {
     }
 
     private func want(_ files: [MediaAsset]) {
-        ProxyLibrary.shared.want(files.compactMap { asset in url(of: asset).map { (asset, $0) } }, for: proxyKey)
+        // The settings in force, not those of an earlier version looked at.
+        let settings = store.project.settings, folder = placement?.projectFolder
+        let place = ProjectFolders.folder(settings.proxyLocation, ProxyLibrary.folderName, project: folder, standard: ProjectFolders.standard)
+            .map { ProxyPlace(folder: $0, size: settings.proxySize) }
+        if place != proxyPlace { proxyPlace = place }
+        let cache = ProjectFolders.folder(settings.cacheLocation, "Cache", project: folder, standard: ProjectFolders.standard)
+        if cache != previews.folder { previews.folder = cache }
+        ProxyLibrary.shared.want(files.compactMap { asset in url(of: asset).map { (asset, $0) } }, in: place, for: proxyKey)
     }
 
-    /// Asked for again once the project's folder is somewhere else.
+    /// Where the project's proxies are; nil while that folder is not there.
+    private(set) var proxyPlace: ProxyPlace?
+
+    /// The project's folder, or a disk something is kept on, is somewhere
+    /// else or back again.
+    func placesChanged() {
+        guard !isClosed else { return }
+        wantProxies()
+    }
+
     private func wantProxies() { want(project.media.filter { $0.kind == .video && !missing.contains($0.id) }) }
 
     @ObservationIgnored private var isClosed = false
 
     func closeProxies() {
         isClosed = true
-        ProxyLibrary.shared.want([], for: proxyKey)
+        ProxyLibrary.shared.want([], in: nil, for: proxyKey)
     }
 
     /// The project, or the earlier version being looked at.
@@ -159,7 +176,17 @@ final class EditorModel {
     var sequence: EditSequence { project.sequences[0] }
     var rate: FrameRate { sequence.format.frameRate }
 
-    var placement: MediaPlacement? { document?.fileURL.map { MediaPlacement(projectFile: $0) } }
+    var placement: MediaPlacement? { placement(copies: store.project.settings.mediaLocation) }
+
+    private func placement(copies: FileLocation) -> MediaPlacement? {
+        document?.fileURL.map { MediaPlacement(projectFile: $0, copies: copies) }
+    }
+
+    /// How often the viewer shows a new picture while playing, when that is
+    /// less often than the sequence has frames.
+    var playbackRate: FrameRate? {
+        project.settings.playbackRate.flatMap { $0.perSecond < rate.perSecond ? $0 : nil }
+    }
 
     var name: String { document?.fileURL?.deletingPathExtension().lastPathComponent ?? document?.displayName ?? "" }
 
@@ -170,7 +197,7 @@ final class EditorModel {
     /// The file the viewer reads: the proxy when there is one and proxies
     /// are on, else the original. Exports, sound and the timeline's pictures
     /// always read the original, through `url(of:)`.
-    func viewerURL(of asset: MediaAsset) -> URL? { ProxyLibrary.shared.url(for: asset) ?? url(of: asset) }
+    func viewerURL(of asset: MediaAsset) -> URL? { ProxyLibrary.shared.url(for: asset, in: proxyPlace) ?? url(of: asset) }
 
     func refreshMissing() {
         guard let placement else { return }
@@ -273,6 +300,72 @@ final class EditorModel {
         guard showSettings else { return }
         showSettings = false
         if let beforeSettings { MainWindow.window.makeFirstResponder(beforeSettings) }
+    }
+
+    // Each option is one undo step.
+
+    func setPlaybackRate(_ rate: FrameRate?) { changeSettings("Change Playback Frame Rate") { $0.playbackRate = rate } }
+    func setProxySize(_ size: ProxySize) { changeSettings("Change Proxy Resolution") { $0.proxySize = size } }
+    func setSoftFade(_ length: Rational) { change(.setSoftFade(length)) }
+
+    private func changeSettings(_ name: String, _ edit: @escaping @Sendable (inout ProjectSettings) -> Void) {
+        store.perform(.changeSettings(name, edit))
+    }
+
+    /// What Project Settings can send to a folder of its own.
+    enum Kept: String {
+        case media, proxies, cache
+
+        var setting: WritableKeyPath<ProjectSettings, FileLocation> & Sendable {
+            switch self {
+            case .media: \.mediaLocation
+            case .proxies: \.proxyLocation
+            case .cache: \.cacheLocation
+            }
+        }
+    }
+
+    /// The folder it is in now; nil while a chosen one is not there.
+    func folder(of kept: Kept) -> URL? {
+        switch kept {
+        case .media: placement?.copiesFolder
+        case .proxies: proxyPlace?.folder
+        case .cache: previews.folder
+        }
+    }
+
+    func setLocation(_ kept: Kept, _ location: FileLocation) {
+        let setting = kept.setting
+        guard store.project.settings[keyPath: setting] != location else { return }
+        switch kept {
+        case .media: collectMedia("Change Media Location", copies: location) { $0.mediaLocation = location }
+        case .proxies: changeSettings("Change Proxy Location") { $0[keyPath: setting] = location }
+        case .cache: changeSettings("Change Cache Location") { $0[keyPath: setting] = location }
+        }
+    }
+
+    /// Asks for a folder to keep something in.
+    func chooseLocation(_ kept: Kept) {
+        guard work == nil, let folder = placement?.projectFolder else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.message = "Choose where this project\u{2019}s \(kept == .cache ? "cache files" : kept.rawValue) should be kept."
+        panel.prompt = "Choose"
+        panel.directoryURL = self.folder(of: kept)?.deletingLastPathComponent()
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.setLocation(kept, to: url, project: folder)
+        }
+    }
+
+    /// The project's own folder is recorded as that, so it holds when the
+    /// project moves.
+    func setLocation(_ kept: Kept, to url: URL, project: URL) {
+        let path = url.standardizedFileURL.path
+        let own = [project.path, project.appending(path: MediaPlacement.mediaFolderName).path]
+        setLocation(kept, own.contains(path) ? .project : ProjectFolders.choose(url))
     }
 
     /// The project's folder is on its way to another place.
@@ -421,7 +514,7 @@ final class EditorModel {
         guard let placement, work == nil, versions == nil, !urls.isEmpty else { return }
         let mode = project.settings.mediaFiles
         let existing = project.media
-        work = mode == .copyIntoProject ? "Copying into the project folder" : "Importing"
+        work = mode == .copyIntoProject ? "Copying media" : "Importing"
         notice = nil
         Task {
             let result = await Task.detached { await MediaImporter.prepare(urls, existing: existing, mode: mode, placement: placement) }.value
@@ -439,17 +532,32 @@ final class EditorModel {
     /// records both as one undo step. Turning it off changes nothing on disk.
     func setMediaFiles(_ mode: MediaFilesMode) {
         guard mode != project.settings.mediaFiles, work == nil, versions == nil else { return }
-        guard mode == .copyIntoProject, let placement else {
+        guard mode == .copyIntoProject else {
             store.perform(.setMediaFiles(mode))
             return
         }
-        let media = project.media
-        work = "Copying into the project folder"
+        collectMedia("Change Media Files Setting", copies: store.project.settings.mediaLocation) { $0.mediaFiles = .copyIntoProject }
+    }
+
+    /// Changes a setting the project's copied media follow: they are copied
+    /// to `copies` first, then the setting and where they are now are one
+    /// undo step. Copies already made stay where they were, for undo and for
+    /// earlier versions.
+    private func collectMedia(_ name: String, copies: FileLocation, _ edit: @escaping @Sendable (inout ProjectSettings) -> Void) {
+        guard work == nil, versions == nil else { return }
+        var after = store.project.settings
+        edit(&after)
+        guard after.mediaFiles == .copyIntoProject, let placement = placement(copies: copies) else {
+            store.perform(.changeSettings(name, edit))
+            return
+        }
+        let media = store.project.media
+        work = "Copying media"
         notice = nil
         Task {
             let result = await Task.detached { await MediaImporter.collect(media, placement: placement) }.value
             work = nil
-            store.perform([.setMediaFiles(.copyIntoProject), .updateMedia(result.updated)])
+            store.perform([.changeSettings(name, edit), .updateMedia(result.updated)])
             notice = Self.describe(alreadyThere: [], failed: result.failed.map { "\($0.name): \($0.reason)" })
         }
     }
@@ -588,7 +696,7 @@ final class EditorModel {
         var skipped: [String] = []
         for id in ids {
             guard let asset = asset(id) else { continue }
-            if wasEmpty, placed.isEmpty, asset.kind == .video { format = Placement.format(from: asset, keeping: format) }
+            if wasEmpty, !sequence.keepsFormat, placed.isEmpty, asset.kind == .video { format = Placement.format(from: asset, keeping: format) }
             let clips = Placement.clips(for: asset, at: at, videoTrack: videoTrack, audioTrack: audioTrack, rate: format.frameRate)
             if clips.isEmpty {
                 skipped.append(asset.name)
@@ -850,7 +958,13 @@ final class EditorModel {
 
     func setFormat(_ format: SequenceFormat) {
         guard format != sequence.format else { return }
-        change(.setFormat(format))
+        let change = SequenceChange.chooseFormat(format)
+        if isLive {
+            liveName = change.actionName
+            store.performLive([.sequence(sequence.id, change)])
+        } else {
+            self.change(change)
+        }
     }
 
     /// Selecting a clip selects those linked to it, as both editors do.

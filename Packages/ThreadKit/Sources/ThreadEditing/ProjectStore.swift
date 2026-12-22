@@ -13,6 +13,8 @@ public enum EditorCommand: Sendable {
     /// Points media at files found again, or at others chosen for them.
     case relinkMedia([MediaAsset])
     case setMediaFiles(MediaFilesMode)
+    /// A change to the project's settings, with its name in Edit > Undo.
+    case changeSettings(String, @Sendable (inout ProjectSettings) -> Void)
     /// The whole project as it was in an earlier version.
     case restore(Project)
     /// A change to the sequence with this id.
@@ -26,6 +28,7 @@ public enum EditorCommand: Sendable {
         case .updateMedia: "Copy Media into Project"
         case .relinkMedia(let assets): assets.count == 1 ? "Locate File" : "Locate \(assets.count) Files"
         case .setMediaFiles: "Change Media Files Setting"
+        case .changeSettings(let name, _): name
         case .restore: "Restore Version"
         case .sequence(_, let change): change.actionName
         }
@@ -50,6 +53,8 @@ public enum EditorCommand: Sendable {
             }
         case .setMediaFiles(let mode):
             project.settings.mediaFiles = mode
+        case .changeSettings(_, let change):
+            change(&project.settings)
         case .restore(let version):
             project = version
         case .sequence(let id, let change):

@@ -194,7 +194,13 @@ final class ViewerNSView: NSView {
             editor.playhead = now.floored(to: editor.rate)
             return
         }
-        let frame = now.floored(to: editor.rate)
+        var frame = now.floored(to: editor.rate)
+        if let slower = editor.playbackRate {
+            // Fewer pictures a second, the speed as it was, and never behind
+            // where playing began.
+            frame = now.floored(to: slower).floored(to: editor.rate)
+            if editor.playRate > 0 { frame = max(frame, started.time.floored(to: editor.rate)) }
+        }
         readAhead(from: now)
         if frame != editor.playhead {
             editor.playhead = frame

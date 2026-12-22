@@ -24,9 +24,65 @@ public struct Project: Codable, Sendable, Equatable {
 
 public struct ProjectSettings: Codable, Sendable, Equatable {
     public var mediaFiles: MediaFilesMode
+    /// Where copied media go: `Media` in the project's folder, or a folder
+    /// chosen for them.
+    public var mediaLocation: FileLocation
+    /// How often the viewer shows a new picture while playing; nil is every
+    /// frame of the sequence. Speed and sound stay as they are.
+    public var playbackRate: FrameRate?
+    public var proxySize: ProxySize
+    public var proxyLocation: FileLocation
+    /// Where the pictures and waveforms drawn from the media are kept.
+    public var cacheLocation: FileLocation
 
-    public init(mediaFiles: MediaFilesMode = .leaveInPlace) {
+    public init(mediaFiles: MediaFilesMode = .leaveInPlace, mediaLocation: FileLocation = .project, playbackRate: FrameRate? = nil,
+                proxySize: ProxySize = .p720, proxyLocation: FileLocation = .standard, cacheLocation: FileLocation = .standard) {
         self.mediaFiles = mediaFiles
+        self.mediaLocation = mediaLocation
+        self.playbackRate = playbackRate
+        self.proxySize = proxySize
+        self.proxyLocation = proxyLocation
+        self.cacheLocation = cacheLocation
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case mediaFiles, mediaLocation, playbackRate, proxySize, proxyLocation, cacheLocation
+    }
+
+    /// All but the first came after the first files were written.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mediaFiles = try c.decode(MediaFilesMode.self, forKey: .mediaFiles)
+        mediaLocation = try c.decodeIfPresent(FileLocation.self, forKey: .mediaLocation) ?? .project
+        playbackRate = try c.decodeIfPresent(FrameRate.self, forKey: .playbackRate)
+        proxySize = try c.decodeIfPresent(ProxySize.self, forKey: .proxySize) ?? .p720
+        proxyLocation = try c.decodeIfPresent(FileLocation.self, forKey: .proxyLocation) ?? .standard
+        cacheLocation = try c.decodeIfPresent(FileLocation.self, forKey: .cacheLocation) ?? .standard
+    }
+}
+
+/// Where a kind of file the project makes is kept.
+public enum FileLocation: Codable, Sendable, Hashable {
+    /// In Thread's own folder on this Mac, shared by every project.
+    case standard
+    /// In the project's folder, so it goes wherever the project goes.
+    case project
+    /// In a folder chosen for it.
+    case folder(LinkedFile)
+}
+
+/// How large proxies are: the pixels on their long side at most.
+public enum ProxySize: Int, Codable, Sendable, CaseIterable {
+    case p540 = 960, p720 = 1280, p1080 = 1920
+
+    public var longSide: Int { rawValue }
+
+    public var label: String {
+        switch self {
+        case .p540: "540p"
+        case .p720: "720p"
+        case .p1080: "1080p"
+        }
     }
 }
 

@@ -120,9 +120,9 @@ extension Theme {
     /// 2026): the sections down the left, the chosen one's options beside
     /// them, each option's name in a column of its own.
     public static let projectSettingsSidebar: CGFloat = 150
-    public static let projectSettingsColumn: CGFloat = 370
+    public static let projectSettingsColumn: CGFloat = 410
     public static let projectSettingsHeight: CGFloat = 300
-    public static let projectSettingsLabel: CGFloat = 80
+    public static let projectSettingsLabel: CGFloat = 112
 
     // MARK: Export, Twine's export panel and card (22 December 2026)
 
