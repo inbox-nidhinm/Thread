@@ -34,6 +34,14 @@ final class AppSettings {
     /// How many days a project stays in Thread's Trash before it is deleted
     /// for good; 0 keeps it until the Trash is emptied (`Library.purgeTrash`).
     var trashDays: Int { didSet { defaults.set(trashDays, forKey: Keys.trashDays) } }
+    /// Whether Claude and other AI apps may work in Thread's projects,
+    /// through `AgentService`'s private socket.
+    var allowsAgents: Bool {
+        didSet {
+            defaults.set(allowsAgents, forKey: Keys.allowsAgents)
+            AgentService.shared.update()
+        }
+    }
     /// Light or dark, or whichever the Mac is in, for the whole app at once.
     var appearance: Appearance {
         didSet {
@@ -97,6 +105,7 @@ final class AppSettings {
         static let revealsExports = "revealsExports"
         static let notifiesExports = "notifiesExports"
         static let trashDays = "trashDays"
+        static let allowsAgents = "allowsAgents"
         static let appearance = "appearance"
     }
 
@@ -109,6 +118,7 @@ final class AppSettings {
         revealsExports = d.bool(forKey: Keys.revealsExports)
         notifiesExports = d.bool(forKey: Keys.notifiesExports)
         trashDays = d.object(forKey: Keys.trashDays) as? Int ?? 30
+        allowsAgents = d.object(forKey: Keys.allowsAgents) as? Bool ?? true
         appearance = d.string(forKey: Keys.appearance).flatMap(Appearance.init(rawValue:)) ?? .system
     }
 }

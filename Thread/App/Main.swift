@@ -7,6 +7,8 @@ import AppKit
 @main
 enum ThreadMain {
     static func main() {
+        // Started by an AI app, not opened: no windows, only the bridge.
+        if CommandLine.arguments.dropFirst().first == AgentCommand.argument { AgentCommand.run() }
         let app = NSApplication.shared
         // The first document controller made becomes the shared one, so it
         // has to exist before anything asks for `NSDocumentController.shared`.

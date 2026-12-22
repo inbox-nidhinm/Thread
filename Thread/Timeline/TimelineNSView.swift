@@ -102,6 +102,8 @@ final class TimelineNSView: NSView {
     private var optionDown = false
     /// The marker under the pointer, showing its name.
     private var hoveredMarker: UUID?
+    /// The frame whose comments' dot is under the pointer.
+    private var hoveredDot: Rational?
     /// A marker being dragged, and where it would land.
     private var markerPreview: (UUID, Rational)?
     /// How far the trim being dragged has moved its edge, held as it lands.
@@ -158,6 +160,7 @@ final class TimelineNSView: NSView {
             _ = editor.selection
             _ = editor.pointsPerSecond
             _ = editor.tool
+            _ = editor.showsComments
             _ = editor.snapping
             _ = editor.previews.generation
             _ = editor.missing
@@ -644,6 +647,7 @@ final class TimelineNSView: NSView {
         drawHeaders(rows: rows, sequence: sequence)
         drawRuler(context: context)
         drawMarkers()
+        drawCommentDots(context: context)
     }
 
     // MARK: Trim tags and markers
@@ -759,6 +763,53 @@ final class TimelineNSView: NSView {
         guard p.y < Theme.ruler, p.y >= Theme.ruler - Theme.markerHeight - Theme.space2, p.x >= clipsLeft - Theme.markerWidth / 2 else { return nil }
         return sequence.markers.min { abs(x($0.time) - p.x) < abs(x($1.time) - p.x) }
             .flatMap { abs(x($0.time) - p.x) <= Theme.markerWidth / 2 + 1 ? $0 : nil }
+    }
+
+    // MARK: Comments
+
+    /// One dot per frame with comments not yet resolved, while comments
+    /// show: its frame and its middle. It sits along the ruler's foot as in
+    /// Twine, or at its head where a marker's pin has that spot.
+    private func commentDots() -> [(time: Rational, centre: NSPoint)] {
+        guard editor.showsComments else { return [] }
+        let pins = shownMarkers.map { x($0.time) }
+        let clear = (Theme.markerWidth + Theme.commentDotHover) / 2
+        var seen = Set<Rational>()
+        return sequence.comments.compactMap { comment in
+            let time = comment.time.floored(to: rate)
+            guard !comment.isResolved, seen.insert(time).inserted else { return nil }
+            let px = x(time)
+            guard px >= clipsLeft - Theme.commentDotHover, px <= bounds.maxX + Theme.commentDotHover else { return nil }
+            let atHead = pins.contains { abs($0 - px) < clear }
+            return (time, NSPoint(x: px, y: atHead ? Theme.commentDotRise : Theme.ruler - Theme.commentDotRise))
+        }
+    }
+
+    private func drawCommentDots(context: CGContext) {
+        context.saveGState()
+        context.clip(to: NSRect(x: clipsLeft, y: 0, width: clipsWidth, height: Theme.ruler))
+        color(Theme.commentDotColor).setFill()
+        for dot in commentDots() {
+            let side = dot.time == hoveredDot ? Theme.commentDotHover : Theme.commentDot
+            NSBezierPath(ovalIn: NSRect(x: dot.centre.x - side / 2, y: dot.centre.y - side / 2, width: side, height: side)).fill()
+        }
+        context.restoreGState()
+    }
+
+    /// The frame whose dot is under a point, if any.
+    private func commentDot(at p: NSPoint) -> Rational? {
+        guard p.x >= clipsLeft, p.y < Theme.ruler else { return nil }
+        let reach = Theme.commentDotHover / 2 + Theme.space2
+        return commentDots().filter { abs($0.centre.x - p.x) <= reach && abs($0.centre.y - p.y) <= Theme.commentDotHover }
+            .min { abs($0.centre.x - p.x) < abs($1.centre.x - p.x) }?.time
+    }
+
+    /// Scrolls a moment into sight, near the left, when it is out of it.
+    func reveal(_ time: Rational) {
+        let px = x(time)
+        guard px < clipsLeft || px > bounds.maxX - Theme.space8 else { return }
+        leftTime = reachable(time.seconds - 0.05 * Double(clipsWidth / pps))
+        needsDisplay = true
     }
 
     /// What the clips of one draw look up, found once and not by each of
@@ -986,7 +1037,7 @@ final class TimelineNSView: NSView {
     /// The clip under the pointer and the clips linked to it: they show
     /// their trim handles and name tags together.
     private func hoveredClips(_ sequence: EditSequence) -> [UUID] {
-        guard drag == nil, editor.tool == .select, let hoveredClip, let hovered = sequence.clip(hoveredClip) else { return [] }
+        guard drag == nil, editor.tool == .select || editor.tool == .comment, let hoveredClip, let hovered = sequence.clip(hoveredClip) else { return [] }
         return hovered.linkID.map { link in sequence.allClips.filter { $0.linkID == link }.map(\.id) } ?? [hoveredClip]
     }
 
@@ -1225,6 +1276,11 @@ final class TimelineNSView: NSView {
             hoveredMarker = overMarker
             needsDisplay = true
         }
+        let overDot = overMarker == nil ? commentDot(at: p) : nil
+        if overDot != hoveredDot {
+            hoveredDot = overDot
+            needsDisplay = true
+        }
     }
 
     /// Option changes what the Trim tool would do, and the pointer; while
@@ -1246,8 +1302,9 @@ final class TimelineNSView: NSView {
     override func mouseExited(with event: NSEvent) {
         hoverPoint = nil
         skim()
-        if editor.tool != .select || hoveredClip != nil || hoveredMarker != nil { needsDisplay = true }
+        if editor.tool != .select || hoveredClip != nil || hoveredMarker != nil || hoveredDot != nil { needsDisplay = true }
         hoveredClip = nil
+        hoveredDot = nil
         hoveredMarker = nil
         if hoveredTransition != nil { needsDisplay = true }
         hoveredTransition = nil
@@ -1278,7 +1335,7 @@ final class TimelineNSView: NSView {
                 return
             }
         }
-        if p.y < Theme.ruler, p.x >= clipsLeft, marker(at: p) == nil, let pill = playheadPill(), pill.contains(p) {
+        if p.y < Theme.ruler, p.x >= clipsLeft, marker(at: p) == nil, commentDot(at: p) == nil, let pill = playheadPill(), pill.contains(p) {
             Cursors.hand.set()
             return
         }
@@ -1295,6 +1352,14 @@ final class TimelineNSView: NSView {
             editor.selectMarker(marker.id)
             drag = .marker(marker.id, start: p, from: marker.time)
             needsDisplay = true
+            return
+        }
+        // A comment's dot takes the playhead to its frame, where its pins
+        // show, closed. Dragging on from it does not scrub.
+        if let time = commentDot(at: p) {
+            editor.selectMarker(nil)
+            editor.finishCommentDraft()
+            editor.goToComments(at: time)
             return
         }
         if p.y < Theme.ruler {
@@ -1772,7 +1837,9 @@ final class TimelineNSView: NSView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (event.keyCode, flags) {
+        case (53, []) where editor.openComment != nil || editor.commentDraft != nil: editor.commentsView?.closeCard()
         case (53, []) where editor.versions != nil: editor.closeVersions()
+        case (53, []) where editor.tool == .comment: editor.tool = .select
         case (49, []): editor.togglePlay()
         case (123, []): editor.step(-1)
         case (124, []): editor.step(1)
@@ -1784,6 +1851,7 @@ final class TimelineNSView: NSView {
         case (119, []): editor.setPlayhead(editor.sequenceEnd)
         case (51, []), (117, []): editor.deleteSelection()
         case (51, [.shift]), (117, [.shift]): editor.rippleDeleteSelection()
+        case (8, [.shift]): editor.toggleComments()
         case (1, [.shift]): SoundPlayer.scrubs.toggle()
         case (6, [.shift]): zoomToFit()
         case (46, [.shift]): editor.jumpToMarker(forward: true)
@@ -1794,6 +1862,7 @@ final class TimelineNSView: NSView {
             case "t": editor.tool = .trim
             case "m": editor.addMarker()
             case "b": editor.tool = .blade
+            case "c": editor.tool = .comment
             case "n": editor.snapping.toggle()
             case "e": editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains))
             case "w": editor.placeAtPlayhead(insert: true)

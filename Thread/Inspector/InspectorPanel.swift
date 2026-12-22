@@ -24,7 +24,8 @@ struct InspectorPanel: View {
     private var selected: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                switch shown {
+                // The Comment tool in hand lists the comments, as in Twine.
+                if editor.tool == .comment { CommentsPanel(editor: editor) } else { switch shown {
                 case .clips(let ids):
                     let clips = editor.sequence.clips(ids)
                     let pictures = editor.pictureClips(ids)
@@ -52,7 +53,7 @@ struct InspectorPanel: View {
                 case .marker(let marker): MarkerSection(editor: editor, marker: marker)
                 case .file(let asset): FileSection(editor: editor, asset: asset)
                 case .nothing: EmptyView()
-                }
+                } }
             }
         }
         .environment(\.scrubbing, Scrubbing(begin: { _ in editor.beginLive() }, end: { editor.endLive() }))

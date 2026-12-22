@@ -83,5 +83,5 @@ extension Project {
     }
 
     /// Nothing in it worth going back to.
-    public var isBlank: Bool { media.isEmpty && sequences.allSatisfy { $0.allClips.isEmpty } }
+    public var isBlank: Bool { media.isEmpty && sequences.allSatisfy { $0.allClips.isEmpty && $0.comments.isEmpty } }
 }

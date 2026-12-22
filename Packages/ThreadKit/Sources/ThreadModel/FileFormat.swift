@@ -14,9 +14,11 @@ public enum ProjectFormat {
     /// written must stay readable.
     ///
     /// 2 added Twine projects as media (December 2026), which an older
-    /// Thread cannot read. A project with none in it is still written as 1,
-    /// so an older Thread opens it.
-    public static let currentVersion = 2
+    /// Thread cannot read. 3 added comments (December 2026), which an older
+    /// Thread would drop without a word on its next save, so it refuses the
+    /// file instead (the user's choice in Twine). A project with neither is
+    /// still written as 1, so an older Thread opens it.
+    public static let currentVersion = 3
     public static let projectFileName = "project.json"
     /// A picture of the project for the home screen, written beside it.
     public static let thumbnailFileName = "thumbnail.png"
@@ -39,8 +41,10 @@ public enum ProjectFormat {
         return try encoder.encode(Envelope(formatVersion: version(of: project), project: project))
     }
 
+    /// The oldest version that holds everything in the project.
     static func version(of project: Project) -> Int {
-        project.media.contains { $0.kind == .twine } ? 2 : 1
+        if project.sequences.contains(where: { !$0.comments.isEmpty }) { return 3 }
+        return project.media.contains { $0.kind == .twine } ? 2 : 1
     }
 
     public static func decode(_ data: Data) throws -> Project {

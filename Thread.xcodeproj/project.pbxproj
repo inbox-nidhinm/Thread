@@ -14,6 +14,7 @@
 		E00000000000000000000040 /* ThreadExport in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000041 /* ThreadExport */; };
 		E00000000000000000000005 /* Theme in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000006 /* Theme */; };
 		E0000000000000000000001A /* ThreadMedia in Frameworks */ = {isa = PBXBuildFile; productRef = E0000000000000000000001B /* ThreadMedia */; };
+		E00000000000000000000060 /* ThreadAgent in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000061 /* ThreadAgent */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +43,7 @@
 				E00000000000000000000050 /* ThreadTwine in Frameworks */,
 				E00000000000000000000040 /* ThreadExport in Frameworks */,
 				E00000000000000000000005 /* Theme in Frameworks */,
+				E00000000000000000000060 /* ThreadAgent in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -101,6 +103,7 @@
 				E00000000000000000000051 /* ThreadTwine */,
 				E00000000000000000000041 /* ThreadExport */,
 				E00000000000000000000006 /* Theme */,
+				E00000000000000000000061 /* ThreadAgent */,
 			);
 			productName = Thread;
 			productReference = E00000000000000000000008 /* Thread.app */;
@@ -232,7 +235,7 @@
 				ENABLE_DEBUG_DYLIB = NO;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 58;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -263,7 +266,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 58;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -352,6 +355,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E00000000000000000000007 /* XCLocalSwiftPackageReference "Packages/ThreadKit" */;
 			productName = ThreadMedia;
+		};
+		E00000000000000000000061 /* ThreadAgent */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000007 /* XCLocalSwiftPackageReference "Packages/ThreadKit" */;
+			productName = ThreadAgent;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

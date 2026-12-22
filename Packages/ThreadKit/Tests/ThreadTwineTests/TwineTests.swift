@@ -99,6 +99,11 @@ import Testing
         let data = try ThreadModel.ProjectFormat.encode(project)
         #expect(String(decoding: data, as: UTF8.self).contains("\"formatVersion\":2"))
         #expect(try ThreadModel.ProjectFormat.decode(data) == project)
+        // With comments too, it is the format that holds both.
+        project.sequences[0].comments = [ThreadModel.Comment(text: "Later", time: .zero, point: .init(0.5, 0.5))]
+        let both = try ThreadModel.ProjectFormat.encode(project)
+        #expect(String(decoding: both, as: UTF8.self).contains("\"formatVersion\":3"))
+        #expect(try ThreadModel.ProjectFormat.decode(both) == project)
     }
 
     @Test func drawnSeeThroughAtAnySizeAndMoment() throws {

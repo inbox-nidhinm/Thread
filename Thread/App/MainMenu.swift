@@ -97,13 +97,14 @@ enum MainMenu {
         return menu
     }
 
-    /// The timeline's edits. Single keys (V, T, B, N, W, D, E, M) are the timeline's
+    /// The timeline's edits. Single keys (V, T, B, C, N, W, D, E, M) are the timeline's
     /// own, shown in the titles as Twine shows its tool keys.
     private static func clipMenu() -> NSMenu {
         let menu = NSMenu(title: "Clip")
         menu.addItem(item("Select Tool    V", #selector(EditorWindowController.pickSelectTool(_:))))
         menu.addItem(item("Trim Tool    T", #selector(EditorWindowController.pickTrimTool(_:))))
         menu.addItem(item("Blade Tool    B", #selector(EditorWindowController.pickBladeTool(_:))))
+        menu.addItem(item("Comment Tool    C", #selector(EditorWindowController.pickCommentTool(_:))))
         menu.addItem(item("Snapping    N", #selector(EditorWindowController.toggleSnapping(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Insert at Playhead    W", #selector(EditorWindowController.insertAtPlayhead(_:))))
@@ -164,6 +165,7 @@ enum MainMenu {
         let menu = NSMenu(title: "View")
         menu.addItem(item("Hide Media Library", #selector(EditorWindowController.toggleLibraryPanel(_:)), "1", [.command, .option]))
         menu.addItem(item("Hide Inspector", #selector(EditorWindowController.toggleInspectorPanel(_:)), "2", [.command, .option]))
+        menu.addItem(item("Hide Comments    \u{21E7}C", #selector(EditorWindowController.toggleComments(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Zoom In", #selector(EditorWindowController.zoomIn(_:)), "="))
         menu.addItem(item("Zoom Out", #selector(EditorWindowController.zoomOut(_:)), "-"))

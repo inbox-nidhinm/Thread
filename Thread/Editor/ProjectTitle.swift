@@ -17,7 +17,14 @@ struct ProjectTitle: View {
         // Renames, here or on Home, read the name again.
         let _ = OpenProjects.shared.names
         VStack(alignment: .leading, spacing: Theme.space2) {
-            if renaming { field } else { name }
+            if renaming { field } else {
+                HStack(spacing: Theme.space8) {
+                    name
+                    // Its own view, so only it is drawn again as AI apps
+                    // come and go.
+                    AgentMark(editor: editor)
+                }
+            }
             Text(editor.document?.folderName ?? "")
                 .font(ThemeFont.caption)
                 .foregroundStyle(Theme.inkSecondary)

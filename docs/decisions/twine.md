@@ -4,8 +4,8 @@ Asked for by the user on 23 December 2026, after Adobe's Dynamic Link: Thread an
 
 ## What is built, and what comes next
 
-1. **A Twine project as a clip** (23 December 2026, branch `twine-link`): imported, trimmed, played, frozen, sped up and exported, see-through where Twine is.
-2. **Add Graphics in Twine**, Open in Twine and changes showing as they are saved (23 December 2026, same branch). See the next two parts.
+1. **A Twine project as a clip** (23 December 2026): imported, trimmed, played, frozen, sped up and exported, see-through where Twine is.
+2. **Add Graphics in Twine**, Open in Twine and changes showing as they are saved (23 December 2026, put on `main` the same day). See the next two parts.
 3. Not built: sound, and pre-drawn copies for heavy projects.
 
 ## Add Graphics in Twine
@@ -40,7 +40,7 @@ Twine saves about a second after a change. `FolderWatcher` (the Mac's own file e
 ## Files
 
 - One imported is always linked, never copied into the project, whatever the setting: a copy would not be the one edited in Twine. Known by its path (a Twine project has no id), and followed when moved by its bookmark, as other files are.
-- A Thread project with a Twine clip is written as format 2; without one it stays format 1, which earlier copies of Thread open.
+- A Thread project with a Twine clip is written as format 2 (3 with comments in it too); without one it stays format 1, which earlier copies of Thread open.
 - A Twine project does not set a new sequence's size and rate; footage does.
 
 ## The viewer's frames (`TwineFrames`)

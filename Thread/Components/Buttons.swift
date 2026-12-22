@@ -204,6 +204,9 @@ struct IconButton: View {
     var help: String
     var size: CGFloat = Theme.iconButton
     var iconBox: CGFloat = Theme.iconRow
+    /// Under the pointer. A button on a row that is lit itself takes the
+    /// strong highlight, so it still shows against the row.
+    var hoverFill: Color = Theme.fillHighlight
     let action: () -> Void
 
     @State private var hovering = false
@@ -216,7 +219,7 @@ struct IconButton: View {
                 .opacity(isEnabled ? 1 : 0.4)
                 .frame(width: size, height: size)
                 .background(RoundedRectangle(cornerRadius: Theme.radiusControl)
-                    .fill(hovering && isEnabled ? Theme.fillHighlight : .clear))
+                    .fill(hovering && isEnabled ? hoverFill : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

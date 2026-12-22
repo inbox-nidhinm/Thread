@@ -29,11 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !MainWindowController.shared.hasContent { OpenProjects.shared.showHome() }
         FrameMemory.shared.start()
+        AgentService.shared.update()
     }
 
     /// Files may have been moved, or a disk plugged in, while another app was
     /// in front.
     func applicationDidBecomeActive(_ notification: Notification) {
+        AgentService.shared.update()
         for project in OpenProjects.shared.tabs {
             project.editor.refreshMissing()
             project.editor.placesChanged()
@@ -81,6 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A save stuck for good (a drive gone mid-write) keeps nobody here.
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { answer() }
         return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AgentService.shared.stop()
     }
 
     /// The window is the app: closing it quits.

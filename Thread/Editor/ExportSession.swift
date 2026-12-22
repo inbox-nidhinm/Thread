@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import ThreadAgent
 import ThreadExport
 import ThreadModel
 import UniformTypeIdentifiers
@@ -44,6 +45,9 @@ final class ExportSession {
     /// The progress the last export reached, kept after it ends so the
     /// panel's counter leaves showing where it got to.
     private(set) var lastProgress: Double = 0
+    /// How the last one ended, which an AI app asks: nil when it was stopped
+    /// or there was none.
+    @ObservationIgnored private(set) var last: Result<URL, AgentError>?
 
     var isExporting: Bool { progress != nil }
 
@@ -104,12 +108,14 @@ final class ExportSession {
         finished = nil
     }
 
-    private func run(_ sequence: EditSequence, media: [UUID: ExportMedia], settings: ExportSettings, to url: URL) {
+    /// Exports straight to `url`, with no questions asked.
+    func run(_ sequence: EditSequence, media: [UUID: ExportMedia], settings: ExportSettings, to url: URL) {
         let job = ExportJob()
         self.job = job
         finished = nil
         completed = nil
         progress = 0
+        last = nil
         let shown = Shown()
         Task.detached(priority: .userInitiated) { [self] in
             let result = Result {
@@ -134,6 +140,7 @@ final class ExportSession {
         case .success:
             lastProgress = 1
             completed = url
+            last = .success(url)
             if AppSettings.shared.revealsExports { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             ExportNotice.finished(url)
             finished = url
@@ -145,6 +152,7 @@ final class ExportSession {
         case .failure(ExportError.cancelled):
             break
         case .failure(let error):
+            last = .failure(AgentError(error.localizedDescription))
             ExportNotice.failed(url)
             Dialog.ask("The export failed", error.localizedDescription,
                        [.init(title: "OK", kind: .primary, isDefault: true, isCancel: true) {}])
