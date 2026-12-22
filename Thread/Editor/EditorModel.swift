@@ -207,10 +207,12 @@ final class EditorModel {
     }
 
     /// Places files from the library at `time` on the given tracks: a video
-    /// with sound as a linked picture and sound. The first video placed into
-    /// an empty sequence sets its size, rate and SDR or HDR, in the same
-    /// undo step.
-    func place(_ ids: [UUID], at time: Rational, videoTrack: Int = 0, audioTrack: Int = 0) {
+    /// with sound as a linked picture and sound, a picture as a still. The
+    /// first video placed into an empty sequence sets its size, rate and SDR
+    /// or HDR, in the same undo step. An overwrite replaces what is there;
+    /// an insert (`insert`) moves everything from `time` on later to make
+    /// room.
+    func place(_ ids: [UUID], at time: Rational, videoTrack: Int = 0, audioTrack: Int = 0, insert: Bool = false) {
         var at = max(time, .zero)
         var format = sequence.format
         var placed: [PlacedClip] = []
@@ -228,13 +230,12 @@ final class EditorModel {
             at = clips.map(\.clip.end).max() ?? at
         }
         if !skipped.isEmpty {
-            notice = skipped.count == 1 ? "\(skipped[0]) cannot go on the timeline yet: pictures come with the next viewer."
-                : "\(skipped.count) pictures cannot go on the timeline yet."
+            notice = skipped.count == 1 ? "\(skipped[0]) has no length to place." : "\(skipped.count) files have no length to place."
         }
         guard !placed.isEmpty else { return }
         var commands: [EditorCommand] = []
         if format != sequence.format { commands.append(.sequence(sequence.id, .setFormat(format))) }
-        commands.append(.sequence(sequence.id, .place(placed)))
+        commands.append(.sequence(sequence.id, insert ? .insert(placed) : .place(placed)))
         store.perform(commands)
         selection = Set(placed.map(\.clip.id))
     }
@@ -242,6 +243,30 @@ final class EditorModel {
     /// Adds the files to the end of the sequence (E, as in Final Cut Pro).
     func append(_ ids: [UUID]) {
         place(ids, at: sequence.duration)
+    }
+
+    /// W and D, as in Final Cut Pro: the library's selection at the
+    /// playhead on V1 and A1, inserted or overwriting; the playhead then
+    /// moves to the end of what went in.
+    func placeAtPlayhead(insert: Bool) {
+        let ids = project.media.map(\.id).filter(selectedMedia.contains)
+        guard !ids.isEmpty else { return }
+        isPlaying = false
+        place(ids, at: playhead, insert: insert)
+        if let end = selection.compactMap({ sequence.clip($0)?.end }).max() { playhead = end }
+    }
+
+    /// Shift-Delete: the selected clips go and the time they leave closes.
+    func rippleDeleteSelection() {
+        guard !selection.isEmpty else { return }
+        change(.rippleDelete(selection))
+        selection = []
+    }
+
+    /// The empty time around `time` on a track, closed.
+    func closeGap(at time: Rational, _ kind: TrackKind, track: Int) {
+        guard sequence.gap(at: time, kind, track: track) != nil else { return }
+        change(.closeGap(at: time, kind, track: track))
     }
 
     func moveClips(_ ids: Set<UUID>, by offset: Rational, videoTracks: Int, audioTracks: Int) {

@@ -3,6 +3,7 @@ import AppKit
 import CoreImage
 import Metal
 import QuartzCore
+import ImageIO
 import ThreadModel
 import ThreadPlayback
 
@@ -191,7 +192,7 @@ final class ViewerNSView: NSView {
         let sign = editor.playRate < 0 ? -1.0 : 1.0
         for step in [1.0, 2.0] {
             let t = time + Rational(seconds: sign * step * abs(editor.playRate) , denominator: 1000)
-            for (clip, url) in visibleClips(at: t) {
+            for (clip, url, kind) in visibleClips(at: t) where kind == .video {
                 cache.prefetch(url, at: (clip.sourceStart + (t - clip.start)).seconds)
             }
         }
@@ -201,14 +202,14 @@ final class ViewerNSView: NSView {
 
     /// Each video track's clip at `time`, bottom track first, with its
     /// file; hidden tracks and missing files left out.
-    private func visibleClips(at time: Rational) -> [(Clip, URL)] {
-        var found: [(Clip, URL)] = []
+    private func visibleClips(at time: Rational) -> [(Clip, URL, MediaKind)] {
+        var found: [(Clip, URL, MediaKind)] = []
         for track in editor.sequence.videoTracks where !track.isHidden {
             guard let clip = track.clips.first(where: { $0.start <= time && time < $0.end }),
                   !editor.missing.contains(clip.mediaID),
-                  let asset = editor.asset(clip.mediaID), asset.kind == .video,
+                  let asset = editor.asset(clip.mediaID), asset.kind != .audio,
                   let url = editor.url(of: asset) else { continue }
-            found.append((clip, url))
+            found.append((clip, url, asset.kind))
         }
         return found
     }
@@ -226,7 +227,15 @@ final class ViewerNSView: NSView {
         let frame = CGRect(origin: .zero, size: size)
         var picture = CIImage(color: .black).cropped(to: frame)
         var complete = true
-        for (clip, url) in visibleClips(at: time) {
+        for (clip, url, kind) in visibleClips(at: time) {
+            if kind == .image {
+                guard let still = still(url) else {
+                    complete = false
+                    continue
+                }
+                picture = fitted(still, into: frame).composited(over: picture)
+                continue
+            }
             let seconds = (clip.sourceStart + (time - clip.start)).seconds
             guard let found = cache.frame(url, at: seconds) else {
                 complete = false
@@ -266,6 +275,10 @@ final class ViewerNSView: NSView {
         if let turn = turn(of: url) {
             image = image.oriented(Self.orientation(turn))
         }
+        return fitted(image, into: frame)
+    }
+
+    private func fitted(_ image: CIImage, into frame: CGRect) -> CIImage {
         let extent = image.extent
         guard extent.width > 0, extent.height > 0 else { return image }
         let scale = min(frame.width / extent.width, frame.height / extent.height)
@@ -274,6 +287,41 @@ final class ViewerNSView: NSView {
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             .transformed(by: CGAffineTransform(translationX: frame.minX + (frame.width - extent.width * scale) / 2,
                                                y: frame.minY + (frame.height - extent.height * scale) / 2))
+    }
+
+    // MARK: Pictures
+
+    /// Pictures on the timeline, read once each, upright, at most
+    /// `stillSide` pixels on their long side, off the main thread.
+    private var stills: [URL: CIImage] = [:]
+    private var readingStills = Set<URL>()
+    nonisolated private static let stillSide = 3840
+
+    private func still(_ url: URL) -> CIImage? {
+        if let known = stills[url] { return known }
+        guard !readingStills.contains(url) else { return nil }
+        readingStills.insert(url)
+        Task.detached(priority: .userInitiated) {
+            let image = Self.readStill(url)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.readingStills.remove(url)
+                if let image { self.stills[url] = CIImage(cgImage: image) }
+                self.draw(force: true)
+            }
+        }
+        return nil
+    }
+
+    nonisolated private static func readStill(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: stillSide,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     /// The file's turn, or nil while it is read (drawn as stored meanwhile).

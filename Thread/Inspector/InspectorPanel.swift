@@ -106,7 +106,8 @@ private struct ClipSection: View {
                 Fact(label: "From", value: Timecode.string(start, rate: editor.rate))
                 Fact(label: "To", value: Timecode.string(end, rate: editor.rate))
             }
-            Fact(label: "Sound", value: linked ? "Linked" : kinds == [.video] ? "None or detached" : "Detached",
+            let stills = clips.allSatisfy { editor.asset($0.1.mediaID)?.kind == .image }
+            Fact(label: "Sound", value: linked ? "Linked" : stills ? "None" : kinds == [.video] ? "None or detached" : "Detached",
                  tint: linked ? Theme.inkPrimary : Theme.inkSecondary)
             HStack(spacing: Theme.space8) {
                 if linked {
@@ -184,7 +185,7 @@ private struct FileSection: View {
             if info.hasSound { Fact(label: "Sound", value: MediaText.sound(info)) }
             Fact(label: "File", value: MediaText.place(asset, missing: missing), tint: missing ? Theme.inkDanger : Theme.inkPrimary)
             HStack(spacing: Theme.space8) {
-                PanelButton(title: "Append", disabled: asset.kind == .image) { editor.append([asset.id]) }
+                PanelButton(title: "Append") { editor.append([asset.id]) }
                     .help("Adds it to the end of the timeline (E)")
                 PanelButton(title: "Show in Finder", disabled: missing) { editor.showInFinder([asset.id]) }
             }

@@ -5,6 +5,12 @@ import ThreadModel
 public enum SequenceChange: Sendable {
     /// Clips placed from the media library, overwriting what they land on.
     case place([PlacedClip])
+    /// Clips placed as an insert: everything from their start on moves
+    /// later to make room.
+    case insert([PlacedClip])
+    /// Deleting clips and closing the time they leave.
+    case rippleDelete(Set<UUID>)
+    case closeGap(at: Rational, TrackKind, track: Int)
     case move(Set<UUID>, by: Rational, videoTracks: Int, audioTracks: Int)
     /// A plain trim, held by the neighbours. `alone` leaves linked clips
     /// as they are (a J or L cut).
@@ -29,6 +35,9 @@ public enum SequenceChange: Sendable {
     public var actionName: String {
         switch self {
         case .place(let clips): clips.count > 1 && Set(clips.map(\.clip.mediaID)).count > 1 ? "Add Clips" : "Add Clip"
+        case .insert(let clips): clips.count > 1 && Set(clips.map(\.clip.mediaID)).count > 1 ? "Insert Clips" : "Insert Clip"
+        case .rippleDelete: "Ripple Delete"
+        case .closeGap: "Close Gap"
         case .move: "Move"
         case .trim: "Trim"
         case .ripple: "Ripple Trim"
@@ -68,6 +77,12 @@ public enum SequenceChange: Sendable {
                 sequence.ensureTracks(p.kind, count: p.track + 1)
                 sequence.put(p.clip, p.kind, track: p.track)
             }
+        case .insert(let placed):
+            sequence.insert(placed.map { ($0.clip, $0.kind, $0.track) })
+        case .rippleDelete(let ids):
+            sequence.rippleDelete(ids)
+        case .closeGap(let time, let kind, let track):
+            sequence.closeGap(at: time, kind, track: track)
         case .move(let ids, let offset, let v, let a):
             sequence.move(ids, by: offset, videoTracks: v, audioTracks: a)
         case .trim(let id, let edge, let offset, let alone):
@@ -137,11 +152,15 @@ public struct PlacedClip: Sendable {
 public enum Placement {
     /// A video with sound becomes a picture clip on `videoTrack` and a sound
     /// clip on `audioTrack`, linked; a video without sound, its picture
-    /// alone; a sound, a sound clip. The length is the file's, cut to whole
-    /// frames of the sequence. Pictures are not placed yet (they need the
-    /// viewer's own drawing, a later milestone).
+    /// alone; a sound, a sound clip; a picture, a still on the video track,
+    /// `stillLength` long. The length is the file's, cut to whole frames of
+    /// the sequence.
     public static func clips(for asset: MediaAsset, at start: Rational, videoTrack: Int, audioTrack: Int,
                              rate: FrameRate) -> [PlacedClip] {
+        if asset.kind == .image {
+            return [PlacedClip(clip: Clip(mediaID: asset.id, start: start.rounded(to: rate), duration: stillLength.floored(to: rate)),
+                               kind: .video, track: videoTrack)]
+        }
         guard let length = asset.info.duration else { return [] }
         let duration = length.floored(to: rate)
         guard duration > .zero else { return [] }
@@ -160,9 +179,13 @@ public enum Placement {
         case .audio:
             return [PlacedClip(clip: Clip(mediaID: asset.id, start: start, duration: duration), kind: .audio, track: audioTrack)]
         case .image:
-            return []
+            return []  // placed above
         }
     }
+
+    /// How long a picture stays on screen when placed, as Premiere Pro's
+    /// default still length.
+    public static let stillLength = Rational(5)
 
     /// The sequence's format taken from a video, as the first clip placed
     /// into an empty sequence sets it: its size, its rate and SDR or HDR.

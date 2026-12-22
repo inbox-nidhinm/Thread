@@ -1153,7 +1153,13 @@ final class TimelineNSView: NSView {
                 },
                 .separator,
                 .item("Delete") { [editor] in editor.deleteSelection() },
+                .item("Ripple Delete") { [editor] in editor.rippleDeleteSelection() },
             ]
+        } else if p.y >= Theme.ruler, let row = row(at: p) {
+            // On empty time in a track: close the gap there.
+            let t = time(atX: p.x)
+            guard editor.sequence.gap(at: t, row.kind, track: row.index) != nil else { return }
+            entries = [.item("Close Gap") { [editor] in editor.closeGap(at: t, row.kind, track: row.index) }]
         } else {
             return
         }
@@ -1226,6 +1232,7 @@ final class TimelineNSView: NSView {
         case (115, []): editor.setPlayhead(.zero)
         case (119, []): editor.setPlayhead(editor.sequenceEnd)
         case (51, []), (117, []): editor.deleteSelection()
+        case (51, [.shift]), (117, [.shift]): editor.rippleDeleteSelection()
         case (6, [.shift]): zoomToFit()
         case (46, [.shift]): editor.jumpToMarker(forward: true)
         default:
@@ -1236,7 +1243,9 @@ final class TimelineNSView: NSView {
             case "m": editor.addMarker()
             case "b": editor.tool = .blade
             case "n": editor.snapping.toggle()
-            case "e": editor.append(Array(editor.selectedMedia))
+            case "e": editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains))
+            case "w": editor.placeAtPlayhead(insert: true)
+            case "d": editor.placeAtPlayhead(insert: false)
             case "k":
                 holdingK = true
                 editor.stopPlaying()
@@ -1288,14 +1297,22 @@ final class TimelineNSView: NSView {
             let (at, v, a) = dropTarget(sender)
             var s = editor.sequence
             var start = at
+            var placed: [(Clip, TrackKind, Int)] = []
             for id in ids {
                 guard let asset = editor.asset(id) else { continue }
                 let clips = Placement.clips(for: asset, at: start, videoTrack: v, audioTrack: a, rate: rate)
-                for c in clips {
-                    s.ensureTracks(c.kind, count: c.track + 1)
-                    s.put(c.clip, c.kind, track: c.track)
-                }
+                placed += clips.map { ($0.clip, $0.kind, $0.track) }
                 start = clips.map(\.clip.end).max() ?? start
+            }
+            // Command inserts, as in Premiere Pro: the preview shows the
+            // rest pushed along.
+            if Self.inserting {
+                s.insert(placed)
+            } else {
+                for (clip, kind, track) in placed {
+                    s.ensureTracks(kind, count: track + 1)
+                    s.put(clip, kind, track: track)
+                }
             }
             dropPreview = s
             needsDisplay = true
@@ -1315,18 +1332,22 @@ final class TimelineNSView: NSView {
             needsDisplay = true
         }
         let (at, v, a) = dropTarget(sender)
+        let insert = Self.inserting
         if let ids = droppedMedia(sender) {
-            editor.place(ids, at: at, videoTrack: v, audioTrack: a)
+            editor.place(ids, at: at, videoTrack: v, audioTrack: a, insert: insert)
             window?.makeFirstResponder(self)
             return true
         }
         let urls = droppedFiles(sender)
         guard !urls.isEmpty else { return false }
         editor.importFiles(urls) { [editor] added in
-            editor.place(added, at: at, videoTrack: v, audioTrack: a)
+            editor.place(added, at: at, videoTrack: v, audioTrack: a, insert: insert)
         }
         return true
     }
+
+    /// Command held during a drop: an insert rather than an overwrite.
+    private static var inserting: Bool { NSEvent.modifierFlags.contains(.command) }
 }
 
 /// Files dragged out of the media library carry their ids as text.

@@ -91,7 +91,10 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func splitAtPlayhead(_ sender: Any?) { editor.split(at: editor.playhead) }
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio(editor.selection) }
     @objc func linkClips(_ sender: Any?) { editor.link(editor.selection) }
-    @objc func appendToTimeline(_ sender: Any?) { editor.append(Array(editor.selectedMedia)) }
+    @objc func appendToTimeline(_ sender: Any?) { editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains)) }
+    @objc func insertAtPlayhead(_ sender: Any?) { editor.placeAtPlayhead(insert: true) }
+    @objc func overwriteAtPlayhead(_ sender: Any?) { editor.placeAtPlayhead(insert: false) }
+    @objc func rippleDelete(_ sender: Any?) { editor.rippleDeleteSelection() }
 
     @objc func pickSelectTool(_ sender: Any?) { editor.tool = .select }
     @objc func pickBladeTool(_ sender: Any?) { editor.tool = .blade }
@@ -138,7 +141,9 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
             let kinds = Set(editor.selection.compactMap { sequence.place(of: $0)?.kind })
             return kinds.count == 2 && !sequence.hasLinks(editor.selection)
         case #selector(appendToTimeline(_:)):
-            return editor.selectedMedia.contains { editor.asset($0)?.kind != .image }
+            return !editor.selectedMedia.isEmpty
+        case #selector(insertAtPlayhead(_:)), #selector(overwriteAtPlayhead(_:)): return !editor.selectedMedia.isEmpty
+        case #selector(rippleDelete(_:)): return !editor.selection.isEmpty
         case #selector(pickSelectTool(_:)): item.state = editor.tool == .select ? .on : .off
         case #selector(pickBladeTool(_:)): item.state = editor.tool == .blade ? .on : .off
         case #selector(pickTrimTool(_:)): item.state = editor.tool == .trim ? .on : .off
