@@ -37,6 +37,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     func setAside() {
         menus.dismiss()
         editor.search = nil
+        editor.finishCommentDraft()
         editor.closeVersions()
         editor.closeSettings()
         editor.isPlaying = false
@@ -136,6 +137,8 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func pickSelectTool(_ sender: Any?) { editor.tool = .select }
     @objc func pickBladeTool(_ sender: Any?) { editor.tool = .blade }
     @objc func pickTrimTool(_ sender: Any?) { editor.tool = .trim }
+    @objc func pickCommentTool(_ sender: Any?) { editor.tool = .comment }
+    @objc func toggleComments(_ sender: Any?) { editor.toggleComments() }
     @objc func addMarker(_ sender: Any?) { editor.addMarker() }
     @objc func nextMarker(_ sender: Any?) { editor.jumpToMarker(forward: true) }
     @objc func previousMarker(_ sender: Any?) { editor.jumpToMarker(forward: false) }
@@ -209,6 +212,8 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(pickSelectTool(_:)): item.state = editor.tool == .select ? .on : .off
         case #selector(pickBladeTool(_:)): item.state = editor.tool == .blade ? .on : .off
         case #selector(pickTrimTool(_:)): item.state = editor.tool == .trim ? .on : .off
+        case #selector(pickCommentTool(_:)): item.state = editor.tool == .comment ? .on : .off
+        case #selector(toggleComments(_:)): item.title = (editor.showsComments ? "Hide Comments" : "Show Comments") + "    \u{21E7}C"
         case #selector(nextMarker(_:)): return sequence.markers.contains { $0.time > editor.playhead }
         case #selector(previousMarker(_:)): return sequence.markers.contains { $0.time < editor.playhead }
         case #selector(toggleSnapping(_:)): item.state = editor.snapping ? .on : .off

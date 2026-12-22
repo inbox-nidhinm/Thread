@@ -27,6 +27,10 @@ public enum SequenceChange: Sendable {
     case moveMarker(UUID, to: Rational)
     case renameMarker(UUID, String)
     case removeMarkers(Set<UUID>)
+    case addComment(Comment)
+    /// Comments replaced with edited copies, matched by id.
+    case updateComments([Comment])
+    case removeComments(Set<UUID>)
     case split(Set<UUID>, at: Rational)
     case remove(Set<UUID>)
     case detach(Set<UUID>)
@@ -75,6 +79,10 @@ public enum SequenceChange: Sendable {
         case .moveMarker: "Move Marker"
         case .renameMarker: "Rename Marker"
         case .removeMarkers(let ids): ids.count == 1 ? "Delete Marker" : "Delete Markers"
+        case .addComment: "Add Comment"
+        case .updateComments(let edited):
+            if edited.count == 1 { edited[0].isResolved ? "Resolve Comment" : "Edit Comment" } else { "Edit Comments" }
+        case .removeComments(let ids): ids.count == 1 ? "Delete Comment" : "Delete Comments"
         case .split: "Split"
         case .setVolume: "Change Volume"
         case .remove(let ids): ids.count == 1 ? "Delete Clip" : "Delete Clips"
@@ -144,6 +152,12 @@ public enum SequenceChange: Sendable {
             sequence.renameMarker(id, to: name)
         case .removeMarkers(let ids):
             sequence.removeMarkers(ids)
+        case .addComment(let comment):
+            sequence.addComment(comment)
+        case .updateComments(let edited):
+            sequence.updateComments(edited)
+        case .removeComments(let ids):
+            sequence.removeComments(ids)
         case .split(let ids, let time):
             sequence.split(ids, at: time)
         case .remove(let ids):

@@ -111,6 +111,40 @@ extension Theme {
     public static let rollReach: CGFloat = 3
     public static let rippleReach: CGFloat = 10
 
+    // MARK: Comments, Twine's (23 December 2026)
+
+    /// The brush lines on the picture, in an accent of their own, apart from
+    /// the olive selection. Over footage, so one colour in both appearances.
+    public static let comment = Color(red: 0xEE / 255, green: 0x84 / 255, blue: 0x2B / 255)
+    /// A comment's pin: a bubble round at its top-left and its right end,
+    /// with a small corner at its bottom-left, which points at the spot, and
+    /// three equal dots across it. It casts the tool bar's shadow.
+    public static let commentPinWidth: CGFloat = 33.75
+    public static let commentPinHeight: CGFloat = 25
+    public static let commentPinTipRadius: CGFloat = 3.125
+    public static let commentPinFill = surfaceElevated
+    public static let commentPinBorder = pair("#d4d3ca", "#4a4a4a")
+    public static let commentPinDots = pair("#acada8", "#555555")
+    public static let commentPinDot: CGFloat = 5.5
+    /// From one dot's middle to the next.
+    public static let commentPinDotStep: CGFloat = 7.8125
+    /// How far past a pin's box a press still opens it.
+    public static let commentPinReach: CGFloat = 2
+    /// A comment's brush line, in screen points at any size of the viewer.
+    public static let commentBrush: CGFloat = 4
+    /// The card a pin opens.
+    public static let commentCardWidth: CGFloat = 258
+    /// A comment's dot on the ruler, and its size under the pointer, in a
+    /// shade of the olive accent. Its middle sits `commentDotRise` above the
+    /// ruler's foot, or as far below its head where a marker's pin stands.
+    public static let commentDot: CGFloat = 7
+    public static let commentDotHover: CGFloat = 10
+    public static let commentDotColor = pair("#6b7f0a", "#8fa22c")
+    public static let commentDotRise: CGFloat = 9
+    /// A comment's pin growing into its card, and back.
+    public static let commentGrowLength: Double = 0.3
+    public static let commentGrow = Animation.timingCurve(0.5, 0, 0, 1, duration: commentGrowLength)
+
     // MARK: Project Settings
 
     /// Its card is Keyboard Shortcuts' made smaller (the user, 22 December
@@ -153,6 +187,11 @@ extension Theme {
     public static let trimReach: CGFloat = 6
     /// The playhead's line.
     public static let playheadLine: CGFloat = 1
+}
+
+extension ThemeFont {
+    /// A comment's words on its card.
+    public static let comment = Font.system(size: 13)
 }
 
 /// The type the timeline draws itself with (an AppKit view, which takes

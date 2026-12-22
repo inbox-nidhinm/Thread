@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import SwiftUI
 import Theme
@@ -17,9 +18,18 @@ struct ViewerPanel: View {
                 .padding(.top, Theme.floatInset)
                 .padding(.bottom, Theme.floatInset * 2 + Theme.barHeight)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            CommentsSurface(editor: editor)
             ToolBar(editor: editor)
                 .padding(.bottom, Theme.floatInset)
         }
+    }
+
+    /// Where the picture is in a viewer of this size: as `body` lays it out,
+    /// for the comments, which lie over the whole panel.
+    static func picture(of format: SequenceFormat, in size: CGSize) -> CGRect {
+        let room = CGRect(x: Theme.floatInset, y: Theme.floatInset, width: max(size.width - Theme.floatInset * 2, 1),
+                          height: max(size.height - Theme.floatInset * 3 - Theme.barHeight, 1))
+        return AVMakeRect(aspectRatio: CGSize(width: max(format.width, 1), height: max(format.height, 1)), insideRect: room)
     }
 }
 

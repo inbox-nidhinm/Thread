@@ -15,7 +15,8 @@ extension EditorModel {
         // The tools are listed above, by themselves.
         sections += MainMenu.searchSections(except: [#selector(EditorWindowController.pickSelectTool(_:)),
                                                      #selector(EditorWindowController.pickTrimTool(_:)),
-                                                     #selector(EditorWindowController.pickBladeTool(_:))])
+                                                     #selector(EditorWindowController.pickBladeTool(_:)),
+                                                     #selector(EditorWindowController.pickCommentTool(_:))])
         sections.append(SearchSection(title: "Media", items: mediaItems()))
         sections.append(SearchSection(title: "Clips", items: clipItems()))
         sections.append(SearchSection(title: "Markers", items: markerItems()))

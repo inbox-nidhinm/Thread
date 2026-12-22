@@ -12,7 +12,13 @@ import Foundation
 public enum ProjectFormat {
     /// Raised whenever the file's shape changes. Every version this app has
     /// written must stay readable.
-    public static let currentVersion = 1
+    ///
+    /// 3 added comments (December 2026), which an older Thread would drop
+    /// without a word on its next save, so it refuses the file instead (the
+    /// user's choice in Twine). A project with none is still written as 1,
+    /// so an older Thread opens it. 2 is taken by the branch `twine-link`
+    /// (Twine projects as clips); nothing here writes it.
+    public static let currentVersion = 3
     public static let projectFileName = "project.json"
     /// A picture of the project for the home screen, written beside it.
     public static let thumbnailFileName = "thumbnail.png"
@@ -32,7 +38,12 @@ public enum ProjectFormat {
     public static func encode(_ project: Project) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(Envelope(formatVersion: currentVersion, project: project))
+        return try encoder.encode(Envelope(formatVersion: version(of: project), project: project))
+    }
+
+    /// The oldest version that holds everything in the project.
+    static func version(of project: Project) -> Int {
+        project.sequences.contains { !$0.comments.isEmpty } ? 3 : 1
     }
 
     public static func decode(_ data: Data) throws -> Project {

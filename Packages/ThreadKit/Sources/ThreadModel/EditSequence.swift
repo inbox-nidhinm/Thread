@@ -13,6 +13,8 @@ public struct EditSequence: Codable, Sendable, Equatable, Identifiable {
     public var audioTracks: [Track]
     /// Points in time named on the ruler, in time order.
     public var markers: [Marker]
+    /// Notes left on the picture, in the order they were written.
+    public var comments: [Comment] = []
     /// The format was chosen by hand, so the first clip placed leaves it.
     public var keepsFormat = false
     /// How long every sound clip takes to rise from silence at its start
@@ -29,7 +31,7 @@ public struct EditSequence: Codable, Sendable, Equatable, Identifiable {
         self.markers = markers
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, format, videoTracks, audioTracks, markers, keepsFormat, softFade }
+    private enum CodingKeys: String, CodingKey { case id, name, format, videoTracks, audioTracks, markers, comments, keepsFormat, softFade }
 
     /// Markers and what follows them came after the first files were written.
     public init(from decoder: Decoder) throws {
@@ -40,6 +42,7 @@ public struct EditSequence: Codable, Sendable, Equatable, Identifiable {
         videoTracks = try c.decode([Track].self, forKey: .videoTracks)
         audioTracks = try c.decode([Track].self, forKey: .audioTracks)
         markers = try c.decodeIfPresent([Marker].self, forKey: .markers) ?? []
+        comments = try c.decodeIfPresent([Comment].self, forKey: .comments) ?? []
         keepsFormat = try c.decodeIfPresent(Bool.self, forKey: .keepsFormat) ?? false
         softFade = try c.decodeIfPresent(Rational.self, forKey: .softFade) ?? .zero
     }

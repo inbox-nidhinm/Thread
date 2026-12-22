@@ -8,13 +8,14 @@ import Theme
 
 /// The tools in the tool bar.
 enum Tool: String, CaseIterable {
-    case select, trim, blade
+    case select, trim, blade, comment
 
     var icon: Icon {
         switch self {
         case .select: .select
         case .trim: .trimTool
         case .blade: .blade
+        case .comment: .comment
         }
     }
 
@@ -23,15 +24,18 @@ enum Tool: String, CaseIterable {
         case .select: "Select"
         case .trim: "Trim"
         case .blade: "Blade"
+        case .comment: "Comment"
         }
     }
 
-    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (T, B).
+    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (T, B),
+    /// and in Twine (C).
     var key: String {
         switch self {
         case .select: "V"
         case .trim: "T"
         case .blade: "B"
+        case .comment: "C"
         }
     }
 }
@@ -88,8 +92,33 @@ final class EditorModel {
     @ObservationIgnored var player: SoundPlayer?
     /// The viewer's picture, to stop its clock when the project closes.
     @ObservationIgnored weak var viewerView: ViewerNSView?
+    /// The comments over it.
+    @ObservationIgnored weak var commentsView: CommentsNSView?
 
-    var tool: Tool = .select
+    var tool: Tool = .select {
+        didSet {
+            // Picking the Comment tool brings hidden comments back.
+            if tool == .comment, oldValue != .comment { showsComments = true }
+        }
+    }
+    /// Comments show on the viewer and the ruler; Shift-C hides them, in this
+    /// project, until it is pressed again or the Comment tool is picked. Not
+    /// saved.
+    var showsComments = true
+    /// The comment whose card is open on the viewer.
+    var openComment: UUID?
+    /// The comment whose pin is under the pointer, shown in a card of its
+    /// words while no card is open. Kept while the card shrinks back into
+    /// the pin after the pointer leaves.
+    var hoveredComment: UUID?
+    /// Whether that card is grown (the pointer is on it) or shrinking back.
+    var hoverGrown = false
+    /// The open comment is shrinking back into its pin, after which it
+    /// closes.
+    var commentClosing = false
+    /// A comment being written: placed with the Comment tool, with its card
+    /// open, and added to the project once it has words.
+    var commentDraft: Comment?
     /// Clips moved and trimmed land on clip edges and the playhead.
     var snapping = true
     /// The clips selected on the timeline.
@@ -267,6 +296,8 @@ final class EditorModel {
     func openVersions() {
         guard work == nil, !showExport, let document else { return }
         closeSettings()
+        // Nothing can be added while a version shows.
+        finishCommentDraft()
         isPlaying = false
         showInspector = true
         versions = document.versions()
@@ -298,6 +329,7 @@ final class EditorModel {
         selectedMarker = nil
         selectedTransition = nil
         selectedMedia = []
+        openComment = nil
         setPlayhead(playhead)
     }
 

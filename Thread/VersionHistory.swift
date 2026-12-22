@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 56
+    static let pushes = 57
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -56,6 +56,7 @@ enum VersionHistory {
             "J, K and L play backwards, stop and play forwards, faster with each press. With K held, J and L step a frame.",
             "The Trim tool: ripple, roll, slip and slide. Holding Option on an edge makes J and L cuts.",
             "Markers: M adds one at the playhead, and they drag, snap and take a name.",
+            "Comments, as in Twine. With the Comment tool (C), click the picture to leave a note on that frame, or drag to draw a line with it. A pin grows into its comment under the pointer; click it to edit, resolve or delete it. The inspector lists every comment while the tool is in hand, dots on the ruler mark the frames that have some, and Shift-C hides them. Comments are never in an export.",
             "W inserts the library's selection at the playhead and D overwrites there. Holding Command while dropping inserts too.",
             "Ripple Delete with Shift-Delete, and Close Gap on empty time.",
             "Hold Option while dragging a clip to drag out a copy. Command-D puts a copy right after the clip, on the next track with room when there is none beside it, or on a new track.",
