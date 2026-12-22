@@ -65,10 +65,12 @@ extension Theme {
     // MARK: Trims and markers, proposed in Thread DS (22 December 2026)
 
     /// Words on the lime of a trim handle: the delta tag, and a marker's
-    /// name tag.
-    public static let inkOnHandle = pair("#292929", "#292929")
-    public static let fillMarker = pair("#DB8F22", "#E9A640")
-    public static let fillMarkerSelected = pair("#C07714", "#F2B95E")
+    /// name tag (Thread DS's control/text-on-fill, the same in both modes).
+    public static let inkOnHandle = pair("#525252", "#525252")
+    /// Thread DS's fill/marker (amber/40, amber/30) and fill/marker-selected
+    /// (amber/50, amber/20), proposed on page 218:2.
+    public static let fillMarker = pair("#BF9150", "#D4A96F")
+    public static let fillMarkerSelected = pair("#A97930", "#E8C290")
     /// A marker's pin on the ruler.
     public static let markerWidth: CGFloat = 10
     public static let markerHeight: CGFloat = 12
