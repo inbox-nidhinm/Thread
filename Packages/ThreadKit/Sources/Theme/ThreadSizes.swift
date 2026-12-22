@@ -24,6 +24,12 @@ extension Theme {
     /// waveform).
     public static let videoTrack: CGFloat = 48
     public static let audioTrack: CGFloat = 56
+    /// A collapsed track, and the strip its clips become: as tall as an
+    /// action bar in Twine's timeline (the user, 22 December 2026).
+    public static let collapsedTrack: CGFloat = 28
+    public static let collapsedClip: CGFloat = 24
+    /// The name tag shown on a clip under the pointer.
+    public static let clipTagHeight: CGFloat = 18
     /// The track headers' column, left of the clips.
     public static let trackHeader: CGFloat = 132
     /// The ruler above the tracks.

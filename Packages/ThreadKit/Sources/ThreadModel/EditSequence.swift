@@ -49,22 +49,25 @@ public struct Track: Codable, Sendable, Equatable, Identifiable {
     public var isHidden: Bool
     /// An audio track heard on its own, with the other unsoloed ones silent.
     public var isSolo: Bool
+    /// Drawn as a thin strip of names, without pictures or waveforms.
+    public var isCollapsed: Bool
     public var clips: [Clip]
 
     public init(id: UUID = UUID(), name: String, isMuted: Bool = false, isLocked: Bool = false,
-                isHidden: Bool = false, isSolo: Bool = false, clips: [Clip] = []) {
+                isHidden: Bool = false, isSolo: Bool = false, isCollapsed: Bool = false, clips: [Clip] = []) {
         self.id = id
         self.name = name
         self.isMuted = isMuted
         self.isLocked = isLocked
         self.isHidden = isHidden
         self.isSolo = isSolo
+        self.isCollapsed = isCollapsed
         self.clips = clips
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, isMuted, isLocked, isHidden, isSolo, clips }
+    private enum CodingKeys: String, CodingKey { case id, name, isMuted, isLocked, isHidden, isSolo, isCollapsed, clips }
 
-    /// Hidden and solo came after the first files were written.
+    /// Hidden, solo and collapsed came after the first files were written.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -73,6 +76,7 @@ public struct Track: Codable, Sendable, Equatable, Identifiable {
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
         isHidden = try c.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
         isSolo = try c.decodeIfPresent(Bool.self, forKey: .isSolo) ?? false
+        isCollapsed = try c.decodeIfPresent(Bool.self, forKey: .isCollapsed) ?? false
         clips = try c.decode([Clip].self, forKey: .clips)
     }
 }

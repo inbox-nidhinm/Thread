@@ -31,6 +31,7 @@ public enum SequenceChange: Sendable {
             case .locked: on ? "Lock Track" : "Unlock Track"
             case .hidden: on ? "Hide Track" : "Show Track"
             case .solo: on ? "Solo Track" : "Unsolo Track"
+            case .collapsed: on ? "Collapse Track" : "Expand Track"
             }
         case .addTrack: "Add Track"
         }
@@ -68,6 +69,7 @@ public enum SequenceChange: Sendable {
                 case .locked: tracks[index].isLocked = on
                 case .hidden: tracks[index].isHidden = on
                 case .solo: tracks[index].isSolo = on
+                case .collapsed: tracks[index].isCollapsed = on
                 }
             }
         case .addTrack(let kind):
@@ -78,7 +80,7 @@ public enum SequenceChange: Sendable {
 
 /// A track's switches in its header.
 public enum TrackSwitch: String, Sendable {
-    case muted, locked, hidden, solo
+    case muted, locked, hidden, solo, collapsed
 }
 
 /// A clip on its way onto a track.
