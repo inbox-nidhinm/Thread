@@ -10,6 +10,13 @@ enum MediaText {
         return Timecode.clock(duration)
     }
 
+    /// The length without its hours, where there are none, for a place too
+    /// narrow for all of it.
+    static func shortLength(_ asset: MediaAsset) -> String {
+        let full = length(asset)
+        return full.hasPrefix("00:") && full.count == 11 ? String(full.dropFirst(3)) : full
+    }
+
     static func sound(_ info: MediaInfo) -> String {
         guard let channels = info.audioChannels, channels > 0 else { return "" }
         let name = channels == 1 ? "Mono" : channels == 2 ? "Stereo" : "\(channels) ch"

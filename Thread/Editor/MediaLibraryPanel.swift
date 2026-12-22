@@ -7,6 +7,9 @@ import ThreadModel
 /// Finder come in too.
 struct MediaLibraryPanel: View {
     @Bindable var editor: EditorModel
+    /// The file under the pointer: one for the whole library, so no two are
+    /// ever lit at once.
+    @State private var hovered: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,17 +41,11 @@ struct MediaLibraryPanel: View {
                 .font(ThemeFont.labelStrong)
                 .foregroundStyle(Theme.inkPrimary)
             Spacer(minLength: 0)
-            HStack(spacing: 0) {
-                ViewModeButton(icon: .group, title: "Tiles", help: "Show as tiles", on: !editor.libraryShowsList) {
-                    editor.libraryShowsList = false
-                }
-                ViewModeButton(icon: .textAlignLeft, title: "List", help: "Show as a list", on: editor.libraryShowsList) {
-                    editor.libraryShowsList = true
-                }
+            SegmentRow(selection: editor.libraryShowsList, options: [false, true],
+                       title: { $0 ? "Show as a list" : "Show as tiles" }, icon: { $0 ? .textAlignLeft : .group }) {
+                editor.libraryShowsList = $0
             }
-            .background(Capsule().fill(Theme.surfaceSunken))
-            .overlay(Capsule().strokeBorder(Theme.borderControl, lineWidth: Theme.hairline))
-            .animation(Theme.hoverGlide, value: editor.libraryShowsList)
+            .frame(width: Theme.mediaViewSwitch)
             IconButton(icon: .fileImport, help: "Import Media (⌘I)") { editor.chooseFilesToImport() }
                 .disabled(editor.work != nil)
         }
@@ -70,9 +67,9 @@ struct MediaLibraryPanel: View {
     // MARK: Tiles
 
     private var tiles: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.mediaTile), spacing: Theme.space8)], spacing: Theme.space8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space8), count: 2), spacing: Theme.space8) {
             ForEach(editor.project.media) { asset in
-                MediaTile(asset: asset, editor: editor)
+                MediaTile(asset: asset, editor: editor, hovered: $hovered)
             }
         }
         .padding(Theme.panelPad)
@@ -81,12 +78,12 @@ struct MediaLibraryPanel: View {
     // MARK: List
 
     private var list: some View {
-        LazyVStack(spacing: 0) {
+        LazyVStack(spacing: Theme.space4) {
             ForEach(editor.project.media) { asset in
-                MediaRow(asset: asset, editor: editor)
+                MediaRow(asset: asset, editor: editor, hovered: $hovered)
             }
         }
-        .padding(.vertical, Theme.space4)
+        .padding(Theme.space8)
     }
 
     private var status: some View {
@@ -140,82 +137,139 @@ private func menu(for asset: MediaAsset, in editor: EditorModel) -> [MenuEntry] 
     ]
 }
 
+/// What a file answers to, as a tile or a row: a click to pick it, the
+/// pointer, a drag to the timeline and its menu.
+private struct MediaActions: ViewModifier {
+    let asset: MediaAsset
+    let editor: EditorModel
+    @Binding var hovered: UUID?
+
+    func body(content: Content) -> some View {
+        Button { pick(asset, in: editor) } label: { content.contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .onHover { inside in
+                if inside { hovered = asset.id } else if hovered == asset.id { hovered = nil }
+            }
+            .onDrag { dragItem(asset, in: editor) }
+            .rightClickMenu { menu(for: asset, in: editor) }
+            .help(editor.missing.contains(asset.id)
+                ? "The file could not be found. It was last at \(MediaText.lastPath(asset))." : asset.originalPath)
+    }
+}
+
 /// A file as a tile: Thread DS's Media tile (approved 22 December 2026).
 /// Its picture, or its sound as a waveform; under it the name, and the
 /// length or picture size with an HDR badge.
 private struct MediaTile: View {
     let asset: MediaAsset
-    @Bindable var editor: EditorModel
-    @State private var hovering = false
+    let editor: EditorModel
+    @Binding var hovered: UUID?
 
     var body: some View {
         let selected = editor.selectedMedia.contains(asset.id)
-        let missing = editor.missing.contains(asset.id)
-        Button { pick(asset, in: editor) } label: { tile(selected: selected, missing: missing) }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .onDrag { dragItem(asset, in: editor) }
-            .rightClickMenu { menu(for: asset, in: editor) }
-            .help(missing ? "The file could not be found. It was last at \(MediaText.lastPath(asset))." : asset.originalPath)
-    }
-
-    private func tile(selected: Bool, missing: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.space6) {
-            thumbnail(missing: missing)
-            VStack(alignment: .leading, spacing: Theme.space2) {
-                Text(asset.name)
-                    .font(ThemeFont.labelMedium)
-                    .foregroundStyle(missing ? Theme.inkSecondary : Theme.inkPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                HStack(spacing: Theme.space4) {
-                    Text(missing ? "File missing" : detail)
-                        .font(ThemeFont.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(missing ? Theme.inkDanger : Theme.inkSecondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    if !missing, let colour = asset.info.colour, asset.kind == .video, colour.dynamicRange.isHDR {
-                        ColourBadge(range: colour.dynamicRange, detail: MediaText.colourDetail(colour))
-                    }
-                }
-                .frame(height: Theme.badgeHeight)
-            }
-            .padding(.horizontal, Theme.space2)
-            .padding(.bottom, Theme.space2)
+            MediaPicture(asset: asset, editor: editor)
+            MediaCaption(asset: asset, missing: editor.missing.contains(asset.id))
+                .padding(.horizontal, Theme.space2)
+                .padding(.bottom, Theme.space2)
         }
         .padding(Theme.space4)
-        .frame(width: Theme.mediaTile)
-        .background(selected ? Theme.fillAccentHighlight : hovering ? Theme.fillHighlight : .clear,
-                    in: RoundedRectangle(cornerRadius: Theme.radiusCard))
-        .contentShape(Rectangle())
+        .background(selected ? Theme.fillAccentHighlight : hovered == asset.id ? Theme.fillHighlight : .clear,
+                    in: RoundedRectangle(cornerRadius: Theme.radiusTile))
+        .modifier(MediaActions(asset: asset, editor: editor, hovered: $hovered))
+    }
+}
+
+/// A file as a row of the list: a small picture, then its name over its
+/// length (the user, 22 December 2026).
+private struct MediaRow: View {
+    let asset: MediaAsset
+    let editor: EditorModel
+    @Binding var hovered: UUID?
+
+    var body: some View {
+        let selected = editor.selectedMedia.contains(asset.id)
+        HStack(spacing: Theme.space8) {
+            MediaPicture(asset: asset, editor: editor)
+                .frame(width: Theme.mediaRowPicture)
+            MediaCaption(asset: asset, missing: editor.missing.contains(asset.id))
+        }
+        .padding(Theme.space4)
+        .background(selected ? Theme.fillAccentHighlight : hovered == asset.id ? Theme.fillHighlight : .clear,
+                    in: RoundedRectangle(cornerRadius: Theme.radiusTile))
+        .modifier(MediaActions(asset: asset, editor: editor, hovered: $hovered))
+    }
+}
+
+/// A file's name, over its length or picture size and an HDR badge.
+private struct MediaCaption: View {
+    let asset: MediaAsset
+    let missing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space2) {
+            Text(asset.name)
+                .font(ThemeFont.labelMedium)
+                .foregroundStyle(missing ? Theme.inkSecondary : Theme.inkPrimary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            HStack(spacing: Theme.space4) {
+                ViewThatFits(in: .horizontal) {
+                    Text(detail)
+                    Text(shortDetail)
+                }
+                .font(ThemeFont.caption)
+                .monospacedDigit()
+                .foregroundStyle(missing ? Theme.inkDanger : Theme.inkSecondary)
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                if !missing, let colour = asset.info.colour, asset.kind == .video, colour.dynamicRange.isHDR {
+                    ColourBadge(range: colour.dynamicRange, detail: MediaText.colourDetail(colour))
+                        .fixedSize()
+                }
+            }
+            .frame(height: Theme.badgeHeight)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The length as timecode, or a picture's size.
     private var detail: String {
+        if missing { return "File missing" }
         if asset.kind == .image, let w = asset.info.pixelWidth, let h = asset.info.pixelHeight { return "\(w) × \(h)" }
         return MediaText.length(asset)
     }
 
-    private func thumbnail(missing: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radiusWell)
-        return ZStack {
-            if missing {
-                shape.fill(Theme.fillDangerHighlight)
-                IconView(.info, size: Theme.iconRow)
-                    .foregroundStyle(Theme.inkDanger)
-            } else if asset.kind == .audio {
-                shape.fill(Theme.fillClipAudio)
-                waveform
-                    .padding(.horizontal, Theme.space8)
-            } else {
-                shape.fill(Theme.fillHighlight)
-                picture
+    private var shortDetail: String { missing || asset.kind == .image ? detail : MediaText.shortLength(asset) }
+}
+
+/// A file's picture, or its sound as a waveform, 16 to 9. What does not fit
+/// that shape is cut off, for the pointer too: laid over the shape rather
+/// than beside it, so a tall or very wide video never widens its tile or
+/// lies over the ones around it, taking their hover.
+private struct MediaPicture: View {
+    let asset: MediaAsset
+    let editor: EditorModel
+
+    var body: some View {
+        let missing = editor.missing.contains(asset.id)
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusTilePicture)
+        shape
+            .fill(missing ? Theme.fillDangerHighlight : asset.kind == .audio ? Theme.fillClipAudio : Theme.fillHighlight)
+            .aspectRatio(Theme.mediaTileAspect, contentMode: .fit)
+            .overlay {
+                if missing {
+                    IconView(.info, size: Theme.iconRow)
+                        .foregroundStyle(Theme.inkDanger)
+                } else if asset.kind == .audio {
+                    waveform.padding(.horizontal, Theme.space4)
+                } else {
+                    picture
+                }
             }
-        }
-        .aspectRatio(Theme.mediaTileAspect, contentMode: .fit)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.borderHairline, lineWidth: Theme.hairline))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.borderHairline, lineWidth: Theme.hairline))
+            .allowsHitTesting(false)
     }
 
     @ViewBuilder private var picture: some View {
@@ -248,48 +302,5 @@ private struct MediaTile: View {
                 context.fill(path, with: .color(Theme.inkWaveform))
             }
         }
-    }
-}
-
-/// A file as a row of the list: its kind, name and length.
-private struct MediaRow: View {
-    let asset: MediaAsset
-    @Bindable var editor: EditorModel
-    @State private var hovering = false
-
-    var body: some View {
-        let selected = editor.selectedMedia.contains(asset.id)
-        let missing = editor.missing.contains(asset.id)
-        Button { pick(asset, in: editor) } label: { row(selected: selected, missing: missing) }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .onDrag { dragItem(asset, in: editor) }
-            .rightClickMenu { menu(for: asset, in: editor) }
-            .help(missing ? "The file could not be found. It was last at \(MediaText.lastPath(asset))." : asset.originalPath)
-    }
-
-    private func row(selected: Bool, missing: Bool) -> some View {
-        HStack(spacing: Theme.space6) {
-            IconView(asset.kind.icon, size: Theme.iconRow)
-                .foregroundStyle(Theme.inkSecondary)
-            Text(asset.name)
-                .foregroundStyle(missing ? Theme.inkDanger : Theme.inkPrimary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
-            if let colour = asset.info.colour, asset.kind == .video, colour.dynamicRange.isHDR {
-                ColourBadge(range: colour.dynamicRange, detail: MediaText.colourDetail(colour))
-            }
-            Text(MediaText.length(asset))
-                .monospacedDigit()
-                .foregroundStyle(Theme.inkSecondary)
-        }
-        .font(ThemeFont.label)
-        .padding(.horizontal, Theme.space8)
-        .frame(height: Theme.panelRow)
-        .background(RoundedRectangle(cornerRadius: Theme.radiusRow)
-            .fill(selected ? Theme.timelineRowSelected : hovering ? Theme.fillHighlight : .clear))
-        .padding(.horizontal, Theme.space4)
-        .contentShape(Rectangle())
     }
 }

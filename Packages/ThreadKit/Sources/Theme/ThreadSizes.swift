@@ -75,11 +75,17 @@ extension Theme {
     /// size/button-xs and radius/button-xs: a track header's switches.
     public static let trackSwitch: CGFloat = 24
     public static let radiusTrackSwitch: CGFloat = 6
-    /// width/media-tile, and the library wide enough for two side by side,
-    /// 8 apart.
-    public static let mediaTile: CGFloat = 168
+    /// The library is as wide as the inspector (the user, 22 December 2026),
+    /// its tiles two to a row, 8 apart: width/media-tile, 168 before.
+    public static let libraryWidth: CGFloat = panelWidth
     public static let mediaTileAspect: CGFloat = 16 / 9
-    public static let libraryWidth: CGFloat = mediaTile * 2 + space8 + panelPad * 2
+    /// A tile's ground, and its picture 4 inside it, so the two corners
+    /// follow each other; a row of the list has the same pair.
+    public static let radiusTile: CGFloat = 8
+    public static let radiusTilePicture: CGFloat = 4
+    /// A picture in the list, 16 to 9, and the Tiles and List switch.
+    public static let mediaRowPicture: CGFloat = 56
+    public static let mediaViewSwitch: CGFloat = 64
 
     // MARK: Trims and markers, approved in Thread DS (22 December 2026)
 

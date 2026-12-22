@@ -31,7 +31,7 @@ final class MediaPreviews {
     }
 
     /// A picture of the file at `time` (to the second before it), at most
-    /// `Theme.mediaTile` points wide on a Retina screen.
+    /// `pictureSide` pixels on its long side.
     func picture(_ url: URL, kind: MediaKind, at time: Rational = .zero) -> CGImage? {
         let key = PictureKey(url: url, second: kind == .video ? max(time.whole(Rational(1)), 0) : 0)
         if let found = pictures[key] { return found }
