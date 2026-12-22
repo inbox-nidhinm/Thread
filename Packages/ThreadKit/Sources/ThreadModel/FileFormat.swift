@@ -12,7 +12,11 @@ import Foundation
 public enum ProjectFormat {
     /// Raised whenever the file's shape changes. Every version this app has
     /// written must stay readable.
-    public static let currentVersion = 1
+    ///
+    /// 2 added Twine projects as media (December 2026), which an older
+    /// Thread cannot read. A project with none in it is still written as 1,
+    /// so an older Thread opens it.
+    public static let currentVersion = 2
     public static let projectFileName = "project.json"
     /// A picture of the project for the home screen, written beside it.
     public static let thumbnailFileName = "thumbnail.png"
@@ -32,7 +36,11 @@ public enum ProjectFormat {
     public static func encode(_ project: Project) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(Envelope(formatVersion: currentVersion, project: project))
+        return try encoder.encode(Envelope(formatVersion: version(of: project), project: project))
+    }
+
+    static func version(of project: Project) -> Int {
+        project.media.contains { $0.kind == .twine } ? 2 : 1
     }
 
     public static func decode(_ data: Data) throws -> Project {

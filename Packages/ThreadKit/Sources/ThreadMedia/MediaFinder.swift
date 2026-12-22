@@ -1,5 +1,6 @@
 import Foundation
 import ThreadModel
+import ThreadTwine
 
 /// Finds a project's missing files again, by what is in them (their
 /// fingerprints) and not by name: a renamed file is found, and another file
@@ -23,7 +24,10 @@ public enum MediaFinder {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         while !wanted.isEmpty, let url = items?.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+            let isTwine = TwineProject.isProject(url)
+            if isTwine { items?.skipDescendants() }
+            let file = isTwine ? TwineProject.document(in: url) : url
+            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let size = values.fileSize.map(Int64.init), let looking = wanted[size],
                   let fingerprint = try? Fingerprint.of(url) else { continue }
             let same = looking.filter { $0.fingerprint == fingerprint }
@@ -96,7 +100,7 @@ public enum MediaFinder {
 
     private static func move(_ asset: inout MediaAsset, to url: URL, mode: MediaFilesMode, placement: MediaPlacement) throws {
         asset.originalPath = url.standardizedFileURL.path
-        if mode == .copyIntoProject {
+        if mode == .copyIntoProject, asset.kind != .twine {
             asset.storage = try placement.copyIntoProject(url, kind: asset.kind, fingerprint: asset.fingerprint)
         } else if asset.storage.isCopied, let relative = placement.relativePath(of: url) {
             asset.storage = .copied(relativePath: relative)

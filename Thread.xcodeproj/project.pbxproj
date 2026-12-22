@@ -10,6 +10,7 @@
 		E00000000000000000000001 /* ThreadModel in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000002 /* ThreadModel */; };
 		E00000000000000000000003 /* ThreadEditing in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000004 /* ThreadEditing */; };
 		E00000000000000000000030 /* ThreadPlayback in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000031 /* ThreadPlayback */; };
+		E00000000000000000000050 /* ThreadTwine in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000051 /* ThreadTwine */; };
 		E00000000000000000000040 /* ThreadExport in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000041 /* ThreadExport */; };
 		E00000000000000000000005 /* Theme in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000006 /* Theme */; };
 		E0000000000000000000001A /* ThreadMedia in Frameworks */ = {isa = PBXBuildFile; productRef = E0000000000000000000001B /* ThreadMedia */; };
@@ -38,6 +39,7 @@
 				E00000000000000000000001 /* ThreadModel in Frameworks */,
 				E00000000000000000000003 /* ThreadEditing in Frameworks */,
 				E00000000000000000000030 /* ThreadPlayback in Frameworks */,
+				E00000000000000000000050 /* ThreadTwine in Frameworks */,
 				E00000000000000000000040 /* ThreadExport in Frameworks */,
 				E00000000000000000000005 /* Theme in Frameworks */,
 			);
@@ -96,6 +98,7 @@
 				E00000000000000000000002 /* ThreadModel */,
 				E00000000000000000000004 /* ThreadEditing */,
 				E00000000000000000000031 /* ThreadPlayback */,
+				E00000000000000000000051 /* ThreadTwine */,
 				E00000000000000000000041 /* ThreadExport */,
 				E00000000000000000000006 /* Theme */,
 			);
@@ -229,7 +232,7 @@
 				ENABLE_DEBUG_DYLIB = NO;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -260,7 +263,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -329,6 +332,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E00000000000000000000007 /* XCLocalSwiftPackageReference "Packages/ThreadKit" */;
 			productName = ThreadPlayback;
+		};
+		E00000000000000000000051 /* ThreadTwine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000007 /* XCLocalSwiftPackageReference "Packages/ThreadKit" */;
+			productName = ThreadTwine;
 		};
 		E00000000000000000000041 /* ThreadExport */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -4,6 +4,7 @@ import ThreadEditing
 import ThreadExport
 import ThreadMedia
 import ThreadModel
+import ThreadTwine
 import Theme
 
 /// The tools in the tool bar.
@@ -236,8 +237,31 @@ final class EditorModel {
         let media = project.media
         Task.detached {
             let gone = Set(media.filter { placement.url(for: $0.storage) == nil }.map(\.id))
-            await MainActor.run { [weak self] in if self?.missing != gone { self?.missing = gone } }
+            let twines = Dictionary(media.filter { $0.kind == .twine }.compactMap { placement.url(for: $0.storage) }.map { ($0, Self.changed($0)) },
+                                    uniquingKeysWith: { first, _ in first })
+            await MainActor.run { [weak self] in
+                if self?.missing != gone { self?.missing = gone }
+                self?.twinesSeen(twines)
+            }
         }
+    }
+
+    /// When each Twine project was last saved, as last looked at.
+    @ObservationIgnored private var twineDates: [URL: Date?] = [:]
+    /// Raised when one has been saved again since, so the viewer draws again.
+    private(set) var twineVersion = 0
+
+    nonisolated private static func changed(_ twine: URL) -> Date? {
+        try? FileManager.default.attributesOfItem(atPath: TwineProject.document(in: twine).path)[.modificationDate] as? Date
+    }
+
+    private func twinesSeen(_ dates: [URL: Date?]) {
+        let changed = Set(dates.filter { url, date in twineDates[url].map { $0 != date } ?? false }.keys)
+        twineDates = dates
+        guard !changed.isEmpty else { return }
+        TwineFrames.shared.forget(changed)
+        previews.forget(changed)
+        twineVersion += 1
     }
 
     /// Looks again for missing files whenever the project's files change
@@ -966,7 +990,7 @@ final class EditorModel {
     /// playhead, or else the top one there.
     var freezeTarget: UUID? {
         let under = sequence.videoTracks.reversed().filter { !$0.isLocked }.compactMap { track in
-            track.clips.first { $0.start <= playhead && playhead < $0.end && !$0.isFreeze && asset($0.mediaID)?.kind == .video }
+            track.clips.first { $0.start <= playhead && playhead < $0.end && !$0.isFreeze && [.video, .twine].contains(asset($0.mediaID)?.kind) }
         }
         return (under.first { selection.contains($0.id) } ?? under.first)?.id
     }

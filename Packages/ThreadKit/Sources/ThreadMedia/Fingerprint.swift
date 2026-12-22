@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import ThreadModel
+import ThreadTwine
 
 public enum Fingerprint {
     /// How much of each end of a file is read: enough to tell files apart,
@@ -8,8 +9,10 @@ public enum Fingerprint {
     static let sampleSize = 1 << 20
 
     /// The file's size and a SHA-256 of its first and last megabyte (all of
-    /// it when it is smaller than two).
+    /// it when it is smaller than two). A Twine project is a folder: its
+    /// document stands for it.
     public static func of(_ url: URL) throws -> MediaFingerprint {
+        let url = TwineProject.isProject(url) ? TwineProject.document(in: url) : url
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let size = try handle.seekToEnd()

@@ -5,6 +5,7 @@ import ImageIO
 import Synchronization
 import ThreadModel
 import ThreadPlayback
+import ThreadTwine
 
 /// Stops an export from anywhere.
 public final class ExportJob: Sendable {
@@ -109,8 +110,13 @@ public enum SequenceExporter {
         let space = colourSpace(dynamicRange)
         let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!,
                                           .cacheIntermediates: false])
-        let pictures = Pictures(media: media, frame: rate.frameDuration)
         let frame = CGRect(x: 0, y: 0, width: width, height: height)
+        let pictures = Pictures(media: media, frame: rate.frameDuration, size: frame.size)
+        // Opened before anything is written, so one that cannot be read
+        // stops the export rather than leaving its place empty.
+        for clip in needed where clip.start < range.upperBound && clip.end > range.lowerBound {
+            if let name = pictures.unreadable(clip) { throw ExportError.missing(name) }
+        }
         let offset = range.lowerBound.seconds
         var soundDone = audio == nil
         var soundTime = 0.0
@@ -138,7 +144,7 @@ public enum SequenceExporter {
                 if !videoDone, video.isReadyForMoreMediaData {
                     let time = range.lowerBound + Rational(Int64(n)) * rate.frameDuration
                     let stamp = CMTime(value: Int64(n) * rate.frameDuration.numerator, timescale: CMTimeScale(rate.frameDuration.denominator))
-                    var picture = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
+                    var picture = Compositor.picture(of: sequence, at: time, frame: frame, isTwine: pictures.isTwine) { clip, time in
                         pictures.image(for: clip, at: time)
                     }.picture
                     if !dynamicRange.isHDR && format.dynamicRange.isHDR {
@@ -292,14 +298,35 @@ public enum SequenceExporter {
 final class Pictures {
     private let media: [UUID: ExportMedia]
     private let frameLength: Rational
+    /// The size of the picture being made.
+    private let size: CGSize
     private var readers: [UUID: ClipFrames] = [:]
     private var stills: [URL: CIImage] = [:]
+    /// Twine projects open, by clip: two clips of one project each keep
+    /// their own, so neither sends the other's video back and forth.
+    private var painters: [UUID: TwinePainter] = [:]
+    private var projects: [URL: TwineProject] = [:]
     /// The clips asked for since the last frame was drawn.
     private var shown: Set<UUID> = []
 
-    init(media: [UUID: ExportMedia], frame: Rational) {
+    init(media: [UUID: ExportMedia], frame: Rational, size: CGSize) {
         self.media = media
+        self.size = size
         frameLength = frame
+    }
+
+    func isTwine(_ clip: Clip) -> Bool { media[clip.mediaID]?.kind == .twine }
+
+    private func project(_ url: URL) -> TwineProject? {
+        if let known = projects[url] { return known }
+        projects[url] = try? TwineProject(url)
+        return projects[url]
+    }
+
+    /// The name of a clip's Twine project when it cannot be read.
+    func unreadable(_ clip: Clip) -> String? {
+        guard let file = media[clip.mediaID], file.kind == .twine, project(file.url) == nil else { return nil }
+        return file.name
     }
 
     func image(for clip: Clip, at time: Rational) -> CIImage? {
@@ -317,6 +344,14 @@ final class Pictures {
             shown.insert(clip.id)
             if readers[clip.id] == nil { readers[clip.id] = ClipFrames(file.url, backwards: clip.isReversed) }
             return readers[clip.id]?.frame(at: seconds)
+        case .twine:
+            guard let project = project(file.url) else { return nil }
+            shown.insert(clip.id)
+            let painter = painters[clip.id] ?? TwinePainter(project)
+            painters[clip.id] = painter
+            let (width, height) = TwinePainter.pixels(of: painter.size, fitting: size, scale: clip.transform.held.scale)
+            return painter.frame(at: clip.sourceTime(at: time, frame: frameLength).seconds, width: width, height: height)
+                .map { CIImage(cvPixelBuffer: $0) }
         case .audio:
             return nil
         }
@@ -328,6 +363,7 @@ final class Pictures {
     /// frames read ahead.
     func frameDrawn() {
         readers = readers.filter { shown.contains($0.key) }
+        painters = painters.filter { shown.contains($0.key) }
         shown.removeAll(keepingCapacity: true)
     }
 }

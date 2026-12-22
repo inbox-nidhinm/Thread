@@ -2,6 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import ThreadTwine
 import UniformTypeIdentifiers
 
 /// The pictures and waveforms drawn from media files, kept on disk so a
@@ -13,11 +14,13 @@ public enum PreviewStore {
     /// The name what is drawn from this file is kept under; nil when the
     /// file is not there.
     public static func key(for file: URL) -> String? {
-        var file = file
+        let name = file.lastPathComponent
+        // A Twine project is a folder; its document says when it changed.
+        var file = TwineProject.isProject(file) ? TwineProject.document(in: file) : file
         file.removeAllCachedResourceValues()
         guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
               let size = values.fileSize, let date = values.contentModificationDate else { return nil }
-        let text = "\(file.lastPathComponent)|\(size)|\(date.timeIntervalSince1970)"
+        let text = "\(name)|\(size)|\(date.timeIntervalSince1970)"
         return SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 

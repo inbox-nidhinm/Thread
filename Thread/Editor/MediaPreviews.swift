@@ -1,8 +1,10 @@
 import AVFoundation
 import AppKit
 import Observation
+import Synchronization
 import ThreadMedia
 import ThreadModel
+import ThreadTwine
 
 /// Small pictures of the media, and sound drawn as peaks, read in the
 /// background once and kept while the project is open. Asking for one not
@@ -47,7 +49,7 @@ final class MediaPreviews {
     /// A picture of the file at `time` (to the second before it), at most
     /// `pictureSide` pixels on its long side.
     func picture(_ url: URL, kind: MediaKind, at time: Rational = .zero) -> CGImage? {
-        let key = PictureKey(url: url, second: kind == .video ? max(time.whole(Rational(1)), 0) : 0)
+        let key = PictureKey(url: url, second: kind == .video || kind == .twine ? max(time.whole(Rational(1)), 0) : 0)
         if let found = pictures[key] { return found }
         guard !reading.contains(key) else { return nil }
         reading.insert(key)
@@ -70,6 +72,17 @@ final class MediaPreviews {
             }
         }
         return nil
+    }
+
+    /// These files changed: their pictures are made again.
+    func forget(_ urls: Set<URL>) {
+        guard !urls.isEmpty else { return }
+        for url in urls {
+            pictures = pictures.filter { $0.key.url != url }
+            scrubs[url] = nil
+        }
+        Self.painters.forget(urls)
+        generation += 1
     }
 
     func waveform(_ url: URL) -> Waveform? {
@@ -171,21 +184,44 @@ final class MediaPreviews {
     /// asks it, one picture after another.
     nonisolated private final class ScrubReader: Sendable {
         nonisolated(unsafe) private let generator: AVAssetImageGenerator
+        private let url: URL
 
         init(_ url: URL, slack: Double) {
+            self.url = url
             generator = MediaPreviews.generator(url)
             generator.requestedTimeToleranceBefore = CMTime(seconds: slack, preferredTimescale: 600)
             generator.requestedTimeToleranceAfter = CMTime(seconds: slack, preferredTimescale: 600)
         }
 
-        func image(at seconds: Double) async -> CGImage? {
-            try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+        @concurrent func image(at seconds: Double) async -> CGImage? {
+            if TwineProject.isProject(url) { return MediaPreviews.painters.painter(url)?.image(at: seconds, side: Int(MediaPreviews.pictureSide)) }
+            return try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
         }
     }
 
     // MARK: Reading
 
     nonisolated private static let pictureSide: CGFloat = 320
+
+    /// The Twine projects pictures were last made of, kept open: a
+    /// filmstrip asks for many, and opening one takes longer than drawing it.
+    nonisolated private static let painters = Painters()
+
+    nonisolated private final class Painters: Sendable {
+        private let open = Mutex<[(url: URL, painter: TwinePainter)]>([])
+
+        func painter(_ url: URL) -> TwinePainter? {
+            open.withLock { open in
+                if let found = open.first(where: { $0.url == url }) { return found.painter }
+                guard let project = try? TwineProject(url) else { return nil }
+                open.append((url, TwinePainter(project)))
+                if open.count > 3 { open.removeFirst() }
+                return open.last?.painter
+            }
+        }
+
+        func forget(_ urls: Set<URL>) { open.withLock { $0.removeAll { urls.contains($0.url) } } }
+    }
 
     /// Upright pictures of a video, no larger than a thumbnail needs.
     nonisolated private static func generator(_ url: URL) -> AVAssetImageGenerator {
@@ -210,6 +246,8 @@ final class MediaPreviews {
             generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 2)
             generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 2)
             return try? await generator.image(at: CMTime(value: second, timescale: 1)).image
+        case .twine:
+            return painters.painter(url)?.image(at: Double(second), side: Int(pictureSide))
         case .audio:
             return nil
         }

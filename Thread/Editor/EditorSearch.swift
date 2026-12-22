@@ -122,6 +122,7 @@ extension EditorModel {
         case .video: .video
         case .audio: .audio
         case .image: .image
+        case .twine: .easing
         }
     }
 

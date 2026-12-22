@@ -3,6 +3,7 @@ import CoreMedia
 import Foundation
 import ImageIO
 import ThreadModel
+import ThreadTwine
 import UniformTypeIdentifiers
 
 public enum MediaProbeError: LocalizedError, Equatable {
@@ -11,7 +12,7 @@ public enum MediaProbeError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .notMedia(let name): "\(name) is not a video, sound or picture Thread can read."
+        case .notMedia(let name): "\(name) is not a video, sound, picture or Twine project Thread can read."
         case .unreadable(let name): "\(name) could not be read."
         }
     }
@@ -22,6 +23,7 @@ public enum MediaProbeError: LocalizedError, Equatable {
 public enum MediaProbe {
     /// The kind of media a file is, judged by its type, or nil.
     public static func kind(of url: URL) -> MediaKind? {
+        if TwineProject.isProject(url) { return .twine }
         guard let type = UTType(filenameExtension: url.pathExtension.lowercased()) else { return nil }
         if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
         if type.conforms(to: .audio) { return .audio }
@@ -35,6 +37,8 @@ public enum MediaProbe {
         switch kind {
         case .image:
             return (.image, try imageInfo(url, name: name))
+        case .twine:
+            return (.twine, try TwineProject(url).info)
         case .video, .audio:
             let info = try await movieInfo(url, name: name)
             // A movie file with no picture is a sound, whatever its extension.

@@ -1,5 +1,6 @@
 import Foundation
 import ThreadModel
+import ThreadTwine
 
 /// What an import made of the files it was given.
 public struct ImportResult: Sendable {
@@ -31,10 +32,20 @@ public enum MediaImporter {
         urls.flatMap { url -> [URL] in
             var isFolder: ObjCBool = false
             guard fileManager.fileExists(atPath: url.path, isDirectory: &isFolder) else { return [] }
-            guard isFolder.boolValue, url.pathExtension != ProjectFormat.fileExtension else { return [url] }
+            // A Twine project is a folder too, and is one thing.
+            guard isFolder.boolValue, url.pathExtension != ProjectFormat.fileExtension, !TwineProject.isProject(url) else { return [url] }
             let items = fileManager.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants])
-            return (items?.compactMap { $0 as? URL } ?? [])
-                .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            var found: [URL] = []
+            while let item = items?.nextObject() as? URL {
+                if TwineProject.isProject(item) {
+                    // Known to be a package only where Twine is installed.
+                    items?.skipDescendants()
+                    found.append(item)
+                } else if (try? item.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                    found.append(item)
+                }
+            }
+            return found
                 .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         }
     }
@@ -42,22 +53,24 @@ public enum MediaImporter {
     public static func prepare(_ urls: [URL], existing: [MediaAsset], mode: MediaFilesMode, placement: MediaPlacement) async -> ImportResult {
         var result = ImportResult()
         var known = Set(existing.map(\.fingerprint))
+        // A Twine project changes with every save: it is known by its place.
+        let twines = Set(existing.filter { $0.kind == .twine }.compactMap { placement.url(for: $0.storage)?.standardizedFileURL.path })
         for url in expand(urls) {
             let name = url.lastPathComponent
             guard MediaProbe.kind(of: url) != nil else {
                 // Loose files in a dropped folder that are not media are
                 // passed over quietly; a file chosen on its own says why.
-                if urls.contains(url) { result.failed.append((name, "Not a video, sound or picture Thread can read.")) }
+                if urls.contains(url) { result.failed.append((name, "Not a video, sound, picture or Twine project Thread can read.")) }
                 continue
             }
             do {
                 let fingerprint = try Fingerprint.of(url)
-                if known.contains(fingerprint) {
+                if known.contains(fingerprint) || twines.contains(url.standardizedFileURL.path) {
                     result.alreadyThere.append(name)
                     continue
                 }
                 let (kind, info) = try await MediaProbe.info(of: url)
-                let storage: MediaStorage = switch mode {
+                let storage: MediaStorage = switch kind == .twine ? .leaveInPlace : mode {
                 case .leaveInPlace: MediaPlacement.link(url)
                 case .copyIntoProject: try placement.copyIntoProject(url, kind: kind, fingerprint: fingerprint)
                 }
@@ -74,7 +87,7 @@ public enum MediaImporter {
     /// media, for when copying is turned on or that place changes.
     public static func collect(_ media: [MediaAsset], placement: MediaPlacement) async -> CollectResult {
         var result = CollectResult()
-        for var asset in media where !placement.isCollected(asset.storage) {
+        for var asset in media where asset.kind != .twine && !placement.isCollected(asset.storage) {
             guard let url = placement.url(for: asset.storage) else {
                 result.failed.append((asset.name, "The file could not be found."))
                 continue

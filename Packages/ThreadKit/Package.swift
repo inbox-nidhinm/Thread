@@ -12,19 +12,25 @@ let package = Package(
         .library(name: "ThreadModel", targets: ["ThreadModel"]),
         .library(name: "ThreadMedia", targets: ["ThreadMedia"]),
         .library(name: "ThreadEditing", targets: ["ThreadEditing"]),
+        .library(name: "ThreadTwine", targets: ["ThreadTwine"]),
         .library(name: "ThreadPlayback", targets: ["ThreadPlayback"]),
         .library(name: "ThreadExport", targets: ["ThreadExport"]),
         .library(name: "Theme", targets: ["Theme"]),
     ],
     dependencies: [
         .package(path: "../../Vendor/Twine/Packages/MotionSound"),
+        .package(path: "../../Vendor/Twine/Packages/MotionEngine"),
     ],
     targets: [
         // The project: plain Codable, Sendable value types. Foundation only.
         .target(name: "ThreadModel"),
+        // Twine projects on the timeline: read and drawn by Twine's own code,
+        // which nothing outside this target sees.
+        .target(name: "ThreadTwine", dependencies: ["ThreadModel"] + ["MotionModel", "MotionEvaluation", "MotionEditing", "MotionRendering"]
+            .map { .product(name: $0, package: "MotionEngine") }),
         // Reading media files: their facts (length, size, rate, colour), their
         // fingerprints, and where a project keeps them.
-        .target(name: "ThreadMedia", dependencies: ["ThreadModel"]),
+        .target(name: "ThreadMedia", dependencies: ["ThreadModel", "ThreadTwine"]),
         // Every allowed change as a command, and the store that applies them
         // with undo.
         .target(name: "ThreadEditing", dependencies: ["ThreadModel"]),
@@ -33,7 +39,7 @@ let package = Package(
         .target(name: "ThreadPlayback", dependencies: ["ThreadModel", .product(name: "MotionSound", package: "MotionSound")]),
         // The sequence written to a movie: picture and sound, SDR or HDR,
         // in the background, cancellable.
-        .target(name: "ThreadExport", dependencies: ["ThreadModel", "ThreadPlayback"]),
+        .target(name: "ThreadExport", dependencies: ["ThreadModel", "ThreadPlayback", "ThreadTwine"]),
         // Tokens, type, grain and icons, copied from Twine for now.
         .target(name: "Theme", resources: [.copy("Resources/Textures"), .copy("Resources/Fonts")]),
 
@@ -41,6 +47,8 @@ let package = Package(
         .testTarget(name: "ThreadMediaTests", dependencies: ["ThreadMedia"]),
         .testTarget(name: "ThreadEditingTests", dependencies: ["ThreadEditing"]),
         .testTarget(name: "ThreadPlaybackTests", dependencies: ["ThreadPlayback"]),
+        .testTarget(name: "ThreadTwineTests", dependencies: ["ThreadTwine", "ThreadMedia", "ThreadExport", "ThreadModel"]
+            + ["MotionModel", "MotionEditing"].map { .product(name: $0, package: "MotionEngine") }),
         .testTarget(name: "ThreadExportTests", dependencies: ["ThreadExport", "ThreadPlayback", "ThreadModel"]),
     ]
 )

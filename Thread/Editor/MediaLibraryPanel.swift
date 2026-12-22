@@ -338,7 +338,7 @@ private struct MediaPicture: View {
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.borderHairline, lineWidth: Theme.hairline))
             .allowsHitTesting(false)
-            .overlay { if !missing, asset.kind == .video { scrubber } }
+            .overlay { if !missing, asset.kind == .video || asset.kind == .twine { scrubber } }
     }
 
     /// Takes the pointer over exactly the shape, never what is cut off it.

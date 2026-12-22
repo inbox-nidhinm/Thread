@@ -9,8 +9,9 @@ import ThreadModel
 public enum Compositor {
     /// The picture at `time`, `frame` large. `image` gives a clip's picture
     /// at a moment (upright, at any size; it is fitted here), or nil while
-    /// it is not read yet, which makes the result incomplete.
-    public static func picture(of sequence: EditSequence, at time: Rational, frame: CGRect,
+    /// it is not read yet, which makes the result incomplete. `isTwine` says
+    /// which clips are Twine's, laid over what is below as Twine would.
+    public static func picture(of sequence: EditSequence, at time: Rational, frame: CGRect, isTwine: (Clip) -> Bool = { _ in false },
                                image: (Clip, Rational) -> CIImage?) -> (picture: CIImage, complete: Bool) {
         var picture = CIImage(color: .black).cropped(to: frame)
         var complete = true
@@ -28,12 +29,26 @@ public enum Compositor {
             if let placed = track.placedTransitions.first(where: { $0.range.contains(time) }) {
                 let mixed = mix(placed.outgoing.map { shot($0) }, placed.incoming.map { shot($0) }, placed.transition,
                                 progress: placed.progress(at: time), frame: frame)
-                picture = mixed.composited(over: picture)
+                picture = lay(mixed, over: picture, asTwine: [placed.outgoing, placed.incoming].contains { $0.map(isTwine) ?? false })
             } else if let clip = track.clips.first(where: { $0.start <= time && time < $0.end }) {
-                picture = shot(clip).composited(over: picture)
+                picture = lay(shot(clip), over: picture, asTwine: isTwine(clip))
             }
         }
         return (picture.cropped(to: frame), complete)
+    }
+
+    /// `top` over `below`. Core Image mixes see-through colour as light adds
+    /// up; Twine, as Figma and browsers do, mixes the sRGB numbers, in which
+    /// half-clear black over white is a middle grey (128) and not a light one
+    /// (188). A Twine clip mixed Core Image's way had thin shadows and heavy
+    /// light text, so both are put in sRGB numbers, laid together, and
+    /// brought back. The curve runs on past white both ways, so HDR
+    /// highlights below come through as they were.
+    static func lay(_ top: CIImage, over below: CIImage, asTwine: Bool) -> CIImage {
+        guard asTwine else { return top.composited(over: below) }
+        return top.applyingFilter("CILinearToSRGBToneCurve")
+            .composited(over: below.applyingFilter("CILinearToSRGBToneCurve"))
+            .applyingFilter("CISRGBToneCurveToLinear")
     }
 
     /// The clips a moment needs pictures of: each track's clip there, and

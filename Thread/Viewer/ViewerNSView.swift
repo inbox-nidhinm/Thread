@@ -5,6 +5,7 @@ import Metal
 import QuartzCore
 import ThreadModel
 import ThreadPlayback
+import ThreadTwine
 
 /// The viewer's picture: the sequence at the playhead, drawn with Metal
 /// from frames the `FrameCache` has decoded, so any moment shows at once
@@ -44,6 +45,10 @@ final class ViewerNSView: NSView {
     private var drawnTime: Rational?
     private var drawnRange: DynamicRange?
     private var drawnProxies = 0
+    private var drawnTwines = 0
+    /// The picture on screen has a Twine clip in it that is still being
+    /// drawn as asked for.
+    private var drawnRough = false
     private var drawnSequence: EditSequence?
     private var drawnMedia: [MediaAsset]?
     private var drawnMissing: Set<UUID>?
@@ -89,12 +94,15 @@ final class ViewerNSView: NSView {
             _ = editor.isPlaying
             _ = editor.playRate
             _ = ProxyLibrary.shared.version
+            _ = editor.twineVersion
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 // Another file to read (a proxy made, or the switch): the same
                 // moment is drawn again from it.
                 if self.drawnProxies != ProxyLibrary.shared.version { self.drawnTime = nil }
+                // A Twine project saved again.
+                if self.drawnTwines != self.editor.twineVersion { self.drawnTime = nil }
                 // A picture that could not be read may be there again.
                 if self.drawnMissing != self.editor.missing { self.forgetStills() }
                 // So is an edit, or a file lost or found, at the playhead.
@@ -113,10 +121,11 @@ final class ViewerNSView: NSView {
         guard !listening else { return }
         listening = true
         FrameCache.shared.onArrival = { NotificationCenter.default.post(name: framesArrived, object: nil) }
+        TwineFrames.shared.onArrival = { NotificationCenter.default.post(name: framesArrived, object: nil) }
     }
 
     @objc private func framesArrived() {
-        if !editor.isPlaying { draw() }
+        if !editor.isPlaying { draw(force: drawnRough) }
     }
 
     override func viewDidMoveToWindow() {
@@ -211,6 +220,7 @@ final class ViewerNSView: NSView {
         }
         readAhead(from: now)
         readStillsAhead(from: now)
+        openTwinesAhead(from: now)
         if frame != editor.playhead {
             editor.playhead = frame
         }
@@ -239,6 +249,53 @@ final class ViewerNSView: NSView {
             for clip in Compositor.clips(of: editor.sequence, at: t) {
                 guard let (url, kind) = file(of: clip), kind == .image else { continue }
                 _ = still(url)
+            }
+        }
+    }
+
+    // MARK: Twine projects
+
+    /// The widest a Twine clip is drawn for the viewer.
+    private static let twineSide: CGFloat = 2560
+
+    private func size(of sequence: EditSequence) -> CGSize { CGSize(width: sequence.format.width, height: sequence.format.height) }
+
+    /// A Twine clip's picture at `time`, drawn at the sequence's size
+    /// whatever the viewer's, so the export panel's viewer shares it. While
+    /// playing, the next third of a second is drawn ahead.
+    private func twine(_ clip: Clip, _ url: URL, at time: Rational, in sequence: EditSequence) -> CIImage? {
+        var ahead: [Double] = []
+        if editor.isPlaying {
+            let step = Rational(seconds: editor.playRate, denominator: 1000) * editor.rate.frameDuration
+            let count = max(Int(editor.rate.perSecond.seconds / 3), 4)
+            ahead = (1...count).map { time + Rational(Int64($0)) * step }.filter { $0 >= clip.start && $0 < clip.end }
+                .map { seconds(of: clip, at: $0) }
+        }
+        switch TwineFrames.shared.frame(url, at: seconds(of: clip, at: time), ahead: ahead, fitting: size(of: sequence),
+                                        scale: clip.transform.held.scale, atMost: Self.twineSide) {
+        case .picture(let buffer): return CIImage(cvPixelBuffer: buffer)
+        case .rough(let buffer):
+            drawnRough = true
+            return CIImage(cvPixelBuffer: buffer)
+        case .coming: return nil
+        case .none: return .empty()
+        }
+    }
+
+    /// Opens the Twine clips the playhead is heading into, and draws their
+    /// first moments: the first picture of a project takes up to most of a
+    /// second.
+    private func openTwinesAhead(from time: Rational) {
+        let sequence = editor.sequence
+        let showing = Set(Compositor.clips(of: sequence, at: time).map(\.id))
+        for step in [0.25, 1, 2] {
+            let t = time + Rational(seconds: step * editor.playRate, denominator: 1000)
+            for clip in Compositor.clips(of: sequence, at: t) where !showing.contains(clip.id) {
+                guard let (url, kind) = file(of: clip), kind == .twine else { continue }
+                let first = editor.playRate < 0 ? clip.end - editor.rate.frameDuration : clip.start
+                let way = Rational(editor.playRate < 0 ? -1 : 1) * editor.rate.frameDuration
+                let moments = (0..<6).map { seconds(of: clip, at: first + Rational(Int64($0)) * way) }
+                TwineFrames.shared.prefetch(url, at: moments, fitting: size(of: sequence), scale: clip.transform.held.scale, atMost: Self.twineSide)
             }
         }
     }
@@ -276,11 +333,13 @@ final class ViewerNSView: NSView {
         stills.begin()
         smallStills.begin()
         drawnSmall = false
+        drawnRough = false
         let backwards = editor.isPlaying && editor.playRate < 0
-        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
+        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame, isTwine: { editor.asset($0.mediaID)?.kind == .twine }) { clip, time in
             // A missing file shows nothing, and is not waited for.
             guard let (url, kind) = file(of: clip) else { return CIImage.empty() }
             if kind == .image { return still(url) }
+            if kind == .twine { return twine(clip, url, at: time, in: sequence) }
             let at = seconds(of: clip, at: time)
             guard let found = cache.frame(url, at: at) else { return nil }
             // Keep the next second coming the way the footage runs.
@@ -315,6 +374,7 @@ final class ViewerNSView: NSView {
         buffer.commit()
         drawnTime = time
         drawnProxies = ProxyLibrary.shared.version
+        drawnTwines = editor.twineVersion
         drawnSequence = sequence
         drawnMedia = editor.project.media
         drawnMissing = editor.missing
@@ -409,7 +469,11 @@ final class ViewerNSView: NSView {
     func readAgain() {
         for clip in Compositor.clips(of: editor.sequence, at: editor.playhead) {
             guard let (url, kind) = file(of: clip) else { continue }
-            if kind == .video { cache.prefetch(url, at: seconds(of: clip, at: editor.playhead)) } else { _ = still(url) }
+            switch kind {
+            case .video: cache.prefetch(url, at: seconds(of: clip, at: editor.playhead))
+            case .twine: _ = twine(clip, url, at: editor.playhead, in: editor.sequence)
+            case .image, .audio: _ = still(url)
+            }
         }
     }
 

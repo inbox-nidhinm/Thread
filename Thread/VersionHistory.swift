@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 56
+    static let pushes = 57
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -47,6 +47,7 @@ enum VersionHistory {
             "Search with Command-K, or the button at the right end of the tabs. In a project it finds every tool and command, and your files, clips and markers by name; type a time to go to it, or a value such as opacity 50, speed 200 or length 6s for the selected clips. On Home it finds projects and folders, with Tab for what you can do with a project.",
             "Every project shows its picture on Home and in a new tab: its first frame, or one you choose. Right-click the playhead (or anywhere on the ruler) and pick Use This Frame as Thumbnail; Use First Frame as Thumbnail puts it back.",
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
+            "Twine projects as clips. Import a .twine project as you would a video and put it on the timeline: it plays, trims, changes speed and exports, stays sharp at any size, and where Twine has a transparent background the tracks under it show through. Changes saved in Twine show when you come back to Thread. Its sound is not played yet.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",
             "Drag a clip above the top video track, or a sound below the last audio track, and hold for half a second: a new track is made for it. Tracks above the first two go when nothing is left on them.",

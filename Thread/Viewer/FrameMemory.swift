@@ -1,5 +1,6 @@
 import AppKit
 import ThreadPlayback
+import ThreadTwine
 
 /// Gives the viewer's decoded frames back when they are not needed. They
 /// take up to 2 GB, charged to Apple's decoder rather than to Thread, and
@@ -33,6 +34,7 @@ final class FrameMemory {
         source.setEventHandler { [weak source] in
             let isCritical = source?.data.contains(.critical) ?? false
             FrameCache.shared.trim(to: isCritical ? 0 : FrameCache.shared.budget / 4)
+            TwineFrames.shared.keep(only: [])
             for project in OpenProjects.shared.tabs { project.editor.viewerView?.forgetStills() }
         }
         source.activate()
@@ -48,14 +50,19 @@ final class FrameMemory {
 
     /// The closed project is no longer among the tabs.
     func closed() {
-        FrameCache.shared.keep(only: files(of: OpenProjects.shared.tabs))
+        keep(files(of: OpenProjects.shared.tabs))
     }
 
     /// Only the showing project's frames stay; none on Home.
     private func keepShowing() {
         let active = OpenProjects.shared.active
-        FrameCache.shared.keep(only: files(of: active.map { [$0] } ?? []))
+        keep(files(of: active.map { [$0] } ?? []))
         for project in OpenProjects.shared.tabs where project !== active { project.editor.viewerView?.forgetStills() }
+    }
+
+    private func keep(_ files: Set<URL>) {
+        FrameCache.shared.keep(only: files)
+        TwineFrames.shared.keep(only: files)
     }
 
     private func files(of projects: [ProjectDocument]) -> Set<URL> {
@@ -72,7 +79,7 @@ final class FrameMemory {
     private func giveBackAway() {
         // Still playing beside another app: looked at again later.
         guard OpenProjects.shared.active?.editor.isPlaying != true else { return leftFront() }
-        FrameCache.shared.keep(only: [])
+        keep([])
         for project in OpenProjects.shared.tabs { project.editor.viewerView?.forgetStills() }
         gaveBackAway = true
     }

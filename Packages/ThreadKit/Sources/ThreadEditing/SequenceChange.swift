@@ -261,6 +261,9 @@ public enum Placement {
             return placed
         case .audio:
             return [PlacedClip(clip: Clip(mediaID: asset.id, start: start, duration: duration), kind: .audio, track: audioTrack)]
+        case .twine:
+            // Its picture only: Twine's sound does not come along yet.
+            return [PlacedClip(clip: Clip(mediaID: asset.id, start: start, duration: duration), kind: .video, track: videoTrack)]
         case .image:
             return []  // placed above
         }

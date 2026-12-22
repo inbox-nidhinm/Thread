@@ -548,6 +548,7 @@ extension MediaKind {
         case .video: "Video"
         case .audio: "Audio"
         case .image: "Picture"
+        case .twine: "Twine project"
         }
     }
 }

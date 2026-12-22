@@ -6,8 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# Twine's shared sound code comes from the pinned submodule.
-if [[ ! -e Vendor/Twine/Packages/MotionSound/Package.swift ]]; then
+# Twine's sound code and drawing engine come from the pinned submodule.
+if [[ ! -e Vendor/Twine/Packages/MotionSound/Package.swift || ! -e Vendor/Twine/Packages/MotionEngine/Package.swift ]]; then
     git submodule update --init Vendor/Twine
 fi
 

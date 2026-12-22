@@ -4,6 +4,10 @@ import Foundation
 /// what it can do on the timeline.
 public enum MediaKind: String, Codable, Sendable, CaseIterable {
     case video, audio, image
+    /// A Twine project, drawn live by Twine's own renderer and see-through
+    /// where it draws nothing. It is always linked, never copied: a copy
+    /// would no longer follow the project in Twine.
+    case twine
 
     /// The folder a copy of this kind goes into, inside the project folder's
     /// `Media` folder.
@@ -12,6 +16,7 @@ public enum MediaKind: String, Codable, Sendable, CaseIterable {
         case .video: "Video"
         case .audio: "Audio"
         case .image: "Images"
+        case .twine: "Twine"
         }
     }
 }
