@@ -134,7 +134,7 @@ private struct ClipSection: View {
 
 /// The selected clips' sound: its volume as a percentage, 100% as the file
 /// has it. Shown when any selected clip has sound, linked or its own
-/// (Thread DS page 232:2). No decibels, pan or meter: Thread is meant to be
+/// (Thread DS page 232:2, approved 22 December 2026). No decibels, pan or meter: Thread is meant to be
 /// simple (the user, 22 December 2026).
 private struct SoundSection: View {
     let editor: EditorModel
