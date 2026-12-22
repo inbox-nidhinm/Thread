@@ -27,6 +27,20 @@ final class DocumentController: NSDocumentController {
         }
     }
 
+    /// A project opened again while its closing save is being written is
+    /// opened once that is done, with everything in it.
+    override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
+                               completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
+        let closing = documents.lazy.compactMap { $0 as? ProjectDocument }
+            .first { $0.isClosing && $0.fileURL?.standardizedFileURL == url.standardizedFileURL }
+        guard let closing else {
+            return super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
+        }
+        closing.whenClosed { [self] in
+            openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
+        }
+    }
+
     /// Projects open in the one window: never in a window of their own.
     override func openDocument(_ sender: Any?) {
         let panel = NSOpenPanel()

@@ -468,14 +468,32 @@ final class Library {
         guard !FileManager.default.fileExists(atPath: target.path) else {
             return say("There is already a folder called \u{201C}\(trimmed)\u{201D}.")
         }
-        do {
-            try Creations.coordinatedMove(folder.url, to: target)
-        } catch {
-            NSApp.presentError(error)
-            return
+        settling(folder.url) { [weak self] in
+            do {
+                try Creations.coordinatedMove(folder.url, to: target)
+            } catch {
+                NSApp.presentError(error)
+                return
+            }
+            guard let self else { return }
+            if selectedFolder == folder.url { selectedFolder = target.standardizedFileURL }
+            refresh()
         }
-        if selectedFolder == folder.url { selectedFolder = target.standardizedFileURL }
-        refresh()
+    }
+
+    /// Runs `then` once every open project in `folder` is saved: a save is
+    /// written in the background, and its files must not move meanwhile.
+    private func settling(_ folder: URL, then: @escaping () -> Void) {
+        let inside = folder.standardizedFileURL.path + "/"
+        let open = NSDocumentController.shared.documents.compactMap { $0 as? ProjectDocument }
+            .filter { $0.fileURL?.standardizedFileURL.path.hasPrefix(inside) == true }
+        var left = open.count + 1
+        func oneDone() {
+            left -= 1
+            if left == 0 { then() }
+        }
+        for document in open { document.whenSaved { oneDone() } }
+        oneDone()
     }
 
     func reveal(_ folder: Folder) {
@@ -561,6 +579,9 @@ final class Library {
         }
         guard !ProjectMove.onSameDisk(container, directory) else {
             let document = openDocument(at: file)
+            document?.isChangingPlace = true
+            defer { document?.isChangingPlace = false }
+            await document?.settled()
             try await Task.detached { try Creations.coordinatedMove(container, to: target) }.value
             carry(from: file, to: new)
             // It hears of the move by itself, but only a moment later, and
@@ -660,6 +681,10 @@ final class Library {
         let inside = target.appendingPathComponent(old.lastPathComponent)
         let new = ownFolder ? target.appendingPathComponent(trimmed).appendingPathExtension(ProjectFormat.fileExtension) : target
         Task {
+            let document = openDocument(at: old)
+            document?.isChangingPlace = true
+            defer { document?.isChangingPlace = false }
+            await document?.settled()
             do {
                 try await Task.detached {
                     try Creations.coordinatedMove(container, to: target)
@@ -682,7 +707,13 @@ final class Library {
     }
 
     /// Beside the original, with its folder and copied media.
+    /// An open project is saved first, so the copy has the last edits.
     func duplicate(_ item: Item) {
+        guard let document = openDocument(at: item.url) else { return copy(item) }
+        document.whenSaved { [weak self] in self?.copy(item) }
+    }
+
+    private func copy(_ item: Item) {
         let parent = item.container.deletingLastPathComponent()
         let name = Creations.freeName("\(item.name) copy", in: parent)
         do {

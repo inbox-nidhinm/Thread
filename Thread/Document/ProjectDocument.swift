@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 import ThreadEditing
 import ThreadModel
 
@@ -41,13 +42,13 @@ final class ProjectDocument: NSDocument {
         saveTimer = timer
     }
 
-    /// A save holds the main thread for a few frames, so it waits for a drag
-    /// or playback to end.
+    /// It waits for a drag to end, which is one change until then, and for
+    /// playback, which reads from the same disk.
     private func saveWhenIdle() {
         saveTimer = nil
         guard hasUnautosavedChanges else { return }
         guard !isChangingPlace, !editor.isPlaying, NSEvent.pressedMouseButtons == 0 else { return save(after: Self.saveDelay) }
-        autosave(withImplicitCancellability: true) { [weak self] error in
+        autosave(withImplicitCancellability: false) { [weak self] error in
             // Tried again in a while; closing says why it cannot be saved.
             if error != nil { self?.save(after: 15) }
         }
@@ -67,7 +68,7 @@ final class ProjectDocument: NSDocument {
 
     /// Saves what is not saved yet, and waits for it.
     func saveNow() async throws {
-        guard hasUnautosavedChanges else { return }
+        guard needsSaving else { return }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             autosave(withImplicitCancellability: false) { error in
                 if let error { done.resume(throwing: error) } else { done.resume() }
@@ -75,10 +76,7 @@ final class ProjectDocument: NSDocument {
         }
     }
 
-    /// Reads and saves stay on the main thread, where the store lives. A
-    /// project file is small (the media are beside it, not in it), so this
-    /// costs little; Twine's background saving can come over when a project
-    /// grows large enough to need it.
+    /// Reads stay on the main thread, where the store lives.
     nonisolated override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { false }
 
     /// The editor's state beyond the project: panels, selection, playhead.
@@ -120,10 +118,26 @@ final class ProjectDocument: NSDocument {
         return parent.path == Creations.folder.path ? "All Projects" : parent.lastPathComponent
     }
 
+    /// Its tab is gone, and it goes once it is saved. Opened again meanwhile,
+    /// it is read from disk after that (`DocumentController`), as its editor
+    /// is closed already.
+    private(set) var isClosing = false
+    private var afterClosing: [() -> Void] = []
+
+    func whenClosed(_ then: @escaping () -> Void) { afterClosing.append(then) }
+
+    override func close() {
+        super.close()
+        let waiting = afterClosing
+        afterClosing = []
+        for then in waiting { then() }
+    }
+
     /// Saves whatever is not saved yet, then closes and runs `then`. If the
     /// save fails, asks whether to close anyway.
     func closeAfterSaving(then: @escaping () -> Void) {
-        guard hasUnautosavedChanges || isDocumentEdited else {
+        isClosing = true
+        guard needsSaving else {
             close()
             return then()
         }
@@ -158,18 +172,142 @@ final class ProjectDocument: NSDocument {
             throw ProjectFileError.unreadable
         }
         let project = try ProjectFormat.decode(data)
-        MainActor.assumeIsolated { store.reset(to: project) }
+        MainActor.assumeIsolated {
+            store.reset(to: project)
+            onDisk = store.project
+        }
+    }
+
+    // MARK: Writing
+
+    /// A save is written on a background thread: on the main one it held the
+    /// app for up to 135 ms, a second after every edit (22 December 2026).
+    nonisolated override func canAsynchronouslyWrite(to url: URL, ofType typeName: String,
+                                                     for saveOperation: NSDocument.SaveOperationType) -> Bool { true }
+
+    /// What one save writes, taken on the main thread as the save starts, so
+    /// the writing needs nothing more from there.
+    private nonisolated struct Saving: Sendable {
+        var project: Project
+        /// The package as it is on disk, whose other contents are kept.
+        var package: URL?
+    }
+
+    /// The copy taken for the latest save to start, and the one being
+    /// written: set on the main thread, read on the one that writes.
+    private nonisolated struct Saves: Sendable {
+        var next: Saving?
+        var writing: Saving?
+    }
+    private nonisolated let saves = Mutex(Saves())
+
+    /// Every save starts here, on the main thread: `NSDocument` asks how far
+    /// the changes have got, to count the document as saved up to there
+    /// afterwards. The project is copied at that moment (it is a value, so
+    /// this costs nothing), so an edit made while the save is being written
+    /// leaves the project edited, and goes with the next save.
+    override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
+        let saving = Saving(project: store.project, package: fileURL)
+        saves.withLock { $0.next = saving }
+        editedSinceSave = false
+        return super.changeCountToken(for: saveOperation)
+    }
+
+    override func updateChangeCount(_ change: NSDocument.ChangeType) {
+        editedSinceSave = true
+        super.updateChangeCount(change)
+    }
+
+    /// Whether anything has changed since the last save started.
+    private var editedSinceSave = false
+    /// The project as its file has it.
+    private var onDisk: Project?
+
+    /// Whether anything is not in the file yet. AppKit counts an edit a turn
+    /// of the run loop after it is made, so one made this moment is found by
+    /// comparing, and counted here.
+    private var needsSaving: Bool {
+        if hasUnautosavedChanges || isDocumentEdited { return true }
+        guard savesUnderWay == 0, store.project != onDisk else { return false }
+        updateChangeCount(.changeDone)
+        return true
+    }
+    private var savesUnderWay = 0
+    private var afterSaves: [() -> Void] = []
+    /// Why the last save to finish failed, if it did.
+    private(set) var saveError: Error?
+
+    override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
+                       completionHandler: @escaping (Error?) -> Void) {
+        savesUnderWay += 1
+        super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
+            completionHandler(error)
+            guard let self else { return }
+            saveError = error
+            if error != nil { editedSinceSave = true } else { onDisk = saves.withLock { $0.next?.project } }
+            savesUnderWay -= 1
+            guard savesUnderWay == 0 else { return }
+            saves.withLock { $0.next = nil }
+            let waiting = afterSaves
+            afterSaves = []
+            for then in waiting { then() }
+        }
+    }
+
+    /// Saves what is not saved yet, waits for any save still being written,
+    /// then calls `then`. Quitting goes through here: a save carries on after
+    /// the call that started it, and an app gone at once would lose it.
+    func whenSaved(_ then: @escaping () -> Void) {
+        let settled = { [weak self] in
+            guard let self, savesUnderWay > 0 else { return then() }
+            afterSaves.append(then)
+        }
+        // A save being written that holds every change is only waited for.
+        if savesUnderWay > 0 {
+            guard editedSinceSave || saves.withLock({ $0.next?.project }) != store.project else { return settled() }
+            updateChangeCount(.changeDone)
+        } else {
+            guard needsSaving else { return settled() }
+        }
+        autosave(withImplicitCancellability: false) { _ in settled() }
+    }
+
+    /// The same, to be awaited.
+    func settled() async {
+        await withCheckedContinuation { done in whenSaved { done.resume() } }
+    }
+
+    nonisolated override func write(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
+                                    originalContentsURL: URL?) throws {
+        var saving = try savingNow()
+        // Where the package is now, should it have been renamed since.
+        if let originalContentsURL { saving.package = originalContentsURL }
+        saves.withLock { $0.writing = saving }
+        defer { saves.withLock { $0.writing = nil } }
+        // The main thread waits for the save until here. Nothing below needs it.
+        if !Thread.isMainThread { unblockUserInteraction() }
+        try super.write(to: url, ofType: typeName, for: saveOperation, originalContentsURL: originalContentsURL)
+    }
+
+    /// The copy the save being written works from. On the main thread (a save
+    /// `NSDocument` chose to write there) one is taken now if none was.
+    private nonisolated func savingNow() throws -> Saving {
+        if let saving = saves.withLock({ $0.writing ?? $0.next }) { return saving }
+        guard Thread.isMainThread else { throw ProjectFileError.unreadable }
+        return MainActor.assumeIsolated { Saving(project: store.project, package: fileURL) }
     }
 
     nonisolated override func fileWrapper(ofType typeName: String) throws -> FileWrapper {
-        let (project, url) = MainActor.assumeIsolated { (store.project, fileURL) }
-        let data = try ProjectFormat.encode(project)
+        let saving = try savingNow()
+        let data = try ProjectFormat.encode(saving.project)
         // Keep whatever else is in the package as it is, replacing only the
-        // project file and the versions.
+        // project file and the versions. A package that is there but cannot
+        // be read fails the save: writing on would drop its versions.
         let package = FileWrapper(directoryWithFileWrappers: [:])
         var versions: [ProjectVersion: FileWrapper] = [:]
         var before: FileWrapper?
-        if let url, let existing = try? FileWrapper(url: url, options: .immediate), let children = existing.fileWrappers {
+        if let url = saving.package, FileManager.default.fileExists(atPath: url.path) {
+            let children = try FileWrapper(url: url, options: .immediate).fileWrappers ?? [:]
             before = children[ProjectFormat.projectFileName]
             for (name, child) in children[ProjectVersion.folderName]?.fileWrappers ?? [:] {
                 if let version = ProjectVersion(fileName: name) { versions[version] = child }
@@ -186,7 +324,7 @@ final class ProjectDocument: NSDocument {
         let had = Set(versions.keys), newest = versions.max { $0.key.date < $1.key.date }?.value.regularFileContents
         let old = before?.regularFileContents
         let oldDate = before?.fileAttributes[FileAttributeKey.modificationDate.rawValue] as? Date
-        let (added, gone) = MainActor.assumeIsolated { versionChanges(had: had, newest: newest, before: old, on: oldDate, saving: data) }
+        let (added, gone) = try versionChanges(had: had, newest: newest, before: old, on: oldDate, saving: data)
         for (version, packed) in added {
             let file = FileWrapper(regularFileWithContents: packed)
             file.preferredFilename = version.fileName
@@ -204,32 +342,51 @@ final class ProjectDocument: NSDocument {
 
     // MARK: Versions
 
-    /// Versions to go into the package with the next save. Each stays here
-    /// until a save finds it there, so a failed save loses none.
-    private var toKeep: [ProjectVersion: Data] = [:]
-    /// When one was last kept without being asked for.
-    private var lastKept: Date?
+    /// Versions on their way into the package, and when one was last kept
+    /// without being asked for. Behind a lock: added to on the main thread,
+    /// and read on the one that writes.
+    private nonisolated struct Keeping: Sendable {
+        /// Each stays here until a save finds it in the package, so a failed
+        /// save loses none.
+        var toKeep: [ProjectVersion: Project] = [:]
+        var packed: [ProjectVersion: Data] = [:]
+        var last: Date?
+    }
+    private nonisolated let keeping = Mutex(Keeping())
 
     /// What a save adds to the package's versions, and the old ones it lets
     /// go. Every ten minutes at most, the project as it was before this save
-    /// is kept: the first save after opening keeps it as it was left.
-    private func versionChanges(had: Set<ProjectVersion>, newest: Data?, before: Data?, on date: Date?,
-                                saving data: Data) -> (added: [ProjectVersion: Data], gone: Set<ProjectVersion>) {
+    /// is kept: the first save after opening keeps it as it was left. One
+    /// save is written at a time, so only `keepVersion` can come between.
+    private nonisolated func versionChanges(had: Set<ProjectVersion>, newest: Data?, before: Data?, on date: Date?,
+                                            saving data: Data) throws -> (added: [ProjectVersion: Data], gone: Set<ProjectVersion>) {
         let now = Date()
-        toKeep = toKeep.filter { !had.contains($0.key) }
-        if lastKept.map({ now.timeIntervalSince($0) >= ProjectVersion.interval }) ?? true,
+        var state = keeping.withLock { state in
+            state.toKeep = state.toKeep.filter { !had.contains($0.key) }
+            state.packed = state.packed.filter { !had.contains($0.key) }
+            return state
+        }
+        for (version, project) in state.toKeep where state.packed[version] == nil {
+            state.packed[version] = try ProjectVersion.pack(ProjectFormat.encode(project))
+        }
+        if state.last.map({ now.timeIntervalSince($0) >= ProjectVersion.interval }) ?? true,
            let before, before != data, (try? ProjectFormat.decode(before))?.isBlank == false,
            let packed = try? ProjectVersion.pack(before) {
-            if newest != packed { toKeep[ProjectVersion(date: date ?? now, isKept: false)] = packed }
-            lastKept = now
+            if newest != packed { state.packed[ProjectVersion(date: date ?? now, isKept: false)] = packed }
+            state.last = now
         }
-        return (toKeep, ProjectVersion.thinned(Array(had.union(toKeep.keys)), now: now))
+        let packed = state.packed, last = state.last
+        keeping.withLock {
+            $0.packed.merge(packed) { known, _ in known }
+            $0.last = last
+        }
+        return (packed, ProjectVersion.thinned(Array(had.union(packed.keys)), now: now))
     }
 
     /// Keeps the project as it is now, and saves.
     func keepVersion(asked: Bool) {
-        guard let packed = try? ProjectVersion.pack(ProjectFormat.encode(store.project)) else { return }
-        toKeep[ProjectVersion(date: Date(), isKept: asked)] = packed
+        let version = ProjectVersion(date: Date(), isKept: asked), project = store.project
+        keeping.withLock { $0.toKeep[version] = project }
         updateChangeCount(.changeDone)
         autosave(withImplicitCancellability: false) { [weak self] error in
             guard let self else { return }
