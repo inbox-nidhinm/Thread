@@ -208,6 +208,11 @@ final class Library {
 
     /// Each project's picture as last read, by when it was saved.
     @ObservationIgnored private var read: [URL: (modified: Date, thumbnail: NSImage?)] = [:]
+    /// The projects a picture has been drawn for, or could not be.
+    @ObservationIgnored var triedThumbnails = Set<String>()
+
+    /// Its picture is read again at the next refresh.
+    func forget(_ url: URL) { read[url] = nil }
 
     func refresh() {
         let fm = FileManager.default
@@ -271,6 +276,7 @@ final class Library {
         read = read.filter { url, _ in found.contains { $0.0 == url } || inTrash.contains(url) }
         items = made.sorted { $0.modified > $1.modified }
         if let selectedFolder, !folders.contains(where: { $0.url == selectedFolder }) { self.selectedFolder = nil }
+        drawMissingThumbnails()
     }
 
     // MARK: Trash
@@ -653,10 +659,15 @@ final class Library {
         }
     }
 
-    /// Into the folder showing, if one is. From footage, the import panel
-    /// opens over the new project.
-    func newProject(importing: Bool = false) {
-        (NSDocumentController.shared as? DocumentController)?.createAndOpenProject(in: selectedFolder, importing: importing)
+    /// Into the folder showing, if one is. From footage, the files are
+    /// chosen first.
+    func newProject(fromFootage: Bool = false) {
+        let documents = NSDocumentController.shared as? DocumentController
+        if fromFootage {
+            documents?.startFromFootage(in: selectedFolder)
+        } else {
+            documents?.createAndOpenProject(in: selectedFolder)
+        }
     }
 
     /// A project's folder and file are renamed together. An open project

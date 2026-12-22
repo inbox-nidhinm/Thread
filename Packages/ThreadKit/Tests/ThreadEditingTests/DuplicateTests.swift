@@ -97,11 +97,13 @@ import ThreadModel
         var (seq, a, _) = pair()
         seq.videoTracks[0].clips[0].speed = Rational(1, 2)
         seq.videoTracks[0].clips[0].isReversed = true
+        seq.videoTracks[0].clips[0].typedDuration = s(10)
         seq.videoTracks[0].clips[0].sourceStart = s(3)
         seq.videoTracks[0].clips[0].transform.opacity = 0.5
         seq.audioTracks[0].clips[0].volume = 0.4
         let copies = beside(seq, [a.id])
         #expect(copies[0].clip.speed == Rational(1, 2) && copies[0].clip.isReversed && copies[0].clip.sourceStart == s(3))
+        #expect(copies[0].clip.hasTypedDuration)
         #expect(copies[0].clip.transform.opacity == 0.5)
         #expect(copies[1].clip.volume == 0.4)
     }

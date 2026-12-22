@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 47
+    static let pushes = 54
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -43,7 +43,8 @@ enum VersionHistory {
     static let builds: [Build] = [
         .init(date: "22 December 2026", title: "The first build", features: [
             "Thread, a video editor started from Twine. It opens and saves projects, and imports video, sound and pictures. Files stay where they are in the Finder, or are copied into the project.",
-            "Home lists every project, with folders and a Trash of its own. Each open project is a tab.",
+            "Home lists every project, with folders and a Trash of its own. Each open project is a tab. The plus opens a new tab, where you start a blank project or one from footage, search your projects or pick a recent one.",
+            "Every project shows its picture on Home and in a new tab: its first frame, or one you choose. Right-click the playhead (or anywhere on the ruler) and pick Use This Frame as Thumbnail; Use First Frame as Thumbnail puts it back.",
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",
@@ -58,19 +59,19 @@ enum VersionHistory {
             "Ripple Delete with Shift-Delete, and Close Gap on empty time.",
             "Hold Option while dragging a clip to drag out a copy. Command-D puts a copy right after the clip, on the next track with room when there is none beside it, or on a new track.",
             "Pictures go on video tracks as 5 second stills.",
-            "Transform and Crop in the inspector for picture clips: position, scale, rotation, opacity, flip and crop, in the viewer and in exports.",
+            "Transform and Crop in the inspector for picture clips: position, scale, rotation, opacity, flip and crop, in the viewer and in exports. Crop, Sound and Speed fold away under their names until you open them.",
             "Cross Dissolve, Dip to Colour and Wipe, on a cut or at a clip's lone edge, with the linked sound fading along.",
-            "Speed as a percentage, with what follows moving along and the sound keeping its pitch. Reverse, and Freeze Frame with Option-F.",
+            "Speed as a percentage or as how long the clip should last, each setting the other, with what follows moving along and the sound keeping its pitch. Reverse, and Freeze Frame with Option-F.",
             "A clip's volume as a percentage, through the same limiter as Twine. A soft fade at both ends of every sound clip, so cuts do not click.",
             "Moving the playhead plays a snippet of the sound under it. Shift-S turns it off.",
-            "Export with Command-E, on Twine's export panel: H.264, HEVC or ProRes 422 HQ, at full size, 1080p or 720p, and the whole sequence, a part of it or the selected clips, with a preview that plays the range.",
+            "Export from the top of the inspector or with Command-E, on Twine's export panel: H.264, HEVC or ProRes 422 HQ, at full size, 1080p or 720p, and the whole sequence, a part of it or the selected clips, with a preview that plays the range.",
             "HDR footage is told apart from SDR as it is imported. HDR sequences export as HDR in HEVC and ProRes, and are turned into SDR for H.264.",
             "Exports run in the background, so you can keep editing. They can go straight into a folder, numbered when the name is taken, show themselves in the Finder and send a notification when they finish or fail.",
             "Proxies: small copies at 540p, 720p or 1080p, made in the background, which the viewer can read in place of large files. Exports always use the originals.",
             "Files that go missing are noticed while Thread is open. Locate finds one, and the others that moved with it.",
             "A project's earlier versions are kept as you work, and at once with Command-S. Look at one in the viewer and timeline before restoring it.",
             "Projects save one second after your last change, never in the middle of a drag or while playing.",
-            "Project Settings, a card opened from the inspector's foot or with Option-Command-comma: resolution from a list or typed, frame rate, colour, and how many pictures a second the viewer shows.",
+            "Project Settings, a card opened from the top of the inspector or with Option-Command-comma: resolution from a list or typed, frame rate, colour, and how many pictures a second the viewer shows.",
             "Project Settings also choose where copied files, proxies and the cache are kept, and move a project to a Home folder, anywhere on the Mac or to another disk, with its copied media.",
             "Settings, at the foot of Home's sidebar or with Command-comma: the projects folder, how long the Trash keeps projects, what a new project starts with, what the viewer reads, sound while scrubbing, where exports go, and the theme.",
             "New projects can start at a resolution, frame rate and colour of your choice, or match the first clip, and can copy their files in from the start.",

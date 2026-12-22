@@ -43,9 +43,6 @@ extension Theme {
     /// How far above its field the colour picker's card opens, so the
     /// picker's square sits level with the field, as in Twine.
     public static let pickerLift: CGFloat = 40
-    /// The Speed field, left of its menu button (Thread DS page
-    /// "Transitions and speed").
-    public static let speedField: CGFloat = 96
     /// A wipe's four direction buttons, stacked under their label.
     public static let directionSegments: CGFloat = 154
     /// A selected tile, and a track switch that is on.

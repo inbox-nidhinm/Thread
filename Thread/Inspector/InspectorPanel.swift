@@ -7,18 +7,16 @@ import ThreadModel
 /// changed about them, not facts (the user, 22 December 2026); a file in the
 /// library shows what was read from it; with nothing selected, nothing. The
 /// project's settings are on a card of their own (`ProjectSettingsCard`),
-/// opened from the button at the foot.
+/// opened from the button at the head, beside Export.
 struct InspectorPanel: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
         if editor.versions != nil { VersionsPanel(editor: editor) } else {
             VStack(spacing: 0) {
-                selected
+                InspectorHead(editor: editor)
                 PanelDivider()
-                PillButton(title: "Project Settings", icon: .settings, kind: .outline, wide: true, small: true) { editor.openSettings() }
-                    .help("Project Settings (⌥⌘,)")
-                    .padding(Theme.panelPad)
+                selected
             }
         }
     }
@@ -82,6 +80,24 @@ struct InspectorPanel: View {
     }
 }
 
+/// The inspector's head, laid out as Twine's (the user, 23 December 2026):
+/// Project Settings where Twine has its mode switch, and Export at the right,
+/// both always in sight.
+private struct InspectorHead: View {
+    let editor: EditorModel
+
+    var body: some View {
+        HStack(spacing: Theme.space6) {
+            PillButton(title: "Project Settings", kind: .outline, wide: true) { editor.openSettings() }
+                .help("Project Settings (⌥⌘,)")
+            HeadButton(title: "Export", disabled: editor.isMoving || editor.sequenceEnd <= .zero) { editor.openExport() }
+                .help("Export (⌘E)")
+        }
+        .padding(.horizontal, Theme.panelPad)
+        .padding(.vertical, Theme.space10)
+    }
+}
+
 /// Rows of a section, under its name.
 private struct Section<Content: View>: View {
     let title: String
@@ -90,10 +106,37 @@ private struct Section<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: title)
-            VStack(alignment: .leading, spacing: 0) { content() }
-                .padding(.horizontal, Theme.panelPad)
-                .padding(.bottom, Theme.panelPad)
+            SectionRows(gap: 0, content: content)
         }
+    }
+}
+
+/// A section that folds to its name: a click on the name opens or closes it.
+/// Closed until opened (the user, 23 December 2026), it then stays open from
+/// clip to clip while the project is open.
+private struct FoldingSection<Content: View>: View {
+    let editor: EditorModel
+    let fold: EditorModel.Fold
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let isOpen = editor.openFolds.contains(fold)
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: fold.title, isOpen: isOpen) { editor.openFolds.formSymmetricDifference([fold]) }
+                .accessibilityValue(isOpen ? "Open" : "Closed")
+            if isOpen { SectionRows(gap: Theme.space8, content: content) }
+        }
+    }
+}
+
+private struct SectionRows<Content: View>: View {
+    let gap: CGFloat
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: gap) { content() }
+            .padding(.horizontal, Theme.panelPad)
+            .padding(.bottom, Theme.panelPad)
     }
 }
 
@@ -139,7 +182,7 @@ private struct TransformSection: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: Theme.space4) {
+            VStack(alignment: .leading, spacing: Theme.space8) {
                 LabeledRow(label: "Position") {
                     TransformField(editor: editor, clips: clips, path: \.x, name: "Move", unit: "X")
                         .help("How far right of the middle, in the sequence's pixels")
@@ -190,20 +233,15 @@ private struct CropSection: View {
     let clips: [Clip]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HeaderRow(title: "Crop") {}
-            VStack(spacing: Theme.space8) {
-                HStack(spacing: Theme.space8) {
-                    side(.sideLeft, \.cropLeft, against: \.cropRight, "left")
-                    side(.sideRight, \.cropRight, against: \.cropLeft, "right")
-                }
-                HStack(spacing: Theme.space8) {
-                    side(.sideTop, \.cropTop, against: \.cropBottom, "top")
-                    side(.sideBottom, \.cropBottom, against: \.cropTop, "bottom")
-                }
+        FoldingSection(editor: editor, fold: .crop) {
+            HStack(spacing: Theme.space8) {
+                side(.sideLeft, \.cropLeft, against: \.cropRight, "left")
+                side(.sideRight, \.cropRight, against: \.cropLeft, "right")
             }
-            .gridBody()
-            .padding(.bottom, Theme.panelPad)
+            HStack(spacing: Theme.space8) {
+                side(.sideTop, \.cropTop, against: \.cropBottom, "top")
+                side(.sideBottom, \.cropBottom, against: \.cropTop, "bottom")
+            }
         }
     }
 
@@ -260,7 +298,7 @@ private struct SoundSection: View {
     var body: some View {
         let sounds = Set(clips.map(\.id))
         let linked = editor.sequence.hasLinks(ids)
-        Section(title: "Sound") {
+        FoldingSection(editor: editor, fold: .sound) {
             LabeledRow(label: "Volume") {
                 UnitField(value: (clips[0].volume * 100).rounded(), suffix: "%", step: 1,
                           accepts: { $0 >= 0 && $0 <= Clip.loudest * 100 },
@@ -272,11 +310,9 @@ private struct SoundSection: View {
             if linked {
                 PanelButton(title: "Detach Audio") { editor.detachAudio(ids) }
                     .help("Parts the picture from its sound, so each moves on its own (⌃⇧S)")
-                    .padding(.top, Theme.space8)
             } else if !editor.pictureClips(ids).isEmpty, !sounds.isDisjoint(with: ids) {
                 PanelButton(title: "Link") { editor.link(ids) }
                     .help("Joins the selected clips, so they move together")
-                    .padding(.top, Theme.space8)
             }
         }
     }
@@ -284,36 +320,42 @@ private struct SoundSection: View {
 
 // MARK: Speed
 
-/// The selected clips' speed and direction (Thread DS page "Transitions and
-/// speed", approved 22 December 2026): a percentage typed or picked from
-/// its menu, and Reverse. Shown for clips of video or sound, under Sound.
+/// The selected clips' speed, length and direction: a percentage and a
+/// duration, each setting the other (the user, 23 December 2026), and
+/// Reverse. The duration is greyed while it only follows, and reads as set
+/// once it is typed. Shown for clips of video or sound, under Sound.
 private struct SpeedSection: View {
     let editor: EditorModel
     let clips: [Clip]
-    @Environment(MenuHost.self) private var menus
-    @State private var menuFrame: CGRect = .zero
+
+    /// The clips whose lengths are shown and typed: a picture answers for
+    /// the sound linked to it, which may be longer or shorter.
+    private var timed: [Clip] {
+        let pictures = editor.pictureClips(Set(clips.map(\.id)))
+        let own = Set(pictures.map(\.id)), links = Set(pictures.compactMap(\.linkID))
+        return clips.filter { own.contains($0.id) || $0.linkID.map { !links.contains($0) } ?? true }
+    }
 
     var body: some View {
         let ids = Set(clips.map(\.id))
         let speeds = Set(clips.map(\.speed))
         let reversed = clips.allSatisfy(\.isReversed)
-        Section(title: "Speed") {
+        let timed = timed
+        FoldingSection(editor: editor, fold: .speed) {
             LabeledRow(label: "Speed") {
-                HStack(spacing: Theme.space4) {
-                    UnitField(value: (clips[0].speed.seconds * 100 * 10).rounded() / 10, decimals: 1, suffix: speeds.count > 1 ? "" : "%", step: 1,
-                              accepts: { $0 >= 1 && $0 <= 1000 }, mixed: speeds.count > 1) {
-                        editor.setSpeed(ids, Rational(Int64(($0 * 10).rounded()), 1000))
-                    }
-                    .frame(width: Theme.speedField)
-                    .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
-                    IconButton(icon: .chevronDown, help: "Common speeds", size: Theme.control) {
-                        menus.show(Self.presets.map { percent in
-                            let speed = Rational(Int64(percent), 100)
-                            return MenuEntry.item("\(percent)%", checked: speeds == [speed]) { editor.setSpeed(ids, speed) }
-                        }, at: CGPoint(x: menuFrame.maxX - Theme.cardWidth / 2, y: menuFrame.maxY + Theme.space4))
-                    }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menuFrame = $0 }
+                UnitField(value: (clips[0].speed.seconds * 100 * 10).rounded() / 10, decimals: 1, suffix: speeds.count > 1 ? "" : "%", step: 1,
+                          accepts: { $0 >= 1 && $0 <= 1000 }, mixed: speeds.count > 1) {
+                    editor.setSpeed(ids, Rational(Int64(($0 * 10).rounded()), 1000))
                 }
+                .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
+            }
+            LabeledRow(label: "Duration") {
+                TimecodeField(value: timed[0].duration, rate: editor.rate, isSet: timed.allSatisfy(\.hasTypedDuration),
+                              mixed: Set(timed.map(\.duration)).count > 1,
+                              accepts: { length in timed.allSatisfy { $0.speed(lasting: length) != nil } }) {
+                    editor.setDuration(Set(timed.map(\.id)), $0)
+                }
+                .help("How long the clip lasts. Changing it changes the speed, and moves the clips after it.")
             }
             // Some reversed and some not reads Off; turning it on reverses
             // them all (settled 22 December 2026).
@@ -321,8 +363,6 @@ private struct SpeedSection: View {
                 .help("Plays the clip backwards.")
         }
     }
-
-    static let presets = [25, 50, 100, 200, 400]
 }
 
 /// A freeze frame: how long its still is held.

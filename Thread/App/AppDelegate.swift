@@ -14,6 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HomeWindowController.shared.library.showsSettings = true
     }
 
+    /// File > New Tab: the New project tab, as the tab bar's plus opens.
+    @objc func showNewTab(_ sender: Any?) {
+        OpenProjects.shared.showNewTab()
+    }
+
     @objc func showVersionHistory(_ sender: Any?) {
         OpenProjects.shared.showHome()
         HomeWindowController.shared.library.showsVersionHistory = true

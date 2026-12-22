@@ -62,14 +62,22 @@ nonisolated struct RGBA: Hashable, Sendable {
 struct TimecodeField: View {
     let value: Rational
     let rate: FrameRate
+    /// Whether the length was set here. One that only follows from something
+    /// else is greyed, as a placeholder, until one is typed.
+    var isSet = true
+    /// Several clips with different lengths: greyed `Mixed`.
+    var mixed = false
     var accepts: (Rational) -> Bool = { _ in true }
     let commit: (Rational) -> Void
 
     @State private var text = ""
+    /// Counts commits, so the field can read the value back after each, as
+    /// `UnitField` does.
+    @State private var commits = 0
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("", text: $text)
+        TextField("", text: $text, prompt: Text(mixed ? UnitField.mixedText : Timecode.string(value, rate: rate)).foregroundStyle(Theme.inkTertiary))
             .textFieldStyle(.plain)
             .font(ThemeFont.label)
             .monospacedDigit()
@@ -84,7 +92,9 @@ struct TimecodeField: View {
             }
             .onChange(of: focused) { _, now in if !now { apply() } }
             .onAppear { text = shown }
-            .onChange(of: value) { _, _ in if !focused { text = shown } }
+            // Follows the value unless the field holds typing of its own.
+            .onChange(of: shown) { old, now in if !focused || text == old { text = now } }
+            .onChange(of: commits) { _, _ in text = shown }
             .modifier(FieldInsets())
             .frame(height: Theme.control)
             .frame(maxWidth: .infinity)
@@ -95,11 +105,12 @@ struct TimecodeField: View {
             }
     }
 
-    private var shown: String { Timecode.string(value, rate: rate) }
+    /// What was typed and taken; empty shows the placeholder.
+    private var shown: String { isSet && !mixed ? Timecode.string(value, rate: rate) : "" }
 
     private func apply() {
-        if let typed = Timecode.time(text, rate: rate), typed != value, accepts(typed) { commit(typed) }
-        text = shown
+        if let typed = Timecode.time(text, rate: rate), typed != value || mixed, accepts(typed) { commit(typed) }
+        commits += 1
     }
 }
 

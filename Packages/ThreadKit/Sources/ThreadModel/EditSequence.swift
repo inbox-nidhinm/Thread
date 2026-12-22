@@ -143,6 +143,9 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// How fast the footage plays: 1 as shot, 1/2 half speed, 2 double; 0
     /// is a freeze frame.
     public var speed: Rational = Rational(1)
+    /// The length last typed for the clip, which set its speed. Nil once a
+    /// speed is chosen instead; a trim leaves it behind (`hasTypedDuration`).
+    public var typedDuration: Rational?
     public var isReversed = false
     /// Where and how the picture sits in the frame. Only pictures use it.
     public var transform = ClipTransform()
@@ -175,7 +178,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     public var end: Rational { start + duration }
 
     private enum CodingKeys: String, CodingKey {
-        case id, mediaID, start, sourceStart, duration, linkID, volume = "level", speed, isReversed = "reversed",
+        case id, mediaID, start, sourceStart, duration, linkID, volume = "level", speed, typedDuration, isReversed = "reversed",
              transform, transitionIn, transitionOut
     }
 
@@ -191,6 +194,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         linkID = try c.decodeIfPresent(UUID.self, forKey: .linkID)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
         speed = try c.decodeIfPresent(Rational.self, forKey: .speed) ?? Rational(1)
+        typedDuration = try c.decodeIfPresent(Rational.self, forKey: .typedDuration)
         isReversed = try c.decodeIfPresent(Bool.self, forKey: .isReversed) ?? false
         transform = try c.decodeIfPresent(ClipTransform.self, forKey: .transform) ?? ClipTransform()
         transitionIn = try c.decodeIfPresent(Transition.self, forKey: .transitionIn)
@@ -207,6 +211,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         try c.encodeIfPresent(linkID, forKey: .linkID)
         if volume != 1 { try c.encode(volume, forKey: .volume) }
         if speed != Rational(1) { try c.encode(speed, forKey: .speed) }
+        try c.encodeIfPresent(typedDuration, forKey: .typedDuration)
         if isReversed { try c.encode(true, forKey: .isReversed) }
         if !transform.isIdentity { try c.encode(transform, forKey: .transform) }
         try c.encodeIfPresent(transitionIn, forKey: .transitionIn)

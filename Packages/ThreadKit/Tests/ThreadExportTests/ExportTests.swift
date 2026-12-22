@@ -77,6 +77,28 @@ import ThreadModel
         return url
     }
 
+    /// The home screen's picture: the frame itself, small, and none when its
+    /// file is gone. An edit elsewhere leaves what it shows the same.
+    @Test func aStillIsTheFrame() throws {
+        let seq = sequence(), all = media
+        let still = SequenceStill(seq, at: Rational(1)) { all[$0] }
+        let png = try #require(still.png(longSide: 640))
+        let image = try #require(CIImage(data: png))
+        #expect(image.extent.size == CGSize(width: 640, height: 360))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CIContext().render(image, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 320, y: 180, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        #expect(pixel[0] > 220 && pixel[1] < 40 && pixel[2] < 40)
+
+        #expect(SequenceStill(seq, at: Rational(1)) { _ in nil }.png(longSide: 640) == nil)
+
+        var later = seq
+        later.videoTracks[0].clips.append(Clip(mediaID: video, start: Rational(5), duration: Rational(1)))
+        #expect(SequenceStill(later, at: Rational(1)) { all[$0] }.content == still.content)
+        later.videoTracks[0].clips[0].transform.scale = 0.5
+        #expect(SequenceStill(later, at: Rational(1)) { all[$0] }.content != still.content)
+    }
+
     func facts(_ url: URL) async throws -> (duration: Double, size: CGSize, codec: FourCharCode, transfer: String?, sound: Bool) {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds

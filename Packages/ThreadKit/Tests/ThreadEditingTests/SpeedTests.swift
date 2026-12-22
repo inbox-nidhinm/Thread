@@ -41,6 +41,50 @@ import ThreadModel
         #expect(seq.clip(b)?.start == s(5))
     }
 
+    @Test func aTypedLengthSetsTheSpeed() {
+        var (seq, a, b, aS, bS) = sequence()
+        #expect(seq.clip(a)?.hasTypedDuration == false)
+        seq.setDuration([a], s(4), rate: rate)
+        #expect(seq.clip(a)?.duration == s(4) && seq.clip(aS)?.duration == s(4))
+        #expect(seq.clip(a)?.speed == Rational(5, 2) && seq.clip(aS)?.speed == Rational(5, 2))
+        #expect(seq.clip(a)?.sourceLength == s(10))
+        #expect(seq.clip(b)?.start == s(4) && seq.clip(bS)?.start == s(4))
+        #expect(seq.clip(a)?.hasTypedDuration == true && seq.clip(aS)?.hasTypedDuration == true)
+        // An odd length is kept to the frame, and back again loses nothing.
+        seq.setDuration([a], frame * s(77), rate: rate)
+        #expect(seq.clip(a)?.duration == frame * s(77))
+        seq.setDuration([a], s(10), rate: rate)
+        #expect(seq.clip(a)?.speed == s(1))
+    }
+
+    @Test func aLengthCountsAsTypedUntilSomethingElseChangesIt() throws {
+        var (seq, a, _, aS, _) = sequence()
+        seq.setDuration([a], s(20), rate: rate)
+        let saved = try JSONDecoder().decode(EditSequence.self, from: JSONEncoder().encode(seq))
+        #expect(saved.clip(a)?.hasTypedDuration == true)
+        var trimmed = seq
+        trimmed.trim(a, .end, by: s(-1), least: frame, length: length)
+        #expect(trimmed.clip(a)?.hasTypedDuration == false)
+        seq.setSpeed([a], s(1), rate: rate)
+        #expect(seq.clip(a)?.duration == s(10))
+        #expect(seq.clip(a)?.typedDuration == nil && seq.clip(aS)?.typedDuration == nil)
+    }
+
+    @Test func aLengthOutOfReachIsNotOffered() {
+        let (seq, a, _, _, _) = sequence()
+        #expect(seq.clip(a)?.speed(lasting: s(1)) == s(10))
+        #expect(seq.clip(a)?.speed(lasting: s(1) - frame) == nil)
+        #expect(seq.clip(a)?.speed(lasting: s(1000)) == Rational(1, 100))
+        #expect(seq.clip(a)?.speed(lasting: s(1001)) == nil)
+    }
+
+    @Test func clipsOfSeveralLengthsEachTakeTheTypedOne() {
+        var (seq, a, b, _, _) = sequence()
+        seq.setDuration([a, b], s(5), rate: rate)
+        #expect(seq.clip(a)?.speed == s(2) && seq.clip(b)?.speed == Rational(6, 5))
+        #expect(seq.clip(b)?.start == s(5) && seq.clip(b)?.duration == s(5))
+    }
+
     @Test func speedShowsTheRightFootage() {
         var clip = Clip(mediaID: fileA, start: s(10), sourceStart: s(4), duration: s(6), speed: s(2))
         #expect(clip.sourceTime(at: s(11), frame: frame) == s(6))

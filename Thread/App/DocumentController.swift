@@ -10,20 +10,29 @@ final class DocumentController: NSDocumentController {
     }
 
     /// A new project "Untitled N" in `folder` (a Home folder) or the
-    /// projects folder, opened at once; with `importing`, the Import panel
-    /// follows.
-    func createAndOpenProject(in folder: URL?, importing: Bool = false) {
+    /// projects folder, opened at once, with `footage` brought in.
+    func createAndOpenProject(in folder: URL?, footage: [URL] = []) {
         do {
             let url = try Creations.makeProject(in: folder)
             openDocument(withContentsOf: url, display: true) { document, _, error in
                 if let error { NSApp.presentError(error) }
                 HomeWindowController.shared.library.refresh()
-                if importing, let document = document as? ProjectDocument {
-                    DispatchQueue.main.async { document.editor.chooseFilesToImport() }
+                if !footage.isEmpty, let document = document as? ProjectDocument {
+                    DispatchQueue.main.async { document.editor.importFiles(footage) }
                 }
             }
         } catch {
             NSApp.presentError(error)
+        }
+    }
+
+    /// Asks for the footage first, then makes a project holding it, so
+    /// cancelling leaves nothing behind.
+    func startFromFootage(in folder: URL?) {
+        let panel = EditorModel.importPanel()
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            guard response == .OK, !panel.urls.isEmpty else { return }
+            self?.createAndOpenProject(in: folder, footage: panel.urls)
         }
     }
 

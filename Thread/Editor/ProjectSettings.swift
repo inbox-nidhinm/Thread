@@ -6,7 +6,7 @@ import ThreadModel
 /// The project's settings, on a card over the window (the user, 22 December
 /// 2026; they stood in the inspector while nothing was selected): the
 /// sections down the left, the chosen one's options on the right. Opened
-/// from the inspector's foot or File > Project Settings.
+/// from the inspector's head or File > Project Settings.
 struct ProjectSettingsCard: View {
     let editor: EditorModel
 

@@ -59,6 +59,8 @@ enum MainMenu {
         let menu = NSMenu(title: "File")
         menu.addItem(item("New Project", #selector(NSDocumentController.newDocument(_:)), "n"))
         menu.addItem(item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"))
+        // Command-T, Twine's key for it, is Add Transition here.
+        menu.addItem(item("New Tab", #selector(AppDelegate.showNewTab(_:)), "t", [.command, .option]))
         let recent = NSMenu(title: "Open Recent")
         recent.addItem(item("Clear Menu", #selector(NSDocumentController.clearRecentDocuments(_:))))
         let recentItem = item("Open Recent", nil)

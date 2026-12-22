@@ -169,14 +169,15 @@ struct PanelButton: View {
     }
 }
 
-/// The button at the head of the inspector, beside the mode switch: Export,
+/// The button at the head of the inspector, beside Project Settings: Export,
 /// a primary pill.
 struct HeadButton: View {
     let title: String
+    var disabled: Bool = false
     let action: () -> Void
 
     var body: some View {
-        PillButton(title: title, kind: .primary, action: action)
+        PillButton(title: title, kind: .primary, disabled: disabled, action: action)
     }
 }
 

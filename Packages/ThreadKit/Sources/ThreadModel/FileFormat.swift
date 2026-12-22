@@ -5,6 +5,7 @@ import Foundation
 ///
 ///     Name.thread/
 ///         project.json    the project, with its formatVersion
+///         thumbnail.png   its picture for the home screen
 ///
 /// Copied media is not inside it: it sits beside it, in the `Media` folder
 /// of the folder the `.thread` file is saved in (see `MediaKind.folderName`).

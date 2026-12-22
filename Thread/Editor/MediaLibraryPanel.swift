@@ -16,7 +16,6 @@ struct MediaLibraryPanel: View {
             ProjectTitle(editor: editor)
             PanelDivider()
             header
-            PanelDivider()
             if editor.project.media.isEmpty {
                 empty
             } else {
@@ -68,7 +67,7 @@ struct MediaLibraryPanel: View {
     }
 
     private var importButton: some View {
-        PillButton(title: "Import", icon: .fileImport, kind: .outline, wide: true, disabled: editor.work != nil, small: true) {
+        PillButton(title: "Import media", icon: .fileImport, kind: .outline, wide: true, disabled: editor.work != nil, small: true) {
             editor.chooseFilesToImport()
         }
         .help("Import Media (⌘I)")
@@ -79,7 +78,7 @@ struct MediaLibraryPanel: View {
         VStack(spacing: Theme.space12) {
             IconView(.fileImport, size: Theme.icon)
                 .foregroundStyle(Theme.inkTertiary)
-            PillButton(title: "Import Media", icon: nil, kind: .outline) { editor.chooseFilesToImport() }
+            PillButton(title: "Import media", icon: nil, kind: .outline) { editor.chooseFilesToImport() }
                 .disabled(editor.work != nil)
                 .help("Videos, sounds and pictures. Files can also be dropped here or on the timeline.")
         }
@@ -94,7 +93,8 @@ struct MediaLibraryPanel: View {
                 MediaTile(asset: asset, editor: editor, hovered: $hovered)
             }
         }
-        .padding(Theme.panelPad)
+        // The header above has room of its own under its words.
+        .padding([.horizontal, .bottom], Theme.panelPad)
     }
 
     // MARK: List
@@ -105,7 +105,7 @@ struct MediaLibraryPanel: View {
                 MediaRow(asset: asset, editor: editor, hovered: $hovered)
             }
         }
-        .padding(Theme.space8)
+        .padding([.horizontal, .bottom], Theme.space8)
     }
 
     /// How many files cannot be found, and the way to find them.
