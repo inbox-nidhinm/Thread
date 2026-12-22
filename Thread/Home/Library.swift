@@ -52,6 +52,9 @@ final class Library {
     }
     /// What Thread has been, on a card over Home.
     var showsVersionHistory = false
+    /// What the ⌘K card offers while it is up, over Home or the New project
+    /// tab.
+    var search: SearchSource?
     /// The shelf shows the Trash. Set through `showTrash()`.
     private(set) var showsTrash = false
 

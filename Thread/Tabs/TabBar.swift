@@ -4,7 +4,8 @@ import Theme
 
 /// The bar along the window's top (8 December 2026): the traffic lights,
 /// Home's tab, a tab for each open project, and the plus button, which
-/// opens the New project tab (`NewTab.swift`).
+/// opens the New project tab (`NewTab.swift`), and at the right end a
+/// search button, which raises the ⌘K card.
 ///
 /// Home and every project draw one of these at their top, so each tab's
 /// views cover the whole window as before, menus and all: the bars read the
@@ -46,6 +47,8 @@ struct TabBar: View {
                 cell(icon: .plus, help: "New Tab (⌥⌘T)") { open.showNewTab() }
                 divider
             }
+            divider
+            cell(icon: .search, help: "Search (⌘K)") { Self.showSearch() }
         }
         .padding(.leading, Theme.tabBarLead)
         .frame(height: Theme.tabBarHeight)
@@ -185,6 +188,20 @@ struct TabBar: View {
     /// Where the tab at `index` starts, from the first tab's left edge.
     private func left(of index: Int) -> CGFloat {
         (0..<index).reduce(0) { $0 + width(at: $1) }
+    }
+
+    // MARK: Search
+
+    /// The ⌘K search card of the tab showing: a project's, the New project
+    /// tab's, or Home's.
+    static func showSearch() {
+        if let editor = OpenProjects.shared.activeEditor {
+            editor.showSearch(nil)
+        } else if OpenProjects.shared.showsNewTab {
+            NewTabController.shared.showSearch(nil)
+        } else {
+            HomeWindowController.shared.showSearch(nil)
+        }
     }
 }
 

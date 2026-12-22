@@ -36,6 +36,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     /// Another tab shows: menus close and playback stops.
     func setAside() {
         menus.dismiss()
+        editor.search = nil
         editor.closeVersions()
         editor.closeSettings()
         editor.isPlaying = false
@@ -75,7 +76,28 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func importMedia(_ sender: Any?) { editor.chooseFilesToImport() }
     @objc func saveVersion(_ sender: Any?) { (document as? ProjectDocument)?.keepVersion(asked: true) }
     @objc func showVersions(_ sender: Any?) { editor.versions == nil ? editor.openVersions() : editor.closeVersions() }
-    @objc func showSettings(_ sender: Any?) { editor.showSettings ? editor.closeSettings() : editor.openSettings() }
+    @objc func showProjectSettings(_ sender: Any?) { editor.showSettings ? editor.closeSettings() : editor.openSettings() }
+    /// Raises the ⌘K search card, or with it up, puts it away. What it
+    /// offers is gathered first, while the timeline has the keyboard, so the
+    /// menu commands are judged as the menus would judge them.
+    @objc func showSearch(_ sender: Any?) {
+        let window = MainWindow.window
+        guard editor.search == nil else {
+            editor.search = nil
+            window.makeFirstResponder(window.preferredResponder)
+            return
+        }
+        guard canSearch else { return }
+        menus.dismiss()
+        editor.closeSettings()
+        // Ends the typing in a field, as a click away from it does.
+        window.makeFirstResponder(window.preferredResponder)
+        editor.search = editor.searchSource()
+    }
+
+    /// Not over the export panel, nor while an earlier version is looked
+    /// at, when nothing can be changed.
+    private var canSearch: Bool { !editor.showExport && editor.versions == nil }
     @objc func closeTab(_ sender: Any?) { OpenProjects.shared.closeActive() }
     @objc func showProjectInFinder(_ sender: Any?) {
         if let url = (document as? ProjectDocument)?.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -148,11 +170,12 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         let sequence = editor.sequence
         switch item.action {
         case #selector(importMedia(_:)): return editor.work == nil && editor.versions == nil
+        case #selector(showSearch(_:)): return editor.search != nil || canSearch
         case #selector(saveVersion(_:)): return editor.version == nil
         case #selector(showVersions(_:)):
             item.state = editor.versions == nil ? .off : .on
             return editor.work == nil && !editor.showExport
-        case #selector(showSettings(_:)): return editor.versions == nil && !editor.showExport
+        case #selector(showProjectSettings(_:)): return editor.versions == nil && !editor.showExport
         case #selector(delete(_:)):
             return editor.focus == .timeline
                 ? !editor.selection.isEmpty || editor.selectedMarker != nil || editor.selectedTransition != nil

@@ -115,6 +115,10 @@ final class EditorModel {
     }
     /// The files selected in the media library.
     var selectedMedia = Set<UUID>()
+    /// A file the library is to scroll to, picked by name in the ⌘K card.
+    var revealedMedia: UUID?
+    /// What the ⌘K card offers while it is up.
+    var search: SearchSource?
     /// Where the playhead is, in the sequence.
     var playhead: Rational = .zero {
         // The playhead moved (a key, a click on the ruler): the viewer goes

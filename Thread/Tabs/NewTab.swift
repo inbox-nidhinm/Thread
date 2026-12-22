@@ -31,9 +31,21 @@ final class NewTabController: NSResponder {
         library.refresh()
     }
 
-    /// Another tab takes the window: menus close.
+    /// Another tab takes the window: menus and the search card close.
     func setAside() {
         menus.dismiss()
+        library.search = nil
+    }
+
+    /// The ⌘K search card, as on Home.
+    @objc func showSearch(_ sender: Any?) {
+        guard library.search == nil else {
+            library.search = nil
+            MainWindow.window.makeFirstResponder(nil)
+            return
+        }
+        menus.dismiss()
+        library.search = library.searchSource()
     }
 
     /// The tab has gone: the next one starts afresh, its search empty and
@@ -109,8 +121,19 @@ struct NewTabView: View {
                 }
             }
         }
+        .overlay {
+            if let search = library.search {
+                SearchCard(source: search) { [library] in
+                    library.search = nil
+                    MainWindow.window.makeFirstResponder(nil)
+                }
+                .id(search.id)
+                .transition(.opacity)
+            }
+        }
         .overlay { MenuLayer() }
         .overlay { DialogLayer() }
+        .animation(.easeOut(duration: 0.12), value: library.search != nil)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)
     }

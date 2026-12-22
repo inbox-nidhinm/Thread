@@ -19,11 +19,18 @@ struct MediaLibraryPanel: View {
             if editor.project.media.isEmpty {
                 empty
             } else {
-                ScrollView {
-                    if editor.libraryShowsList { list } else { tiles }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        if editor.libraryShowsList { list } else { tiles }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { editor.selectedMedia = [] }
+                    .onChange(of: editor.revealedMedia, initial: true) { _, id in
+                        guard let id else { return }
+                        proxy.scrollTo(id)
+                        editor.revealedMedia = nil
+                    }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { editor.selectedMedia = [] }
             }
             if editor.work != nil || editor.notice != nil {
                 PanelDivider()

@@ -55,6 +55,14 @@ struct EditorView: View {
                 ProjectSettingsCard(editor: editor)
                     .transition(.opacity)
             }
+            if let search = editor.search {
+                SearchCard(source: search) { [editor] in
+                    editor.search = nil
+                    MainWindow.window.makeFirstResponder(MainWindow.window.preferredResponder)
+                }
+                .id(search.id)
+                .transition(.opacity)
+            }
             MenuLayer()
             DialogLayer()
         }
@@ -62,6 +70,7 @@ struct EditorView: View {
         .animation(.easeOut(duration: 0.18), value: editor.showInspector)
         .animation(Theme.exportFade, value: editor.showExport)
         .animation(.easeOut(duration: 0.12), value: editor.showSettings)
+        .animation(.easeOut(duration: 0.12), value: editor.search != nil)
         .animation(.easeOut(duration: 0.18), value: editor.exports.isExporting || editor.exports.finished != nil)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)

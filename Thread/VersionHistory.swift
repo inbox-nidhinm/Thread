@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 51
+    static let pushes = 52
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -44,6 +44,7 @@ enum VersionHistory {
         .init(date: "22 December 2026", title: "The first build", features: [
             "Thread, a video editor started from Twine. It opens and saves projects, and imports video, sound and pictures. Files stay where they are in the Finder, or are copied into the project.",
             "Home lists every project, with folders and a Trash of its own. Each open project is a tab. The plus opens a new tab, where you start a blank project or one from footage, search your projects or pick a recent one.",
+            "Search with Command-K, or the button at the right end of the tabs. In a project it finds every tool and command, and your files, clips and markers by name; type a time to go to it, or a value such as opacity 50, speed 200 or length 6s for the selected clips. On Home it finds projects and folders, with Tab for what you can do with a project.",
             "Every project shows its picture on Home and in a new tab: its first frame, or one you choose. Right-click the playhead (or anywhere on the ruler) and pick Use This Frame as Thumbnail; Use First Frame as Thumbnail puts it back.",
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
@@ -92,6 +93,7 @@ enum VersionHistory {
             "Portrait and very wide videos no longer stretch their tiles.",
             "Renaming an open project no longer freezes the app.",
             "Changing the projects folder leaves the projects you have where they are, and Home still lists them.",
+            "Command-comma opens Thread's Settings from inside a project, where it opened Project Settings.",
         ], misc: [
             "The app icon is the designer's artwork.",
         ]),
