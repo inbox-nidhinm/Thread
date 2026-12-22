@@ -24,12 +24,12 @@ import Testing
         return (pieces, pieces.map(\.peaks.left).max() ?? 0, pieces.map(\.peaks.right).max() ?? 0, pieces.contains(where: \.over))
     }
 
-    @Test func levelAndPan() throws {
+    @Test func level() throws {
         let url = try Self.tone("a", level: 0.5)
-        let reader = try #require(MixReader([SoundSource(url: url, start: 0, sourceStart: 0, duration: 1, gain: 0.5, pan: -1)], from: 0))
+        let reader = try #require(MixReader([SoundSource(url: url, start: 0, sourceStart: 0, duration: 1, gain: 0.5)], from: 0))
         let mix = all(reader)
         #expect(abs(mix.left - 0.25) < 0.01)
-        #expect(mix.right < 0.001)
+        #expect(abs(mix.right - 0.25) < 0.01)
         #expect(!mix.over)
         let total = mix.pieces.reduce(0) { $0 + $1.duration }
         #expect(abs(total - 1) < 0.001)

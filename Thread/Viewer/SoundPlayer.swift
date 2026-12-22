@@ -1,13 +1,12 @@
 import AVFoundation
 import Observation
 import QuartzCore
-import Synchronization
 import ThreadMedia
 import ThreadModel
 import ThreadPlayback
 
 /// Plays the sequence's sound: every heard clip (muted tracks left out, or
-/// all but the soloed ones) at its volume and pan, mixed and kept under the
+/// all but the soloed ones) at its volume, mixed and kept under the
 /// ceiling by Twine's limiter (`MixReader`). The picture is the viewer's own
 /// (`ViewerNSView`); while this plays at speed its time is the clock the
 /// picture follows, so the two stay together. At other speeds and
@@ -67,14 +66,6 @@ final class SoundPlayer {
     /// Asked to play but not yet heard: the picture waits for it, so the
     /// two start together.
     var isStarting: Bool { isPlaying && CACurrentMediaTime() < heardFrom }
-
-    /// How loud the sound is now on each side, 0 to 1, as heard, and
-    /// whether it went over the ceiling, for the meters.
-    func level() -> (left: Float, right: Float, over: Bool) {
-        let time = CMTimebaseGetTime(synchronizer.timebase)
-        guard synchronizer.rate != 0, time.isNumeric else { return (0, 0, false) }
-        return feed.level(at: time.seconds)
-    }
 
     // MARK: Following the editor
 
@@ -178,7 +169,7 @@ final class SoundPlayer {
             for clip in track.clips where !missing.contains(clip.mediaID) {
                 guard let asset = media.first(where: { $0.id == clip.mediaID }), let url = editor.url(of: asset) else { continue }
                 made.append(SoundSource(url: url, start: clip.start.seconds, sourceStart: clip.sourceStart.seconds,
-                                        duration: clip.duration.seconds, gain: Float(clip.gain), pan: Float(clip.pan)))
+                                        duration: clip.duration.seconds, gain: Float(clip.volume)))
             }
         }
         guard made != sources else { return }
@@ -192,16 +183,12 @@ final class SoundPlayer {
     }
 }
 
-/// Reads the mix and hands it to the renderer as it asks, all on `queue`,
-/// noting each piece's loudness for the meters.
+/// Reads the mix and hands it to the renderer as it asks, all on `queue`.
 nonisolated private final class SoundFeed: @unchecked Sendable {
     private let renderer: AVSampleBufferAudioRenderer
     private let queue: DispatchQueue
     /// The reading under way; touched only on `queue`.
     private var reading: MixReader?
-    /// The loudness of pieces handed over: where each starts and ends, its
-    /// peaks and whether it went over. Kept for the last few seconds.
-    private let levels = Mutex<[(start: Double, end: Double, left: Float, right: Float, over: Bool)]>([])
 
     init(renderer: AVSampleBufferAudioRenderer, queue: DispatchQueue) {
         self.renderer = renderer
@@ -222,10 +209,6 @@ nonisolated private final class SoundFeed: @unchecked Sendable {
                         return
                     }
                     renderer.enqueue(piece.buffer)
-                    levels.withLock { list in
-                        list.removeAll { $0.end < piece.time - 3 || $0.start >= piece.time }
-                        list.append((piece.time, piece.time + piece.duration, piece.peaks.left, piece.peaks.right, piece.over))
-                    }
                 }
             }
         }
@@ -235,22 +218,10 @@ nonisolated private final class SoundFeed: @unchecked Sendable {
         queue.async { [self] in halt() }
     }
 
-    /// The loudest of what is heard around `time`.
-    func level(at time: Double) -> (left: Float, right: Float, over: Bool) {
-        levels.withLock { list in
-            var out: (left: Float, right: Float, over: Bool) = (0, 0, false)
-            for l in list where l.end > time - 0.05 && l.start <= time {
-                out = (max(out.left, l.left), max(out.right, l.right), out.over || l.over)
-            }
-            return out
-        }
-    }
-
     private func halt() {
         renderer.stopRequestingMediaData()
         reading?.cancel()
         reading = nil
         renderer.flush()
-        levels.withLock { $0.removeAll() }
     }
 }

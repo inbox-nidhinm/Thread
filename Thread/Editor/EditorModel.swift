@@ -228,9 +228,9 @@ final class EditorModel {
         liveName = nil
     }
 
-    /// The clips' volume in decibels, or their pan, -1 to 1.
-    func setSound(_ ids: Set<UUID>, volume: Double? = nil, pan: Double? = nil) {
-        let change = SequenceChange.setSound(ids, volume: volume, pan: pan)
+    /// The clips' volume, 1 being 100%.
+    func setVolume(_ ids: Set<UUID>, _ volume: Double) {
+        let change = SequenceChange.setVolume(ids, volume)
         if isLive {
             liveName = change.actionName
             store.performLive([.sequence(sequence.id, change)])

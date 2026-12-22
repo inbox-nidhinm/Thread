@@ -124,18 +124,16 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// Clips that move and trim together, such as a video's picture and its
     /// sound on an audio track. Nil when the clip stands alone.
     public var linkID: UUID?
-    /// The sound's level in decibels, 0 as the file has it, from
-    /// `Clip.silent` (heard as nothing) to `Clip.loudest`. Only sound uses it.
-    public var volume: Double = 0
-    /// Where the sound sits between the speakers, from -1 (left) through 0
-    /// (centre) to 1 (right).
-    public var pan: Double = 0
+    /// The sound's level as a share of the file's: 1 (100%) as the file
+    /// has it, 0 silent, up to `Clip.loudest` (200%). Only sound uses it.
+    /// A plain percentage, not decibels: Thread is meant to be simple (the
+    /// user, 22 December 2026).
+    public var volume: Double = 1
 
-    public static let silent = -60.0
-    public static let loudest = 12.0
+    public static let loudest = 2.0
 
     public init(id: UUID = UUID(), mediaID: UUID, start: Rational, sourceStart: Rational = .zero, duration: Rational, linkID: UUID? = nil,
-                volume: Double = 0, pan: Double = 0) {
+                volume: Double = 1) {
         self.id = id
         self.mediaID = mediaID
         self.start = start
@@ -143,18 +141,14 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         self.duration = duration
         self.linkID = linkID
         self.volume = volume
-        self.pan = pan
     }
 
     public var end: Rational { start + duration }
 
-    /// The level as a factor of the file's: 1 at 0 dB, 0 at `silent`.
-    public var gain: Double { volume <= Self.silent ? 0 : pow(10, volume / 20) }
+    private enum CodingKeys: String, CodingKey { case id, mediaID, start, sourceStart, duration, linkID, volume = "level" }
 
-    private enum CodingKeys: String, CodingKey { case id, mediaID, start, sourceStart, duration, linkID, volume, pan }
-
-    // Volume and pan are written only when changed, and read as 0 from files
-    // made before they existed.
+    // Volume is written only when changed, and read as 100% from files made
+    // before it existed.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -163,8 +157,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         sourceStart = try c.decode(Rational.self, forKey: .sourceStart)
         duration = try c.decode(Rational.self, forKey: .duration)
         linkID = try c.decodeIfPresent(UUID.self, forKey: .linkID)
-        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 0
-        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -175,7 +168,6 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         try c.encode(sourceStart, forKey: .sourceStart)
         try c.encode(duration, forKey: .duration)
         try c.encodeIfPresent(linkID, forKey: .linkID)
-        if volume != 0 { try c.encode(volume, forKey: .volume) }
-        if pan != 0 { try c.encode(pan, forKey: .pan) }
+        if volume != 1 { try c.encode(volume, forKey: .volume) }
     }
 }

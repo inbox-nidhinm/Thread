@@ -103,7 +103,7 @@ extension EditSequence {
                         // The second half of a clip cut in two is a clip of
                         // its own, no longer linked.
                         right = Clip(mediaID: clip.mediaID, start: clip.start, sourceStart: clip.sourceStart,
-                                     duration: clip.duration, linkID: nil, volume: clip.volume, pan: clip.pan)
+                                     duration: clip.duration, linkID: nil, volume: clip.volume)
                     }
                     let cut = end - clip.start
                     right.start = end
@@ -260,7 +260,7 @@ extension EditSequence {
                             return new
                         }
                         let right = Clip(mediaID: clip.mediaID, start: time, sourceStart: clip.sourceStart + left.duration,
-                                         duration: clip.duration - left.duration, linkID: link, volume: clip.volume, pan: clip.pan)
+                                         duration: clip.duration - left.duration, linkID: link, volume: clip.volume)
                         made.insert(right.id)
                         clips.append(left)
                         clips.append(right)

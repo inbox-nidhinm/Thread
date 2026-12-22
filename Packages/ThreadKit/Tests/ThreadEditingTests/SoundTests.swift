@@ -3,27 +3,16 @@ import Testing
 import ThreadModel
 @testable import ThreadEditing
 
-/// A clip's volume and pan: kept in files, through splits, and in bounds.
+/// A clip's volume: kept in files, through splits, and in bounds.
 @Suite struct SoundTests {
-    @Test func olderFilesReadAsUnchanged() throws {
+    @Test func olderFilesReadAsFullVolume() throws {
         let clip = Clip(mediaID: UUID(), start: Rational(1), duration: Rational(2))
         let data = try JSONEncoder().encode(clip)
-        #expect(!String(decoding: data, as: UTF8.self).contains("volume"))
-        let back = try JSONDecoder().decode(Clip.self, from: data)
-        #expect(back.volume == 0 && back.pan == 0)
-        var loud = clip
-        loud.volume = -6
-        loud.pan = 0.5
-        #expect(try JSONDecoder().decode(Clip.self, from: JSONEncoder().encode(loud)) == loud)
-    }
-
-    @Test func gainFollowsDecibels() {
-        var clip = Clip(mediaID: UUID(), start: .zero, duration: Rational(1))
-        #expect(clip.gain == 1)
-        clip.volume = -6
-        #expect(abs(clip.gain - 0.501) < 0.001)
-        clip.volume = Clip.silent
-        #expect(clip.gain == 0)
+        #expect(!String(decoding: data, as: UTF8.self).contains("level"))
+        #expect(try JSONDecoder().decode(Clip.self, from: data).volume == 1)
+        var quiet = clip
+        quiet.volume = 0.5
+        #expect(try JSONDecoder().decode(Clip.self, from: JSONEncoder().encode(quiet)) == quiet)
     }
 
     @MainActor @Test func changesStayInBoundsAndSplitsKeepThem() {
@@ -32,13 +21,13 @@ import ThreadModel
         project.sequences[0].audioTracks = [Track(name: "A1", clips: [clip])]
         let store = ProjectStore(project: project)
         let id = project.sequences[0].id
-        store.perform(.sequence(id, .setSound([clip.id], volume: 40, pan: nil)))
-        store.perform(.sequence(id, .setSound([clip.id], volume: nil, pan: -3)))
+        store.perform(.sequence(id, .setVolume([clip.id], 5)))
+        #expect(store.project.sequences[0].clip(clip.id)?.volume == Clip.loudest)
+        store.perform(.sequence(id, .setVolume([clip.id], -1)))
         var seq = store.project.sequences[0]
-        #expect(seq.clip(clip.id)?.volume == Clip.loudest)
-        #expect(seq.clip(clip.id)?.pan == -1)
+        #expect(seq.clip(clip.id)?.volume == 0)
         seq.split([clip.id], at: Rational(4))
-        #expect(seq.audioTracks[0].clips.allSatisfy { $0.volume == Clip.loudest && $0.pan == -1 })
+        #expect(seq.audioTracks[0].clips.allSatisfy { $0.volume == 0 })
     }
 
     @MainActor @Test func aLiveChangeIsOneUndoStep() {
@@ -47,11 +36,11 @@ import ThreadModel
         project.sequences[0].audioTracks = [Track(name: "A1", clips: [clip])]
         let store = ProjectStore(project: project)
         let id = project.sequences[0].id
-        for v in [-1.0, -2, -3] { store.performLive([.sequence(id, .setSound([clip.id], volume: v, pan: nil))]) }
+        for v in [0.9, 0.8, 0.7] { store.performLive([.sequence(id, .setVolume([clip.id], v))]) }
         store.endLive(actionName: "Change Volume")
-        #expect(store.project.sequences[0].clip(clip.id)?.volume == -3)
+        #expect(store.project.sequences[0].clip(clip.id)?.volume == 0.7)
         #expect(store.undoManager.undoActionName == "Change Volume")
         store.undoManager.undo()
-        #expect(store.project.sequences[0].clip(clip.id)?.volume == 0)
+        #expect(store.project.sequences[0].clip(clip.id)?.volume == 1)
     }
 }

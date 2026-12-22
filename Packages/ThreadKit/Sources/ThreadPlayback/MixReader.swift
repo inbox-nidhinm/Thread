@@ -4,7 +4,7 @@ import Foundation
 import MotionSound
 
 /// One clip's sound as the mix hears it: a stretch of a file placed in the
-/// sequence, at a level and a place between the speakers. Times in seconds.
+/// sequence, at a level. Times in seconds.
 public struct SoundSource: Sendable, Equatable {
     public var url: URL
     public var start: Double
@@ -12,27 +12,18 @@ public struct SoundSource: Sendable, Equatable {
     public var duration: Double
     /// A factor: 1 as the file has it, 0 silent.
     public var gain: Float
-    /// -1 left, 0 centre, 1 right: a balance, so a stereo file keeps both
-    /// sides and the far one fades.
-    public var pan: Float
 
-    public init(url: URL, start: Double, sourceStart: Double, duration: Double, gain: Float = 1, pan: Float = 0) {
+    public init(url: URL, start: Double, sourceStart: Double, duration: Double, gain: Float = 1) {
         self.url = url
         self.start = start
         self.sourceStart = sourceStart
         self.duration = duration
         self.gain = gain
-        self.pan = pan
-    }
-
-    /// What each side is multiplied by.
-    var sides: (left: Float, right: Float) {
-        (gain * (pan > 0 ? 1 - pan : 1), gain * (pan < 0 ? 1 + pan : 1))
     }
 }
 
 /// A stretch of the finished mix: stereo, 48 kHz, kept under the ceiling by
-/// Twine's limiter, with how loud it was, for the meters.
+/// Twine's limiter, with how loud it was.
 public struct MixPiece: @unchecked Sendable {
     public let buffer: CMSampleBuffer
     /// Where it starts in the sequence, and how long it is, in seconds.
@@ -45,7 +36,7 @@ public struct MixPiece: @unchecked Sendable {
 }
 
 /// The sequence's sound from a moment on, mixed a piece at a time: each
-/// clip's file read only while it is heard, its level and pan applied, the
+/// clip's file read only while it is heard, its level applied, the
 /// sum sent through `PeakLimiter` (shared with Twine) so overlaps never
 /// clip. Read it on one queue at a time.
 public final class MixReader: @unchecked Sendable {
@@ -155,8 +146,7 @@ public final class MixReader: @unchecked Sendable {
             let at = Int(max(placed.first - from, 0))
             let length = Int(min(placed.end, to) - (from + Int64(at)))
             guard length > 0 else { continue }
-            let sides = placed.source.sides
-            reader.add(into: &mix, at: at, count: length, left: sides.left, right: sides.right)
+            reader.add(into: &mix, at: at, count: length, gain: placed.source.gain)
         }
     }
 
@@ -251,9 +241,9 @@ private final class SourceReader {
         self.output = output
     }
 
-    /// Adds `count` frames of this sound into `mix` from frame `at`, each
-    /// side multiplied. Past the file's end it adds nothing.
-    func add(into mix: inout [Float], at: Int, count: Int, left: Float, right: Float) {
+    /// Adds `count` frames of this sound into `mix` from frame `at`, at
+    /// `gain`. Past the file's end it adds nothing.
+    func add(into mix: inout [Float], at: Int, count: Int, gain: Float) {
         var f = 0
         while f < count {
             if index >= pending.count {
@@ -262,8 +252,8 @@ private final class SourceReader {
             let available = (pending.count - index) / 2
             let take = min(available, count - f)
             for k in 0..<take {
-                mix[(at + f + k) * 2] += pending[index + k * 2] * left
-                mix[(at + f + k) * 2 + 1] += pending[index + k * 2 + 1] * right
+                mix[(at + f + k) * 2] += pending[index + k * 2] * gain
+                mix[(at + f + k) * 2 + 1] += pending[index + k * 2 + 1] * gain
             }
             index += take * 2
             f += take
