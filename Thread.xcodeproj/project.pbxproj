@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		E00000000000000000000001 /* ThreadModel in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000002 /* ThreadModel */; };
 		E00000000000000000000003 /* ThreadEditing in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000004 /* ThreadEditing */; };
+		E00000000000000000000030 /* ThreadPlayback in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000031 /* ThreadPlayback */; };
 		E00000000000000000000005 /* Theme in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000006 /* Theme */; };
 		E0000000000000000000001A /* ThreadMedia in Frameworks */ = {isa = PBXBuildFile; productRef = E0000000000000000000001B /* ThreadMedia */; };
 /* End PBXBuildFile section */
@@ -35,6 +36,7 @@
 				E0000000000000000000001A /* ThreadMedia in Frameworks */,
 				E00000000000000000000001 /* ThreadModel in Frameworks */,
 				E00000000000000000000003 /* ThreadEditing in Frameworks */,
+				E00000000000000000000030 /* ThreadPlayback in Frameworks */,
 				E00000000000000000000005 /* Theme in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -91,6 +93,7 @@
 				E0000000000000000000001B /* ThreadMedia */,
 				E00000000000000000000002 /* ThreadModel */,
 				E00000000000000000000004 /* ThreadEditing */,
+				E00000000000000000000031 /* ThreadPlayback */,
 				E00000000000000000000006 /* Theme */,
 			);
 			productName = Thread;
@@ -318,6 +321,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E00000000000000000000007 /* XCLocalSwiftPackageReference "Packages/ThreadKit" */;
 			productName = ThreadEditing;
+		};
+		E00000000000000000000031 /* ThreadPlayback */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000007 /* XCLocalSwiftPackageReference "Packages/ThreadKit" */;
+			productName = ThreadPlayback;
 		};
 		E00000000000000000000006 /* Theme */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -102,6 +102,9 @@ enum MainMenu {
     private static func playbackMenu() -> NSMenu {
         let menu = NSMenu(title: "Playback")
         menu.addItem(item("Play    Space", #selector(EditorWindowController.togglePlayback(_:))))
+        menu.addItem(item("Play Backwards    J", #selector(EditorWindowController.playBackwards(_:))))
+        menu.addItem(item("Stop    K", #selector(EditorWindowController.stopPlayback(_:))))
+        menu.addItem(item("Play Forwards    L", #selector(EditorWindowController.playForwards(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Previous Frame    ←", #selector(EditorWindowController.previousFrame(_:))))
         menu.addItem(item("Next Frame    →", #selector(EditorWindowController.nextFrame(_:))))

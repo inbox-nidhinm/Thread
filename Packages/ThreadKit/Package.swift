@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "ThreadModel", targets: ["ThreadModel"]),
         .library(name: "ThreadMedia", targets: ["ThreadMedia"]),
         .library(name: "ThreadEditing", targets: ["ThreadEditing"]),
+        .library(name: "ThreadPlayback", targets: ["ThreadPlayback"]),
         .library(name: "Theme", targets: ["Theme"]),
     ],
     targets: [
@@ -23,11 +24,15 @@ let package = Package(
         // Every allowed change as a command, and the store that applies them
         // with undo.
         .target(name: "ThreadEditing", dependencies: ["ThreadModel"]),
+        // Decoded frames kept in memory for the viewer, read a second at a
+        // time in the background.
+        .target(name: "ThreadPlayback"),
         // Tokens, type, grain and icons, copied from Twine for now.
         .target(name: "Theme", resources: [.copy("Resources/Textures"), .copy("Resources/Fonts")]),
 
         .testTarget(name: "ThreadModelTests", dependencies: ["ThreadModel"]),
         .testTarget(name: "ThreadMediaTests", dependencies: ["ThreadMedia"]),
         .testTarget(name: "ThreadEditingTests", dependencies: ["ThreadEditing"]),
+        .testTarget(name: "ThreadPlaybackTests", dependencies: ["ThreadPlayback"]),
     ]
 )

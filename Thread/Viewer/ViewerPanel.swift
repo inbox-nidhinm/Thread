@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import SwiftUI
 import Theme
@@ -24,44 +23,19 @@ struct ViewerPanel: View {
     }
 }
 
-/// The player's layer in a view. HDR sequences show as HDR on a screen that
-/// can: the layer asks for extended range, and the video composition says
-/// the colour is BT.2020 with HLG or PQ (`SequencePlayer`).
+/// The viewer's Metal picture (`ViewerNSView`), and the sequence's sound
+/// player, made with it.
 private struct PlayerSurface: NSViewRepresentable {
     let editor: EditorModel
 
-    func makeNSView(context: Context) -> PlayerNSView {
-        let view = PlayerNSView()
-        if editor.player == nil { editor.player = SequencePlayer(editor: editor) }
-        view.playerLayer.player = editor.player?.player
+    func makeNSView(context: Context) -> ViewerNSView {
+        if editor.player == nil { editor.player = SoundPlayer(editor: editor) }
+        let view = ViewerNSView(editor: editor)
+        editor.viewerView = view
         return view
     }
 
-    func updateNSView(_ view: PlayerNSView, context: Context) {}
-}
-
-final class PlayerNSView: NSView {
-    let playerLayer = AVPlayerLayer()
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
-        playerLayer.videoGravity = .resizeAspect
-        playerLayer.preferredDynamicRange = .high
-        layer?.addSublayer(playerLayer)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not built from a nib") }
-
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        playerLayer.frame = bounds
-        CATransaction.commit()
-    }
+    func updateNSView(_ view: ViewerNSView, context: Context) {}
 }
 
 /// The tools, on a floating bar, as Twine's Design tools: Select and Blade,

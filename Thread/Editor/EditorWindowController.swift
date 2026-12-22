@@ -44,6 +44,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         menus.dismiss()
         editor.isPlaying = false
         editor.player?.close()
+        editor.viewerView?.close()
         editor.player = nil
         (document as? ProjectDocument)?.removeWindowController(self)
     }
@@ -96,6 +97,9 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func toggleSnapping(_ sender: Any?) { editor.snapping.toggle() }
 
     @objc func togglePlayback(_ sender: Any?) { editor.togglePlay() }
+    @objc func playBackwards(_ sender: Any?) { editor.shuttle(forward: false) }
+    @objc func stopPlayback(_ sender: Any?) { editor.stopPlaying() }
+    @objc func playForwards(_ sender: Any?) { editor.shuttle(forward: true) }
     @objc func previousFrame(_ sender: Any?) { editor.step(-1) }
     @objc func nextFrame(_ sender: Any?) { editor.step(1) }
     @objc func previousEdit(_ sender: Any?) { editor.jumpToEdit(forward: false) }
@@ -136,6 +140,8 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(togglePlayback(_:)):
             item.title = (editor.isPlaying ? "Pause" : "Play") + "    Space"
             return !sequence.isEmpty
+        case #selector(playBackwards(_:)), #selector(playForwards(_:)): return !sequence.isEmpty
+        case #selector(stopPlayback(_:)): return editor.isPlaying
         case #selector(toggleLibraryPanel(_:)): item.title = editor.showLibrary ? "Hide Media Library" : "Show Media Library"
         case #selector(toggleInspectorPanel(_:)): item.title = editor.showInspector ? "Hide Inspector" : "Show Inspector"
         default: break

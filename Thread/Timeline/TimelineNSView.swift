@@ -44,6 +44,8 @@ final class TimelineNSView: NSView {
     /// The clip under the pointer: it and the clips linked to it show
     /// their names as tags.
     private var hoveredClip: UUID?
+    /// K is down: J and L step a frame instead of playing.
+    private var holdingK = false
     /// What a drop from the media library would place, drawn as clips.
     private var dropPreview: EditSequence?
 
@@ -873,13 +875,23 @@ final class TimelineNSView: NSView {
             case "b": editor.tool = .blade
             case "n": editor.snapping.toggle()
             case "e": editor.append(Array(editor.selectedMedia))
-            case "k": editor.isPlaying = false
-            case "l": if !editor.isPlaying { editor.togglePlay() }
+            case "k":
+                holdingK = true
+                editor.stopPlaying()
+            // With K held, J and L step a frame, as editors do.
+            // A held key repeats; only a fresh press speeds up.
+            case "j": if holdingK { editor.step(-1) } else if !event.isARepeat { editor.shuttle(forward: false) }
+            case "l": if holdingK { editor.step(1) } else if !event.isARepeat { editor.shuttle(forward: true) }
             case "=", "+": zoom(by: 2)
             case "-": zoom(by: 0.5)
             default: super.keyDown(with: event)
             }
         }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if event.charactersIgnoringModifiers?.lowercased() == "k" { holdingK = false }
+        super.keyUp(with: event)
     }
 
     // MARK: Drops

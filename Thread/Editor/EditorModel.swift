@@ -65,8 +65,10 @@ final class EditorModel {
     let previews = MediaPreviews()
     /// The timeline's view, for zooming from the menus.
     @ObservationIgnored weak var timelineView: TimelineNSView?
-    /// The sequence's player, made with the viewer.
-    @ObservationIgnored var player: SequencePlayer?
+    /// The sequence's sound, made with the viewer.
+    @ObservationIgnored var player: SoundPlayer?
+    /// The viewer's picture, to stop its clock when the project closes.
+    @ObservationIgnored weak var viewerView: ViewerNSView?
 
     var tool: Tool = .select
     /// Clips moved and trimmed land on clip edges and the playhead.
@@ -78,6 +80,10 @@ final class EditorModel {
     /// Where the playhead is, in the sequence.
     var playhead: Rational = .zero
     var isPlaying = false
+    /// How fast and which way it plays: 1 forwards at speed, 2 and 4
+    /// faster, negative backwards (J, K and L). Sound plays at 1 only.
+    var playRate: Double = 1
+    static let shuttleRates: [Double] = [1, 2, 4]
     /// How wide one second of the timeline is, in points.
     var pointsPerSecond: CGFloat = 60
     static let zoomRange: ClosedRange<CGFloat> = 2...1200
@@ -304,7 +310,29 @@ final class EditorModel {
 
     func togglePlay() {
         guard !sequence.isEmpty else { return }
+        playRate = 1
         isPlaying.toggle()
+    }
+
+    /// L plays forwards, J backwards; pressed again while already going
+    /// that way, faster (2 then 4 times); pressed the other way, at speed
+    /// the other way.
+    func shuttle(forward: Bool) {
+        guard !sequence.isEmpty else { return }
+        let sign: Double = forward ? 1 : -1
+        if isPlaying, playRate * sign > 0 {
+            let speed = abs(playRate)
+            playRate = sign * (Self.shuttleRates.first { $0 > speed } ?? Self.shuttleRates.last!)
+        } else {
+            playRate = sign
+            isPlaying = true
+        }
+    }
+
+    /// K.
+    func stopPlaying() {
+        isPlaying = false
+        playRate = 1
     }
 
     /// The playhead to the next or previous clip edge on any track.
