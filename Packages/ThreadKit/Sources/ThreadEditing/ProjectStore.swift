@@ -11,6 +11,8 @@ public enum EditorCommand: Sendable {
     /// project folder changed where they are.
     case updateMedia([MediaAsset])
     case setMediaFiles(MediaFilesMode)
+    /// A change to the sequence with this id.
+    case sequence(UUID, SequenceChange)
 
     /// The name of the step in Edit > Undo.
     public var actionName: String {
@@ -19,6 +21,7 @@ public enum EditorCommand: Sendable {
         case .removeMedia(let ids): ids.count == 1 ? "Remove Media" : "Remove \(ids.count) Media"
         case .updateMedia: "Copy Media into Project"
         case .setMediaFiles: "Change Media Files Setting"
+        case .sequence(_, let change): change.actionName
         }
     }
 
@@ -41,6 +44,10 @@ public enum EditorCommand: Sendable {
             }
         case .setMediaFiles(let mode):
             project.settings.mediaFiles = mode
+        case .sequence(let id, let change):
+            guard let i = project.sequences.firstIndex(where: { $0.id == id }) else { return }
+            let media = project.media
+            change.apply(to: &project.sequences[i], media: media)
         }
     }
 }

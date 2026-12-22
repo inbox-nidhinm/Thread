@@ -50,6 +50,23 @@ public struct Rational: Sendable, Hashable, Comparable, CustomStringConvertible 
         a.numerator * b.denominator < b.numerator * a.denominator
     }
 
+    /// The whole number of `step`s in this time, rounded down.
+    public func whole(_ step: Rational) -> Int64 {
+        let q = self / step
+        let f = q.numerator / q.denominator
+        return (q.numerator < 0 && q.numerator % q.denominator != 0) ? f - 1 : f
+    }
+
+    /// This time moved back to the start of its frame.
+    public func floored(to rate: FrameRate) -> Rational {
+        Rational(whole(rate.frameDuration)) * rate.frameDuration
+    }
+
+    /// This time moved to the nearest frame's start.
+    public func rounded(to rate: FrameRate) -> Rational {
+        (self + rate.frameDuration / Rational(2)).floored(to: rate)
+    }
+
     private static func gcd(_ a: Int64, _ b: Int64) -> Int64 {
         var (a, b) = (a, b)
         while b != 0 { (a, b) = (b, a % b) }

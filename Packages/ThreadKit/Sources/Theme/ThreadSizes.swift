@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Sizes Thread's own views need that Twine's set did not have.
@@ -12,17 +13,45 @@ extension Theme {
     /// Picture size, sound and where the file is.
     public static let mediaWideColumn: CGFloat = 116
 
-    // MARK: Windows
+    // MARK: Stand-ins
 
-    /// The project window's smallest size, and its size when first opened.
-    public static let projectWindowMin = CGSize(width: 860, height: 520)
-    public static let projectWindowStart = CGSize(width: 1180, height: 720)
-    /// The welcome window, shown when no project is open.
-    public static let welcomeSize = CGSize(width: 440, height: 400)
-    /// The welcome window's title, in AA Bridge Slab.
-    public static let welcomeTitle: CGFloat = 40
-    /// The project name in the project window's bar.
-    public static let projectBar: CGFloat = 48
-    /// The status line at the foot of the project window.
-    public static let statusBar: CGFloat = 28
+    // Thread DS has no clip, track header or media tile yet. These hold
+    // the timeline and the media library together until the proposals in
+    // the Thread DS - WIP file (22 December 2026) are approved; then they
+    // become that file's tokens.
+
+    /// A video track's height, and an audio track's (taller, for its
+    /// waveform).
+    public static let videoTrack: CGFloat = 48
+    public static let audioTrack: CGFloat = 56
+    /// The track headers' column, left of the clips.
+    public static let trackHeader: CGFloat = 132
+    /// The ruler above the tracks.
+    public static let ruler: CGFloat = 24
+    /// The line between video and audio tracks.
+    public static let trackDivider: CGFloat = 6
+    /// The timeline's bar above the ruler: timecode, transport, zoom.
+    public static let timelineHead: CGFloat = 40
+    /// How near a clip's edge the pointer must be to trim it.
+    public static let trimReach: CGFloat = 6
+    /// The playhead's line and its head on the ruler.
+    public static let playheadLine: CGFloat = 1
+    public static let playheadHead: CGFloat = 10
+    /// A tile in the media library and its picture's shape.
+    public static let mediaTile: CGFloat = 104
+    public static let mediaTileAspect: CGFloat = 16 / 9
+    /// The media library's width.
+    public static let libraryWidth: CGFloat = 264
+    /// The big timecode in the timeline's bar.
+    public static let timecode = Font.system(size: 15, weight: .medium).monospacedDigit()
+}
+
+/// The type the timeline draws itself with (an AppKit view, which takes
+/// fonts, not SwiftUI's styles): `ThemeFont.label` and friends at the
+/// same sizes.
+@MainActor
+public enum TimelineType {
+    public static let clipName = NSFont.systemFont(ofSize: 11, weight: .medium)
+    public static let trackName = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+    public static let ruler = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
 }

@@ -1,0 +1,141 @@
+import Foundation
+import ThreadModel
+
+/// A change to one sequence, from the timeline, the inspector or a menu.
+public enum SequenceChange: Sendable {
+    /// Clips placed from the media library, overwriting what they land on.
+    case place([PlacedClip])
+    case move(Set<UUID>, by: Rational, videoTracks: Int, audioTracks: Int)
+    case trim(UUID, ClipEdge, by: Rational)
+    case split(Set<UUID>, at: Rational)
+    case remove(Set<UUID>)
+    case detach(Set<UUID>)
+    case link(Set<UUID>)
+    case setFormat(SequenceFormat)
+    case setTrack(TrackKind, Int, TrackSwitch, Bool)
+    case addTrack(TrackKind)
+
+    public var actionName: String {
+        switch self {
+        case .place(let clips): clips.count > 1 && Set(clips.map(\.clip.mediaID)).count > 1 ? "Add Clips" : "Add Clip"
+        case .move: "Move"
+        case .trim: "Trim"
+        case .split: "Split"
+        case .remove(let ids): ids.count == 1 ? "Delete Clip" : "Delete Clips"
+        case .detach: "Detach Audio"
+        case .link: "Link"
+        case .setFormat: "Sequence Settings"
+        case .setTrack(_, _, let s, let on):
+            switch s {
+            case .muted: on ? "Mute Track" : "Unmute Track"
+            case .locked: on ? "Lock Track" : "Unlock Track"
+            case .hidden: on ? "Hide Track" : "Show Track"
+            case .solo: on ? "Solo Track" : "Unsolo Track"
+            }
+        case .addTrack: "Add Track"
+        }
+    }
+
+    func apply(to sequence: inout EditSequence, media: [MediaAsset]) {
+        let rate = sequence.format.frameRate
+        switch self {
+        case .place(let placed):
+            for p in placed {
+                sequence.ensureTracks(p.kind, count: p.track + 1)
+                sequence.put(p.clip, p.kind, track: p.track)
+            }
+        case .move(let ids, let offset, let v, let a):
+            sequence.move(ids, by: offset, videoTracks: v, audioTracks: a)
+        case .trim(let id, let edge, let offset):
+            sequence.trim(id, edge, by: offset, least: rate.frameDuration) { mediaID in
+                media.first { $0.id == mediaID }?.info.duration
+            }
+        case .split(let ids, let time):
+            sequence.split(ids, at: time)
+        case .remove(let ids):
+            sequence.remove(ids)
+        case .detach(let ids):
+            sequence.detach(ids)
+        case .link(let ids):
+            sequence.link(ids)
+        case .setFormat(let format):
+            sequence.format = format
+        case .setTrack(let kind, let index, let what, let on):
+            sequence.withTracks(kind) { tracks in
+                guard tracks.indices.contains(index) else { return }
+                switch what {
+                case .muted: tracks[index].isMuted = on
+                case .locked: tracks[index].isLocked = on
+                case .hidden: tracks[index].isHidden = on
+                case .solo: tracks[index].isSolo = on
+                }
+            }
+        case .addTrack(let kind):
+            sequence.ensureTracks(kind, count: sequence.tracks(kind).count + 1)
+        }
+    }
+}
+
+/// A track's switches in its header.
+public enum TrackSwitch: String, Sendable {
+    case muted, locked, hidden, solo
+}
+
+/// A clip on its way onto a track.
+public struct PlacedClip: Sendable {
+    public var clip: Clip
+    public var kind: TrackKind
+    public var track: Int
+
+    public init(clip: Clip, kind: TrackKind, track: Int) {
+        self.clip = clip
+        self.kind = kind
+        self.track = track
+    }
+}
+
+/// How a file from the media library becomes clips.
+public enum Placement {
+    /// A video with sound becomes a picture clip on `videoTrack` and a sound
+    /// clip on `audioTrack`, linked; a video without sound, its picture
+    /// alone; a sound, a sound clip. The length is the file's, cut to whole
+    /// frames of the sequence. Pictures are not placed yet (they need the
+    /// viewer's own drawing, a later milestone).
+    public static func clips(for asset: MediaAsset, at start: Rational, videoTrack: Int, audioTrack: Int,
+                             rate: FrameRate) -> [PlacedClip] {
+        guard let length = asset.info.duration else { return [] }
+        let duration = length.floored(to: rate)
+        guard duration > .zero else { return [] }
+        let start = start.rounded(to: rate)
+        switch asset.kind {
+        case .video:
+            let sound = asset.info.hasSound
+            let link: UUID? = sound ? UUID() : nil
+            var placed = [PlacedClip(clip: Clip(mediaID: asset.id, start: start, duration: duration, linkID: link),
+                                     kind: .video, track: videoTrack)]
+            if sound {
+                placed.append(PlacedClip(clip: Clip(mediaID: asset.id, start: start, duration: duration, linkID: link),
+                                         kind: .audio, track: audioTrack))
+            }
+            return placed
+        case .audio:
+            return [PlacedClip(clip: Clip(mediaID: asset.id, start: start, duration: duration), kind: .audio, track: audioTrack)]
+        case .image:
+            return []
+        }
+    }
+
+    /// The sequence's format taken from a video, as the first clip placed
+    /// into an empty sequence sets it: its size, its rate and SDR or HDR.
+    public static func format(from asset: MediaAsset, keeping current: SequenceFormat) -> SequenceFormat {
+        guard asset.kind == .video else { return current }
+        var format = current
+        if let w = asset.info.pixelWidth, let h = asset.info.pixelHeight, w > 0, h > 0 {
+            format.width = w
+            format.height = h
+        }
+        if let rate = asset.info.frameRate { format.frameRate = rate }
+        format.dynamicRange = asset.info.colour?.dynamicRange ?? .sdr
+        return format
+    }
+}

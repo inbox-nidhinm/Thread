@@ -1,0 +1,145 @@
+import AppKit
+import SwiftUI
+import ThreadModel
+
+/// A project's editor: its tab in the app's one window (`MainWindow`). It
+/// holds no window of its own (AppKit's documents want a window controller);
+/// its views, kept while the project is open, are put in the window while
+/// its tab shows (`OpenProjects`). The window's controller passes the menus'
+/// commands here.
+final class EditorWindowController: NSWindowController, NSMenuItemValidation {
+    let editor: EditorModel
+    let menus = MenuHost()
+    /// The tab's views, made once and kept while the tab is set aside.
+    let content: NSView
+
+    init(document: ProjectDocument) {
+        editor = document.editor
+        content = NSHostingView(rootView: EditorView(editor: document.editor).environment(menus))
+        super.init(window: nil)
+        shouldCascadeWindows = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    /// AppKit shows a document's windows when it opens, and again when it is
+    /// opened while already open: either way its tab shows.
+    override func showWindow(_ sender: Any?) {
+        guard let document = document as? ProjectDocument else { return }
+        OpenProjects.shared.show(document)
+        MainWindow.window.makeFirstResponder(editor.timelineView)
+    }
+
+    var projectName: String { (document as? ProjectDocument)?.name ?? "" }
+
+    /// Another tab shows: menus close and playback stops.
+    func setAside() {
+        menus.dismiss()
+        editor.isPlaying = false
+    }
+
+    /// The project's tab is closing.
+    func leave() {
+        menus.dismiss()
+        editor.isPlaying = false
+        editor.player?.close()
+        editor.player = nil
+        (document as? ProjectDocument)?.removeWindowController(self)
+    }
+
+    // MARK: Dropped files
+
+    /// Files dropped anywhere but the timeline come into the library.
+    @objc func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppedFiles(sender).isEmpty ? [] : .copy
+    }
+
+    @objc func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = droppedFiles(sender)
+        guard !urls.isEmpty else { return false }
+        editor.importFiles(urls)
+        return true
+    }
+
+    private func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    // MARK: Commands
+
+    @objc func importMedia(_ sender: Any?) { editor.chooseFilesToImport() }
+    @objc func closeTab(_ sender: Any?) { OpenProjects.shared.closeActive() }
+    @objc func showProjectInFinder(_ sender: Any?) {
+        if let url = (document as? ProjectDocument)?.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+
+    @objc func delete(_ sender: Any?) { editor.deleteFocused() }
+    @objc override func selectAll(_ sender: Any?) {
+        switch editor.focus {
+        case .timeline: editor.selection = Set(editor.sequence.allClips.map(\.id))
+        case .library: editor.selectedMedia = Set(editor.project.media.map(\.id))
+        }
+    }
+    @objc func deselectAll(_ sender: Any?) {
+        editor.selection = []
+        editor.selectedMedia = []
+    }
+
+    @objc func splitAtPlayhead(_ sender: Any?) { editor.split(at: editor.playhead) }
+    @objc func detachAudio(_ sender: Any?) { editor.detachAudio(editor.selection) }
+    @objc func linkClips(_ sender: Any?) { editor.link(editor.selection) }
+    @objc func appendToTimeline(_ sender: Any?) { editor.append(Array(editor.selectedMedia)) }
+
+    @objc func pickSelectTool(_ sender: Any?) { editor.tool = .select }
+    @objc func pickBladeTool(_ sender: Any?) { editor.tool = .blade }
+    @objc func toggleSnapping(_ sender: Any?) { editor.snapping.toggle() }
+
+    @objc func togglePlayback(_ sender: Any?) { editor.togglePlay() }
+    @objc func previousFrame(_ sender: Any?) { editor.step(-1) }
+    @objc func nextFrame(_ sender: Any?) { editor.step(1) }
+    @objc func previousEdit(_ sender: Any?) { editor.jumpToEdit(forward: false) }
+    @objc func nextEdit(_ sender: Any?) { editor.jumpToEdit(forward: true) }
+    @objc func goToStart(_ sender: Any?) {
+        editor.isPlaying = false
+        editor.setPlayhead(.zero)
+    }
+    @objc func goToEnd(_ sender: Any?) {
+        editor.isPlaying = false
+        editor.setPlayhead(editor.sequenceEnd)
+    }
+
+    @objc func toggleLibraryPanel(_ sender: Any?) { editor.showLibrary.toggle() }
+    @objc func toggleInspectorPanel(_ sender: Any?) { editor.showInspector.toggle() }
+    @objc func zoomIn(_ sender: Any?) { editor.timelineView?.zoom(by: 2) }
+    @objc func zoomOut(_ sender: Any?) { editor.timelineView?.zoom(by: 0.5) }
+    @objc func zoomToFit(_ sender: Any?) { editor.timelineView?.zoomToFit() }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let sequence = editor.sequence
+        switch item.action {
+        case #selector(importMedia(_:)): return editor.work == nil
+        case #selector(delete(_:)):
+            return editor.focus == .timeline ? !editor.selection.isEmpty : !editor.selectedMedia.isEmpty
+        case #selector(splitAtPlayhead(_:)):
+            let targets = editor.selection.isEmpty ? sequence.clips(at: editor.playhead) : editor.selection
+            return targets.contains { id in sequence.clip(id).map { $0.start < editor.playhead && editor.playhead < $0.end } ?? false }
+        case #selector(detachAudio(_:)): return sequence.hasLinks(editor.selection)
+        case #selector(linkClips(_:)):
+            let kinds = Set(editor.selection.compactMap { sequence.place(of: $0)?.kind })
+            return kinds.count == 2 && !sequence.hasLinks(editor.selection)
+        case #selector(appendToTimeline(_:)):
+            return editor.selectedMedia.contains { editor.asset($0)?.kind != .image }
+        case #selector(pickSelectTool(_:)): item.state = editor.tool == .select ? .on : .off
+        case #selector(pickBladeTool(_:)): item.state = editor.tool == .blade ? .on : .off
+        case #selector(toggleSnapping(_:)): item.state = editor.snapping ? .on : .off
+        case #selector(togglePlayback(_:)):
+            item.title = (editor.isPlaying ? "Pause" : "Play") + "    Space"
+            return !sequence.isEmpty
+        case #selector(toggleLibraryPanel(_:)): item.title = editor.showLibrary ? "Hide Media Library" : "Show Media Library"
+        case #selector(toggleInspectorPanel(_:)): item.title = editor.showInspector ? "Hide Inspector" : "Show Inspector"
+        default: break
+        }
+        return true
+    }
+}

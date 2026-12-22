@@ -1,35 +1,45 @@
 import AppKit
 import ThreadModel
 
-/// Makes new projects on disk at once, each in a folder of its own under
-/// `~/Documents/Thread Projects`, so a project is never unsaved and has a
-/// folder for its copied media from the start.
+/// Makes new projects on disk at once, each in a folder of its own in the
+/// projects folder (`Creations`), so a project is never unsaved and has a
+/// folder for its copied media from the start, then opens it in a tab.
 final class DocumentController: NSDocumentController {
-    static let projectsFolder = URL.documentsDirectory.appending(path: "Thread Projects", directoryHint: .isDirectory)
-
     override func newDocument(_ sender: Any?) {
+        createAndOpenProject(in: nil)
+    }
+
+    /// A new project "Untitled N" in `folder` (a Home folder) or the
+    /// projects folder, opened at once; with `importing`, the Import panel
+    /// follows.
+    func createAndOpenProject(in folder: URL?, importing: Bool = false) {
         do {
-            let url = try Self.makeProject()
-            openDocument(withContentsOf: url, display: true) { _, _, error in
+            let url = try Creations.makeProject(in: folder)
+            openDocument(withContentsOf: url, display: true) { document, _, error in
                 if let error { NSApp.presentError(error) }
+                HomeWindowController.shared.library.refresh()
+                if importing, let document = document as? ProjectDocument {
+                    DispatchQueue.main.async { document.editor.chooseFilesToImport() }
+                }
             }
         } catch {
             NSApp.presentError(error)
         }
     }
 
-    /// Writes an empty project as `Untitled N/Untitled N.thread`, the first
-    /// number whose folder is free, and returns its file.
-    static func makeProject(in parent: URL = projectsFolder, fileManager: FileManager = .default) throws -> URL {
-        try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
-        var number = 1
-        while fileManager.fileExists(atPath: parent.appending(path: "Untitled \(number)").path) { number += 1 }
-        let name = "Untitled \(number)"
-        let folder = parent.appending(path: name, directoryHint: .isDirectory)
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: false)
-        let file = folder.appending(path: "\(name).\(ProjectFormat.fileExtension)", directoryHint: .isDirectory)
-        try fileManager.createDirectory(at: file, withIntermediateDirectories: false)
-        try ProjectFormat.encode(Project()).write(to: file.appending(path: ProjectFormat.projectFileName))
-        return file
+    /// Projects open in the one window: never in a window of their own.
+    override func openDocument(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.init(exportedAs: ProjectFormat.typeIdentifier)]
+        panel.allowsMultipleSelection = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            guard response == .OK else { return }
+            for url in panel.urls {
+                self?.openDocument(withContentsOf: url, display: true) { _, _, error in
+                    if let error { NSApp.presentError(error) }
+                }
+            }
+        }
     }
 }

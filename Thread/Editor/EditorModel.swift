@@ -1,0 +1,340 @@
+import AppKit
+import Observation
+import ThreadEditing
+import ThreadMedia
+import ThreadModel
+import Theme
+
+/// The tools in the tool bar.
+enum Tool: String, CaseIterable {
+    case select, blade
+
+    var icon: Icon {
+        switch self {
+        case .select: .select
+        case .blade: .blade
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .select: "Select"
+        case .blade: "Blade"
+        }
+    }
+
+    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (B).
+    var key: String {
+        switch self {
+        case .select: "V"
+        case .blade: "B"
+        }
+    }
+}
+
+/// One project's editor: what it shows beyond the project itself, and every
+/// change the panels, the timeline and the menus make, each through the
+/// store as an undo step.
+@MainActor
+@Observable
+final class EditorModel {
+    let store: ProjectStore
+    @ObservationIgnored weak var document: ProjectDocument?
+
+    // MARK: Panels
+
+    var showLibrary = true
+    var showInspector = true
+    var timelineHeight: CGFloat = UserDefaults.standard.object(forKey: "timelineHeight") as? CGFloat ?? 300
+    static let timelineHeightRange: ClosedRange<CGFloat> = 180...640
+
+    func saveTimelineHeight() { UserDefaults.standard.set(timelineHeight, forKey: "timelineHeight") }
+
+    /// The media library shows tiles, or a list.
+    var libraryShowsList = UserDefaults.standard.bool(forKey: "libraryShowsList") {
+        didSet { UserDefaults.standard.set(libraryShowsList, forKey: "libraryShowsList") }
+    }
+
+    // MARK: State
+
+    /// Which part of the editor Delete and Select All act on.
+    enum Focus { case library, timeline }
+    var focus: Focus = .timeline
+
+    /// Pictures and waveforms of the media, read in the background.
+    let previews = MediaPreviews()
+    /// The timeline's view, for zooming from the menus.
+    @ObservationIgnored weak var timelineView: TimelineNSView?
+    /// The sequence's player, made with the viewer.
+    @ObservationIgnored var player: SequencePlayer?
+
+    var tool: Tool = .select
+    /// Clips moved and trimmed land on clip edges and the playhead.
+    var snapping = true
+    /// The clips selected on the timeline.
+    var selection = Set<UUID>()
+    /// The files selected in the media library.
+    var selectedMedia = Set<UUID>()
+    /// Where the playhead is, in the sequence.
+    var playhead: Rational = .zero
+    var isPlaying = false
+    /// How wide one second of the timeline is, in points.
+    var pointsPerSecond: CGFloat = 60
+    static let zoomRange: ClosedRange<CGFloat> = 2...1200
+
+    /// What is being done in the background, such as "Importing", or nil.
+    var work: String?
+    /// The last thing worth telling: what was skipped or failed.
+    var notice: String?
+    /// Media whose file cannot be found, worked out after each change.
+    private(set) var missing = Set<UUID>()
+
+    init(store: ProjectStore) {
+        self.store = store
+    }
+
+    var project: Project { store.project }
+    var sequence: EditSequence { project.sequences[0] }
+    var rate: FrameRate { sequence.format.frameRate }
+
+    var placement: MediaPlacement? { document?.fileURL.map { MediaPlacement(projectFile: $0) } }
+
+    var name: String { document?.fileURL?.deletingPathExtension().lastPathComponent ?? document?.displayName ?? "" }
+
+    func asset(_ id: UUID) -> MediaAsset? { project.asset(id) }
+
+    func url(of asset: MediaAsset) -> URL? { placement?.url(for: asset.storage) }
+
+    func refreshMissing() {
+        guard let placement else { return }
+        let media = project.media
+        Task.detached {
+            let gone = Set(media.filter { placement.url(for: $0.storage) == nil }.map(\.id))
+            await MainActor.run { [weak self] in if self?.missing != gone { self?.missing = gone } }
+        }
+    }
+
+    // MARK: Importing
+
+    func chooseFilesToImport() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.prompt = "Import"
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            if response == .OK { self?.importFiles(panel.urls) }
+        }
+    }
+
+    /// Brings files in, then hands the ids of those added to `then`.
+    func importFiles(_ urls: [URL], then: @escaping ([UUID]) -> Void = { _ in }) {
+        guard let placement, work == nil, !urls.isEmpty else { return }
+        let mode = project.settings.mediaFiles
+        let existing = project.media
+        work = mode == .copyIntoProject ? "Copying into the project folder" : "Importing"
+        notice = nil
+        Task {
+            let result = await Task.detached { await MediaImporter.prepare(urls, existing: existing, mode: mode, placement: placement) }.value
+            work = nil
+            if !result.added.isEmpty {
+                store.perform(.addMedia(result.added))
+                selectedMedia = Set(result.added.map(\.id))
+            }
+            then(result.added.map(\.id))
+            notice = Self.describe(alreadyThere: result.alreadyThere, failed: result.failed.map { "\($0.name): \($0.reason)" })
+        }
+    }
+
+    /// Turning copying on copies every file already in the project, then
+    /// records both as one undo step. Turning it off changes nothing on disk.
+    func setMediaFiles(_ mode: MediaFilesMode) {
+        guard mode != project.settings.mediaFiles, work == nil else { return }
+        guard mode == .copyIntoProject, let placement else {
+            store.perform(.setMediaFiles(mode))
+            return
+        }
+        let media = project.media
+        work = "Copying into the project folder"
+        notice = nil
+        Task {
+            let result = await Task.detached { await MediaImporter.collect(media, placement: placement) }.value
+            work = nil
+            store.perform([.setMediaFiles(.copyIntoProject), .updateMedia(result.updated)])
+            notice = Self.describe(alreadyThere: [], failed: result.failed.map { "\($0.name): \($0.reason)" })
+        }
+    }
+
+    func removeMedia(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        store.perform(.removeMedia(Array(ids)))
+        selectedMedia.subtract(ids)
+        selection = selection.filter { sequence.clip($0) != nil }
+    }
+
+    func showInFinder(_ ids: Set<UUID>) {
+        let urls = project.media.filter { ids.contains($0.id) }.compactMap(url(of:))
+        if !urls.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+    }
+
+    static func describe(alreadyThere: [String], failed: [String]) -> String? {
+        var parts: [String] = []
+        if alreadyThere.count == 1 { parts.append("\(alreadyThere[0]) is already in the project.") }
+        if alreadyThere.count > 1 { parts.append("\(alreadyThere.count) files are already in the project.") }
+        if failed.count == 1 { parts.append(failed[0]) }
+        if failed.count > 1 { parts.append("\(failed.count) files could not be imported: \(failed.prefix(3).joined(separator: "; "))\(failed.count > 3 ? "; and more" : "").") }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    // MARK: The timeline
+
+    private func change(_ change: SequenceChange) {
+        store.perform(.sequence(sequence.id, change))
+    }
+
+    /// Places files from the library at `time` on the given tracks: a video
+    /// with sound as a linked picture and sound. The first video placed into
+    /// an empty sequence sets its size, rate and SDR or HDR, in the same
+    /// undo step.
+    func place(_ ids: [UUID], at time: Rational, videoTrack: Int = 0, audioTrack: Int = 0) {
+        var at = max(time, .zero)
+        var format = sequence.format
+        var placed: [PlacedClip] = []
+        let wasEmpty = sequence.isEmpty
+        var skipped: [String] = []
+        for id in ids {
+            guard let asset = asset(id) else { continue }
+            if wasEmpty, placed.isEmpty, asset.kind == .video { format = Placement.format(from: asset, keeping: format) }
+            let clips = Placement.clips(for: asset, at: at, videoTrack: videoTrack, audioTrack: audioTrack, rate: format.frameRate)
+            if clips.isEmpty {
+                skipped.append(asset.name)
+                continue
+            }
+            placed += clips
+            at = clips.map(\.clip.end).max() ?? at
+        }
+        if !skipped.isEmpty {
+            notice = skipped.count == 1 ? "\(skipped[0]) cannot go on the timeline yet: pictures come with the next viewer."
+                : "\(skipped.count) pictures cannot go on the timeline yet."
+        }
+        guard !placed.isEmpty else { return }
+        var commands: [EditorCommand] = []
+        if format != sequence.format { commands.append(.sequence(sequence.id, .setFormat(format))) }
+        commands.append(.sequence(sequence.id, .place(placed)))
+        store.perform(commands)
+        selection = Set(placed.map(\.clip.id))
+    }
+
+    /// Adds the files to the end of the sequence (E, as in Final Cut Pro).
+    func append(_ ids: [UUID]) {
+        place(ids, at: sequence.duration)
+    }
+
+    func moveClips(_ ids: Set<UUID>, by offset: Rational, videoTracks: Int, audioTracks: Int) {
+        guard offset != .zero || videoTracks != 0 || audioTracks != 0 else { return }
+        change(.move(ids, by: offset, videoTracks: videoTracks, audioTracks: audioTracks))
+    }
+
+    func trim(_ id: UUID, _ edge: ClipEdge, by offset: Rational) {
+        guard offset != .zero else { return }
+        change(.trim(id, edge, by: offset))
+    }
+
+    /// The blade, or Split at Playhead: the selected clips, or with none
+    /// selected every clip under the playhead.
+    func split(at time: Rational, clips ids: Set<UUID>? = nil) {
+        let targets = ids ?? (selection.isEmpty ? sequence.clips(at: time) : selection)
+        guard !targets.isEmpty else { return }
+        change(.split(targets, at: time.rounded(to: rate)))
+    }
+
+    func deleteSelection() {
+        guard !selection.isEmpty else { return }
+        change(.remove(selection))
+        selection = []
+    }
+
+    func detachAudio(_ ids: Set<UUID>) {
+        guard sequence.hasLinks(ids) else { return }
+        change(.detach(ids))
+    }
+
+    func link(_ ids: Set<UUID>) {
+        guard ids.count > 1 else { return }
+        change(.link(ids))
+    }
+
+    func setTrack(_ kind: TrackKind, _ index: Int, _ what: TrackSwitch, _ on: Bool) {
+        change(.setTrack(kind, index, what, on))
+    }
+
+    func addTrack(_ kind: TrackKind) { change(.addTrack(kind)) }
+
+    func setFormat(_ format: SequenceFormat) {
+        guard format != sequence.format else { return }
+        change(.setFormat(format))
+    }
+
+    /// Selecting a clip selects those linked to it, as both editors do.
+    func select(_ id: UUID?, adding: Bool = false) {
+        guard let id else {
+            if !adding { selection = [] }
+            return
+        }
+        let group = sequence.withLinked([id])
+        if adding {
+            if selection.contains(id) { selection.subtract(group) } else { selection.formUnion(group) }
+        } else if !selection.contains(id) {
+            selection = group
+        }
+    }
+
+    // MARK: The playhead
+
+    var sequenceEnd: Rational { sequence.duration }
+
+    func setPlayhead(_ time: Rational) {
+        playhead = min(max(time, .zero), max(sequenceEnd, .zero)).floored(to: rate)
+    }
+
+    func step(_ frames: Int64) {
+        isPlaying = false
+        setPlayhead(playhead + Rational(frames) * rate.frameDuration)
+    }
+
+    func togglePlay() {
+        guard !sequence.isEmpty else { return }
+        isPlaying.toggle()
+    }
+
+    /// The playhead to the next or previous clip edge on any track.
+    func jumpToEdit(forward: Bool) {
+        isPlaying = false
+        let edges = Set(sequence.allClips.flatMap { [$0.start, $0.end] }).sorted()
+        if forward {
+            if let next = edges.first(where: { $0 > playhead }) { setPlayhead(next) }
+        } else if let previous = edges.last(where: { $0 < playhead }) {
+            setPlayhead(previous)
+        }
+    }
+
+    /// Delete from the Edit menu or the key: clips on the timeline, or
+    /// files in the library (and their clips, after asking).
+    func deleteFocused() {
+        switch focus {
+        case .timeline: deleteSelection()
+        case .library: removeMediaAsking(selectedMedia)
+        }
+    }
+
+    func removeMediaAsking(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let used = sequence.allClips.filter { ids.contains($0.mediaID) }.count
+        guard used > 0 else { return removeMedia(ids) }
+        let what = ids.count == 1 ? "This file is" : "These files are"
+        Dialog.ask("Remove from the project?", "\(what) used in \(used) clip\(used == 1 ? "" : "s") on the timeline, which will go too. The files stay where they are on disk.", [
+            .init(title: "Cancel", isCancel: true) {},
+            .init(title: "Remove", kind: .danger, isDefault: true) { [weak self] in self?.removeMedia(ids) },
+        ])
+    }
+}

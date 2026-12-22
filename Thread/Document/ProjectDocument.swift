@@ -25,8 +25,51 @@ final class ProjectDocument: NSDocument {
     /// grows large enough to need it.
     nonisolated override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { false }
 
+    /// The editor's state beyond the project: panels, selection, playhead.
+    private(set) lazy var editor: EditorModel = {
+        let model = EditorModel(store: store)
+        model.document = self
+        return model
+    }()
+
     override func makeWindowControllers() {
-        addWindowController(ProjectWindowController(document: self))
+        addWindowController(EditorWindowController(document: self))
+        editor.refreshMissing()
+    }
+
+    /// The project's name, as the home screen and the tab show it.
+    var name: String {
+        fileURL?.deletingPathExtension().lastPathComponent ?? displayName
+    }
+
+    /// Saves whatever is not saved yet, then closes and runs `then`. If the
+    /// save fails, asks whether to close anyway.
+    func closeAfterSaving(then: @escaping () -> Void) {
+        guard hasUnautosavedChanges || isDocumentEdited else {
+            close()
+            return then()
+        }
+        autosave(withImplicitCancellability: false) { [weak self] error in
+            MainActor.assumeIsolated {
+                guard let self else { return then() }
+                guard let error else {
+                    self.close()
+                    return then()
+                }
+                let nsError = error as NSError
+                let reason = [nsError.localizedDescription, nsError.localizedFailureReason].compactMap { $0 }.joined(separator: " ")
+                Dialog.ask("\u{201C}\(self.name)\u{201D} couldn't be saved.", reason, [
+                    .init(title: "Close Without Saving", kind: .danger) { [weak self] in
+                        self?.close()
+                        then()
+                    },
+                    .init(title: "Try Again", kind: .primary, isDefault: true) { [weak self] in
+                        guard let self else { return then() }
+                        self.closeAfterSaving(then: then)
+                    },
+                ])
+            }
+        }
     }
 
     nonisolated override func read(from fileWrapper: FileWrapper, ofType typeName: String) throws {
@@ -58,8 +101,9 @@ final class ProjectDocument: NSDocument {
         return package
     }
 
-    override func close() {
-        super.close()
-        DispatchQueue.main.async { WelcomeWindowController.showIfNothingOpen() }
+    /// Errors show as sheets on the one window, where captures see them.
+    override func presentError(_ error: Error) -> Bool {
+        presentError(error, modalFor: MainWindow.window, delegate: nil, didPresent: nil, contextInfo: nil)
+        return false
     }
 }

@@ -13,6 +13,8 @@ public enum ProjectFormat {
     /// written must stay readable.
     public static let currentVersion = 1
     public static let projectFileName = "project.json"
+    /// A picture of the project for the home screen, written beside it.
+    public static let thumbnailFileName = "thumbnail.png"
     public static let fileExtension = "thread"
     public static let typeIdentifier = "com.nidhin.thread.project"
 

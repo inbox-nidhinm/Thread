@@ -2,23 +2,24 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        Cursors.useAppArrowEverywhere()
         NSApp.mainMenu = MainMenu.build()
     }
 
+    /// The one window opens on Home. A project double-clicked in the Finder
+    /// arrives around now and opens in its own tab beside it.
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // A project double-clicked in the Finder arrives around now. Waiting a
-        // turn lets it open first, so the welcome window shows only if
-        // nothing did.
-        DispatchQueue.main.async { WelcomeWindowController.showIfNothingOpen() }
+        if !MainWindowController.shared.hasContent { OpenProjects.shared.showHome() }
     }
 
-    /// No untitled project at launch: the welcome window is where one starts.
+    /// No untitled project at launch: Home is where one starts.
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { WelcomeWindowController.showIfNothingOpen() }
+        if !flag { MainWindowController.shared.showWindow(nil) }
         return true
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    /// The window is the app: closing it quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

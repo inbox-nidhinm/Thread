@@ -9,6 +9,8 @@ enum MainMenu {
         bar.addItem(submenu(appMenu()))
         bar.addItem(submenu(fileMenu()))
         bar.addItem(submenu(editMenu()))
+        bar.addItem(submenu(clipMenu()))
+        bar.addItem(submenu(playbackMenu()))
         bar.addItem(submenu(viewMenu()))
         let window = windowMenu()
         bar.addItem(submenu(window))
@@ -59,10 +61,11 @@ enum MainMenu {
         recentItem.submenu = recent
         menu.addItem(recentItem)
         menu.addItem(.separator())
-        menu.addItem(item("Import Media…", #selector(ProjectWindowController.importMedia(_:)), "i"))
+        menu.addItem(item("Import Media…", #selector(EditorWindowController.importMedia(_:)), "i"))
         menu.addItem(.separator())
-        menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))
-        menu.addItem(item("Show in Finder", #selector(ProjectWindowController.showProjectInFinder(_:)), "r", [.command, .option]))
+        menu.addItem(item("Close Tab", #selector(EditorWindowController.closeTab(_:)), "w"))
+        menu.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
+        menu.addItem(item("Show Project in Finder", #selector(EditorWindowController.showProjectInFinder(_:)), "r", [.command, .option]))
         return menu
     }
 
@@ -76,11 +79,49 @@ enum MainMenu {
         menu.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
         menu.addItem(item("Delete", #selector(NSText.delete(_:))))
         menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
+        menu.addItem(item("Deselect All", #selector(EditorWindowController.deselectAll(_:)), "a", [.command, .shift]))
+        return menu
+    }
+
+    /// The timeline's edits. Single keys (V, B, N, E) are the timeline's
+    /// own, shown in the titles as Twine shows its tool keys.
+    private static func clipMenu() -> NSMenu {
+        let menu = NSMenu(title: "Clip")
+        menu.addItem(item("Select Tool    V", #selector(EditorWindowController.pickSelectTool(_:))))
+        menu.addItem(item("Blade Tool    B", #selector(EditorWindowController.pickBladeTool(_:))))
+        menu.addItem(item("Snapping    N", #selector(EditorWindowController.toggleSnapping(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("Append to Timeline    E", #selector(EditorWindowController.appendToTimeline(_:))))
+        menu.addItem(item("Split at Playhead", #selector(EditorWindowController.splitAtPlayhead(_:)), "b"))
+        menu.addItem(.separator())
+        menu.addItem(item("Detach Audio", #selector(EditorWindowController.detachAudio(_:)), "s", [.control, .shift]))
+        menu.addItem(item("Link", #selector(EditorWindowController.linkClips(_:)), "l"))
+        return menu
+    }
+
+    private static func playbackMenu() -> NSMenu {
+        let menu = NSMenu(title: "Playback")
+        menu.addItem(item("Play    Space", #selector(EditorWindowController.togglePlayback(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("Previous Frame    ←", #selector(EditorWindowController.previousFrame(_:))))
+        menu.addItem(item("Next Frame    →", #selector(EditorWindowController.nextFrame(_:))))
+        menu.addItem(item("Previous Edit    ↑", #selector(EditorWindowController.previousEdit(_:))))
+        menu.addItem(item("Next Edit    ↓", #selector(EditorWindowController.nextEdit(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("Go to Start    Home", #selector(EditorWindowController.goToStart(_:))))
+        menu.addItem(item("Go to End    End", #selector(EditorWindowController.goToEnd(_:))))
         return menu
     }
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "View")
+        menu.addItem(item("Hide Media Library", #selector(EditorWindowController.toggleLibraryPanel(_:)), "1", [.command, .option]))
+        menu.addItem(item("Hide Inspector", #selector(EditorWindowController.toggleInspectorPanel(_:)), "2", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(item("Zoom In", #selector(EditorWindowController.zoomIn(_:)), "="))
+        menu.addItem(item("Zoom Out", #selector(EditorWindowController.zoomOut(_:)), "-"))
+        menu.addItem(item("Zoom to Fit    ⇧Z", #selector(EditorWindowController.zoomToFit(_:))))
+        menu.addItem(.separator())
         menu.addItem(item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
         return menu
     }

@@ -1,0 +1,883 @@
+import AppKit
+import SwiftUI
+import Theme
+import ThreadEditing
+import ThreadModel
+
+/// The timeline: track headers down the left, the ruler along the top, and
+/// the clips, drawn in one AppKit view so a long sequence stays quick.
+///
+/// Video tracks are stacked above the line in the middle, V1 nearest it, and
+/// audio tracks below, A1 nearest it, as in Premiere Pro. A video's picture
+/// and its sound go in linked (`Clip.linkID`): they select, move, trim, cut
+/// and delete together until Detach Audio parts them.
+///
+/// While a clip is dragged or trimmed, the change is worked out on a copy of
+/// the sequence by the same rules the store uses (`SequenceEditing`) and
+/// drawn from that, so what shows is what lands; it goes to the store as one
+/// undo step on release.
+@MainActor
+final class TimelineNSView: NSView {
+    let editor: EditorModel
+    let menus: MenuHost
+
+    /// The time at the clips' left edge, in seconds.
+    private var leftTime: Double = 0
+    /// How far the tracks are scrolled up, in points.
+    private var scrollY: CGFloat = 0
+
+    /// What a press and drag is doing.
+    private enum Drag {
+        case scrub
+        case move(grabbed: UUID, kind: TrackKind, track: Int, ids: Set<UUID>, start: NSPoint, startTime: Rational)
+        case trim(UUID, ClipEdge, start: NSPoint)
+        case marquee(start: NSPoint, adding: Bool, before: Set<UUID>)
+    }
+    private var drag: Drag?
+    /// The sequence as the drag would leave it.
+    private var preview: EditSequence?
+    /// The edge a drag snapped to, drawn as a line.
+    private var snappedAt: Rational?
+    private var marquee: NSRect?
+    /// Where the pointer is, for the blade's line.
+    private var hoverPoint: NSPoint?
+    /// What a drop from the media library would place, drawn as clips.
+    private var dropPreview: EditSequence?
+
+    init(editor: EditorModel, menus: MenuHost) {
+        self.editor = editor
+        self.menus = menus
+        super.init(frame: .zero)
+        registerForDraggedTypes([.string, .fileURL])
+        follow()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not built from a nib") }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    /// A press on the timeline of a window in the background acts at once.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let window = window as? ChromelessWindow {
+            window.preferredResponder = self
+            window.makeFirstResponder(self)
+        }
+        updateTrackingAreas()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect, .cursorUpdate],
+                                       owner: self, userInfo: nil))
+    }
+
+    // MARK: Following the editor
+
+    /// Draws again whenever anything it shows changes.
+    private func follow() {
+        withObservationTracking {
+            _ = editor.sequence
+            _ = editor.selection
+            _ = editor.playhead
+            _ = editor.pointsPerSecond
+            _ = editor.tool
+            _ = editor.snapping
+            _ = editor.previews.generation
+            _ = editor.missing
+            _ = editor.project.media
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.keepPlayheadInView()
+                self.needsDisplay = true
+                self.follow()
+            }
+        }
+    }
+
+    /// While playing, the view turns a page when the playhead reaches its
+    /// right edge, as both editors do.
+    private func keepPlayheadInView() {
+        guard editor.isPlaying, drag == nil else { return }
+        let x = self.x(editor.playhead)
+        if x > bounds.maxX - Theme.space8 || x < clipsLeft {
+            leftTime = max(0, editor.playhead.seconds - 0.05 * Double(clipsWidth / pps))
+        }
+    }
+
+    // MARK: Geometry
+
+    private var sequence: EditSequence { preview ?? dropPreview ?? editor.sequence }
+    private var pps: CGFloat { editor.pointsPerSecond }
+    private var rate: FrameRate { editor.rate }
+    private var clipsLeft: CGFloat { Theme.trackHeader }
+    private var clipsWidth: CGFloat { max(bounds.width - clipsLeft, 1) }
+
+    func x(_ time: Rational) -> CGFloat { clipsLeft + CGFloat(time.seconds - leftTime) * pps }
+
+    /// The frame nearest to a point's x.
+    private func time(atX x: CGFloat) -> Rational {
+        let seconds = max(0, leftTime + Double((x - clipsLeft) / pps))
+        return frames(seconds)
+    }
+
+    /// A length of time in whole frames, rounded.
+    private func frames(_ seconds: Double) -> Rational {
+        let count = (seconds * rate.perSecond.seconds).rounded()
+        return Rational(Int64(count)) * rate.frameDuration
+    }
+
+    struct Row {
+        let kind: TrackKind
+        let index: Int
+        let rect: NSRect
+    }
+
+    /// Every track's row, top to bottom: video from the highest down to V1,
+    /// then audio from A1 down.
+    private func rows(for sequence: EditSequence? = nil) -> [Row] {
+        let sequence = sequence ?? self.sequence
+        var rows: [Row] = []
+        var y = Theme.ruler - scrollY
+        for i in sequence.videoTracks.indices.reversed() {
+            rows.append(Row(kind: .video, index: i, rect: NSRect(x: 0, y: y, width: bounds.width, height: Theme.videoTrack)))
+            y += Theme.videoTrack
+        }
+        y += Theme.trackDivider
+        for i in sequence.audioTracks.indices {
+            rows.append(Row(kind: .audio, index: i, rect: NSRect(x: 0, y: y, width: bounds.width, height: Theme.audioTrack)))
+            y += Theme.audioTrack
+        }
+        return rows
+    }
+
+    private var dividerY: CGFloat {
+        Theme.ruler - scrollY + CGFloat(sequence.videoTracks.count) * Theme.videoTrack
+    }
+
+    private var contentHeight: CGFloat {
+        CGFloat(sequence.videoTracks.count) * Theme.videoTrack + Theme.trackDivider
+            + CGFloat(sequence.audioTracks.count) * Theme.audioTrack + Theme.audioTrack
+    }
+
+    private func row(at point: NSPoint) -> Row? {
+        rows().first { $0.rect.minY <= point.y && point.y < $0.rect.maxY }
+    }
+
+    /// The nearest track of `kind` to a point's height: above the video
+    /// tracks is the highest, below V1 is V1, and the same for audio.
+    private func track(_ kind: TrackKind, nearestTo y: CGFloat) -> Int {
+        let candidates = rows().filter { $0.kind == kind }
+        guard let first = candidates.first else { return 0 }
+        if let hit = candidates.first(where: { $0.rect.minY <= y && y < $0.rect.maxY }) { return hit.index }
+        let top = candidates.map(\.rect.minY).min() ?? 0
+        if y < top { return kind == .video ? candidates.map(\.index).max() ?? 0 : first.index }
+        return kind == .video ? 0 : candidates.map(\.index).max() ?? 0
+    }
+
+    private func rect(of clip: Clip, in row: Row) -> NSRect {
+        let left = x(clip.start), right = x(clip.end)
+        return NSRect(x: left, y: row.rect.minY + Theme.space2, width: max(right - left, 1),
+                      height: row.rect.height - Theme.space2 * 2)
+    }
+
+    private func clip(at point: NSPoint) -> (Clip, Row)? {
+        guard point.x >= clipsLeft, let row = row(at: point) else { return nil }
+        let track = sequence.tracks(row.kind)[row.index]
+        let t = leftTime + Double((point.x - clipsLeft) / pps)
+        guard let clip = track.clips.first(where: { $0.start.seconds <= t && t < $0.end.seconds }) else { return nil }
+        return (clip, row)
+    }
+
+    /// The clip edge a press would trim, within `Theme.trimReach`.
+    private func edge(at point: NSPoint) -> (Clip, ClipEdge)? {
+        guard point.x >= clipsLeft, let row = row(at: point) else { return nil }
+        for clip in sequence.tracks(row.kind)[row.index].clips {
+            let r = rect(of: clip, in: row)
+            let reach = min(Theme.trimReach, r.width / 3)
+            if abs(point.x - r.minX) <= reach { return (clip, .start) }
+            if abs(point.x - r.maxX) <= reach { return (clip, .end) }
+        }
+        return nil
+    }
+
+    /// Where on the view a clip is, at `time` (its middle when nil), as a
+    /// press would find it.
+    func point(in clipID: UUID, at time: Rational? = nil) -> NSPoint? {
+        guard let place = sequence.place(of: clipID), let row = rows().first(where: { $0.kind == place.kind && $0.index == place.track }),
+              let clip = sequence.clip(clipID) else { return nil }
+        let r = rect(of: clip, in: row)
+        return NSPoint(x: time.map { x($0) } ?? r.midX, y: r.midY)
+    }
+
+    // MARK: Drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let sequence = self.sequence
+        let rows = rows(for: sequence)
+
+        // The lanes, and past the sequence's end shaded.
+        color(Theme.surfaceGround).setFill()
+        NSRect(x: clipsLeft, y: Theme.ruler, width: clipsWidth, height: bounds.height).fill()
+        let end = x(sequence.duration)
+        if end < bounds.maxX {
+            color(Theme.pastTheEnd).setFill()
+            NSRect(x: max(end, clipsLeft), y: Theme.ruler, width: bounds.maxX - max(end, clipsLeft), height: bounds.height).fill()
+        }
+        for row in rows {
+            color(Theme.borderHairline).setFill()
+            NSRect(x: clipsLeft, y: row.rect.maxY - Theme.hairline, width: clipsWidth, height: Theme.hairline).fill()
+        }
+        // The line between video and audio.
+        color(Theme.surfaceSunken).setFill()
+        let divider = NSRect(x: 0, y: dividerY, width: bounds.width, height: Theme.trackDivider)
+        divider.fill()
+        color(Theme.borderControl).setFill()
+        NSRect(x: 0, y: divider.minY, width: bounds.width, height: Theme.hairline).fill()
+        NSRect(x: 0, y: divider.maxY - Theme.hairline, width: bounds.width, height: Theme.hairline).fill()
+
+        // The clips.
+        context.saveGState()
+        context.clip(to: NSRect(x: clipsLeft, y: Theme.ruler, width: clipsWidth, height: bounds.height))
+        let visibleStart = leftTime, visibleEnd = leftTime + Double(clipsWidth / pps)
+        for row in rows where row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
+            let track = sequence.tracks(row.kind)[row.index]
+            for clip in track.clips where clip.end.seconds > visibleStart && clip.start.seconds < visibleEnd {
+                drawClip(clip, in: row, track: track, context: context)
+            }
+        }
+        if let marquee {
+            color(Theme.fillHighlight).setFill()
+            marquee.fill()
+            color(Theme.borderFocus).setStroke()
+            let path = NSBezierPath(rect: marquee.insetBy(dx: Theme.hairline / 2, dy: Theme.hairline / 2))
+            path.lineWidth = Theme.hairline
+            path.stroke()
+        }
+        if let snappedAt {
+            color(Theme.guide).setFill()
+            NSRect(x: x(snappedAt) - Theme.hairline / 2, y: Theme.ruler, width: Theme.hairline, height: bounds.height).fill()
+        }
+        // The blade's line under the pointer.
+        if editor.tool == .blade, drag == nil, let hoverPoint, hoverPoint.x >= clipsLeft, hoverPoint.y >= Theme.ruler {
+            let t = time(atX: hoverPoint.x)
+            color(Theme.inkPrimary).setFill()
+            NSRect(x: x(t) - Theme.hairline / 2, y: Theme.ruler, width: Theme.hairline, height: bounds.height).fill()
+        }
+        context.restoreGState()
+
+        drawHeaders(rows: rows, sequence: sequence)
+        drawRuler(context: context)
+        drawPlayhead()
+    }
+
+    private func drawClip(_ clip: Clip, in row: Row, track: Track, context: CGContext) {
+        let r = rect(of: clip, in: row)
+        let selected = editor.selection.contains(clip.id)
+        let missing = editor.missing.contains(clip.mediaID)
+        let asset = editor.asset(clip.mediaID)
+        let dimmed = track.isHidden || track.isMuted
+
+        let shape = NSBezierPath(roundedRect: r, xRadius: Theme.radiusBar, yRadius: Theme.radiusBar)
+        let fill: Color = missing ? Theme.fillDangerHighlight
+            : selected ? Theme.timelineBarSelected
+            : row.kind == .video ? Theme.timelineBar : Theme.fillHighlightStrong
+        // A hidden or muted track's clips are drawn at half strength.
+        context.saveGState()
+        if dimmed { context.setAlpha(0.5) }
+        color(fill).setFill()
+        shape.fill()
+
+        context.saveGState()
+        shape.addClip()
+        var textLeft = r.minX + Theme.space6
+        if !missing, let asset, let url = editor.url(of: asset) {
+            switch row.kind {
+            case .video:
+                // The clip's first frame at its head, as Premiere Pro shows.
+                if let picture = editor.previews.picture(url, kind: asset.kind, at: clip.sourceStart) {
+                    let h = r.height
+                    let w = min(h * CGFloat(picture.width) / CGFloat(max(picture.height, 1)), r.width)
+                    let box = NSRect(x: r.minX, y: r.minY, width: w, height: h)
+                    context.saveGState()
+                    // Flipped view: draw the picture the right way up.
+                    context.translateBy(x: 0, y: box.maxY + box.minY)
+                    context.scaleBy(x: 1, y: -1)
+                    context.draw(picture, in: box)
+                    context.restoreGState()
+                    textLeft = box.maxX + Theme.space6
+                }
+            case .audio:
+                if let wave = editor.previews.waveform(url) {
+                    drawWaveform(wave, clip: clip, in: r, selected: selected)
+                }
+            }
+        }
+        // The name, along the clip's top.
+        if r.width > Theme.space20 {
+            let name = (asset?.name ?? "Missing") as NSString
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: TimelineType.clipName,
+                .foregroundColor: color(missing ? Theme.inkDanger : Theme.inkPrimary),
+            ]
+            let size = name.size(withAttributes: attributes)
+            let box = NSRect(x: textLeft, y: r.minY + Theme.space4, width: max(r.maxX - textLeft - Theme.space4, 0), height: size.height)
+            if box.width > Theme.space8 {
+                name.draw(with: box, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: attributes)
+            }
+        }
+        context.restoreGState()
+
+        // A clip parted from its sound, or one that never had it, shows
+        // nothing more; a linked clip's outline is drawn when selected.
+        if selected {
+            color(Theme.borderFocus).setStroke()
+            let outline = NSBezierPath(roundedRect: r.insetBy(dx: Theme.hairline / 2, dy: Theme.hairline / 2),
+                                       xRadius: Theme.radiusBar, yRadius: Theme.radiusBar)
+            outline.lineWidth = Theme.line
+            outline.stroke()
+        } else {
+            color(Theme.borderHairline).setStroke()
+            let outline = NSBezierPath(roundedRect: r.insetBy(dx: Theme.hairline / 2, dy: Theme.hairline / 2),
+                                       xRadius: Theme.radiusBar, yRadius: Theme.radiusBar)
+            outline.lineWidth = Theme.hairline
+            outline.stroke()
+        }
+        context.restoreGState()
+    }
+
+    /// The sound's peaks, mirrored about the clip's middle, a bar every
+    /// point and a half, under its name.
+    private func drawWaveform(_ wave: MediaPreviews.Waveform, clip: Clip, in r: NSRect, selected: Bool) {
+        let top = r.minY + Theme.space16
+        let mid = (top + r.maxY) / 2
+        let half = (r.maxY - top) / 2 - Theme.space2
+        guard half > 1 else { return }
+        let perPoint = Double(MediaPreviews.Waveform.perSecond) / Double(pps)
+        let from = max(r.minX, clipsLeft), to = min(r.maxX, bounds.maxX)
+        guard to > from else { return }
+        let path = CGMutablePath()
+        var px = from
+        while px < to {
+            let offset = Double(px - r.minX) / Double(pps)
+            let i0 = Int((clip.sourceStart.seconds + offset) * Double(MediaPreviews.Waveform.perSecond))
+            let i1 = max(i0 + 1, i0 + Int(perPoint.rounded(.up)))
+            var peak: Float = 0
+            if i0 < wave.peaks.count {
+                for i in max(i0, 0)..<min(i1, wave.peaks.count) { peak = max(peak, wave.peaks[i]) }
+            }
+            // On a decibel scale from -60 dB, as editors draw sound, so quiet
+            // speech still shows its shape.
+            let level = peak > 0 ? max(0, (20 * log10(Double(peak)) + 60) / 60) : 0
+            let h = max(CGFloat(level) * half, Theme.hairline / 2)
+            path.addRect(CGRect(x: px, y: mid - h, width: Theme.hairline * 2, height: h * 2))
+            px += Theme.line + Theme.hairline
+        }
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.addPath(path)
+        context.setFillColor(color(selected ? Theme.inkPrimary : Theme.inkSecondary).cgColor)
+        context.fillPath()
+    }
+
+    private func drawHeaders(rows: [Row], sequence: EditSequence) {
+        color(Theme.surfaceSunken).setFill()
+        NSRect(x: 0, y: Theme.ruler, width: clipsLeft, height: bounds.height).fill()
+        let nameAttributes: [NSAttributedString.Key: Any] = [.font: TimelineType.trackName, .foregroundColor: color(Theme.inkPrimary)]
+        for row in rows where row.rect.maxY > Theme.ruler {
+            let track = sequence.tracks(row.kind)[row.index]
+            let name = track.name as NSString
+            let size = name.size(withAttributes: nameAttributes)
+            name.draw(at: NSPoint(x: Theme.space12, y: row.rect.midY - size.height / 2), withAttributes: nameAttributes)
+            for (icon, on, box) in switches(of: track, kind: row.kind, in: row.rect) {
+                let tint = on ? Theme.inkAccent : Theme.inkTertiary
+                drawIcon(icon, in: box.insetBy(dx: (box.width - Theme.iconRow) / 2, dy: (box.height - Theme.iconRow) / 2), color: tint)
+            }
+            color(Theme.borderHairline).setFill()
+            NSRect(x: 0, y: row.rect.maxY - Theme.hairline, width: clipsLeft, height: Theme.hairline).fill()
+        }
+        color(Theme.borderHairline).setFill()
+        NSRect(x: clipsLeft - Theme.hairline, y: Theme.ruler, width: Theme.hairline, height: bounds.height).fill()
+    }
+
+    /// A track header's switches, right to left: lock, then hide for video,
+    /// mute and solo for audio.
+    private func switches(of track: Track, kind: TrackKind, in rect: NSRect) -> [(Icon, Bool, NSRect)] {
+        let side = Theme.transportButton
+        var right = clipsLeft - Theme.space6
+        func next() -> NSRect {
+            right -= side
+            return NSRect(x: right, y: rect.midY - side / 2, width: side, height: side)
+        }
+        var items: [(Icon, Bool, NSRect)] = [(track.isLocked ? .lock : .unlock, track.isLocked, next())]
+        switch kind {
+        case .video:
+            items.append((track.isHidden ? .eyeSlash : .eye, track.isHidden, next()))
+        case .audio:
+            items.append((.solo, track.isSolo, next()))
+            items.append((track.isMuted ? .speakerOff : .speaker, track.isMuted, next()))
+        }
+        return items
+    }
+
+    private func drawIcon(_ icon: Icon, in rect: NSRect, color tint: Color) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let path = IconShape(icon: icon).path(in: rect).cgPath
+        context.addPath(path)
+        context.setFillColor(color(tint).cgColor)
+        context.fillPath()
+    }
+
+    /// Tick marks and timecodes, at a step that leaves room for each label.
+    private func drawRuler(context: CGContext) {
+        color(Theme.surfaceSunken).setFill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: Theme.ruler).fill()
+        color(Theme.borderHairline).setFill()
+        NSRect(x: 0, y: Theme.ruler - Theme.hairline, width: bounds.width, height: Theme.hairline).fill()
+
+        let frame = rate.frameDuration.seconds
+        let steps: [Double] = [frame, frame * 2, frame * 5, frame * 10, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
+        let labelWidth: CGFloat = Theme.space44 * 2
+        let step = steps.first { CGFloat($0) * pps >= labelWidth } ?? 3600
+        let minor = step >= 1 ? step / 5 : max(frame, step / 5)
+        let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.ruler, .foregroundColor: color(Theme.inkSecondary)]
+
+        context.saveGState()
+        context.clip(to: NSRect(x: clipsLeft, y: 0, width: clipsWidth, height: Theme.ruler))
+        let visibleEnd = leftTime + Double(clipsWidth / pps)
+        var t = (leftTime / minor).rounded(.down) * minor
+        color(Theme.borderControl).setFill()
+        while t <= visibleEnd {
+            let px = clipsLeft + CGFloat(t - leftTime) * pps
+            let isMajor = abs((t / step).rounded() * step - t) < frame / 4
+            let h: CGFloat = isMajor ? Theme.space8 : Theme.space4
+            NSRect(x: px, y: Theme.ruler - h, width: Theme.hairline, height: h).fill()
+            if isMajor {
+                let label = Timecode.string(frames(t), rate: rate) as NSString
+                label.draw(at: NSPoint(x: px + Theme.space4, y: Theme.space3), withAttributes: attributes)
+                color(Theme.borderControl).setFill()
+            }
+            t += minor
+        }
+        context.restoreGState()
+    }
+
+    private func drawPlayhead() {
+        let px = x(editor.playhead)
+        guard px >= clipsLeft - 1, px <= bounds.maxX + 1 else { return }
+        color(Theme.inkAccent).setFill()
+        NSRect(x: px - Theme.playheadLine / 2, y: 0, width: Theme.playheadLine, height: bounds.height).fill()
+        let head = NSBezierPath()
+        let w = Theme.playheadHead
+        head.move(to: NSPoint(x: px - w / 2, y: 0))
+        head.line(to: NSPoint(x: px + w / 2, y: 0))
+        head.line(to: NSPoint(x: px + w / 2, y: Theme.ruler - w))
+        head.line(to: NSPoint(x: px, y: Theme.ruler - w / 2))
+        head.line(to: NSPoint(x: px - w / 2, y: Theme.ruler - w))
+        head.close()
+        head.fill()
+    }
+
+    private func color(_ c: Color) -> NSColor { NSColor(c) }
+
+    // MARK: Pointer
+
+    override func cursorUpdate(with event: NSEvent) { setCursor(at: convert(event.locationInWindow, from: nil)) }
+
+    override func mouseMoved(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        setCursor(at: p)
+        if editor.tool == .blade {
+            hoverPoint = p
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoverPoint = nil
+        if editor.tool == .blade { needsDisplay = true }
+    }
+
+    private func setCursor(at p: NSPoint) {
+        if p.x >= clipsLeft, p.y >= Theme.ruler {
+            if editor.tool == .blade {
+                NSCursor.crosshair.set()
+                return
+            }
+            if edge(at: p) != nil {
+                NSCursor.resizeLeftRight.set()
+                return
+            }
+        }
+        Cursors.arrow.set()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        editor.focus = .timeline
+        let p = convert(event.locationInWindow, from: nil)
+        let adding = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
+
+        if p.y < Theme.ruler, p.x >= clipsLeft {
+            drag = .scrub
+            if editor.isPlaying { editor.isPlaying = false }
+            editor.setPlayhead(time(atX: p.x))
+            return
+        }
+        if p.x < clipsLeft {
+            pressHeader(at: p)
+            return
+        }
+        if editor.tool == .blade {
+            if let (clip, _) = clip(at: p) {
+                editor.split(at: snapped(time(atX: p.x)), clips: [clip.id])
+            }
+            return
+        }
+        if let (clip, edge) = edge(at: p), !adding {
+            editor.select(clip.id)
+            drag = .trim(clip.id, edge, start: p)
+            return
+        }
+        if let (clip, row) = clip(at: p) {
+            editor.select(clip.id, adding: adding)
+            guard editor.selection.contains(clip.id) else { return }
+            drag = .move(grabbed: clip.id, kind: row.kind, track: row.index, ids: editor.selection, start: p, startTime: clip.start)
+            return
+        }
+        drag = .marquee(start: p, adding: adding, before: adding ? editor.selection : [])
+        if !adding { editor.selection = [] }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        guard let drag else { return }
+        autoscroll(with: event)
+        switch drag {
+        case .scrub:
+            editor.setPlayhead(time(atX: p.x))
+        case .move(_, let kind, let track, let ids, let start, _):
+            var offset = frames(Double((p.x - start.x) / pps))
+            // Snap the moving clips' edges to the others' and the playhead.
+            let moving = editor.sequence.withLinked(ids)
+            let edges = editor.sequence.allClips.filter { moving.contains($0.id) }.flatMap { [$0.start, $0.end] }
+            snappedAt = nil
+            if let snap = snap(edges.map { $0 + offset }, excluding: moving) {
+                offset = offset + snap.shift
+                snappedAt = snap.at
+            }
+            let shift = self.track(kind, nearestTo: p.y) - track
+            var s = editor.sequence
+            s.move(ids, by: offset, videoTracks: kind == .video ? shift : 0, audioTracks: kind == .audio ? shift : 0)
+            preview = s
+        case .trim(let id, let edge, let start):
+            guard let clip = editor.sequence.clip(id) else { return }
+            var offset = frames(Double((p.x - start.x) / pps))
+            let moving = edge == .start ? clip.start : clip.end
+            snappedAt = nil
+            if let snap = snap([moving + offset], excluding: editor.sequence.withLinked([id])) {
+                offset = offset + snap.shift
+                snappedAt = snap.at
+            }
+            var s = editor.sequence
+            s.trim(id, edge, by: offset, least: rate.frameDuration) { [editor] in editor.asset($0)?.info.duration }
+            preview = s
+        case .marquee(let start, _, let before):
+            let r = NSRect(x: min(start.x, p.x), y: min(start.y, p.y), width: abs(p.x - start.x), height: abs(p.y - start.y))
+            marquee = r
+            var hit = Set<UUID>()
+            for row in rows() {
+                for clip in editor.sequence.tracks(row.kind)[row.index].clips where rect(of: clip, in: row).intersects(r) {
+                    hit.insert(clip.id)
+                }
+            }
+            editor.selection = before.union(editor.sequence.withLinked(hit))
+        }
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer {
+            drag = nil
+            preview = nil
+            snappedAt = nil
+            marquee = nil
+            needsDisplay = true
+        }
+        guard let drag else { return }
+        switch drag {
+        case .move(let grabbed, let kind, let track, let ids, _, _):
+            guard let preview, let before = editor.sequence.clip(grabbed), let after = preview.clip(grabbed),
+                  let afterPlace = preview.place(of: grabbed) else { return }
+            let shift = afterPlace.track - track
+            editor.moveClips(ids, by: after.start - before.start,
+                             videoTracks: kind == .video ? shift : 0, audioTracks: kind == .audio ? shift : 0)
+        case .trim(let id, let edge, _):
+            guard let preview, let before = editor.sequence.clip(id), let after = preview.clip(id) else { return }
+            let offset = edge == .start ? after.start - before.start : after.end - before.end
+            editor.trim(id, edge, by: offset)
+        case .scrub, .marquee:
+            break
+        }
+    }
+
+    /// The nearest snap within reach for any of `times`: how far to shift
+    /// them, and where the line goes.
+    private func snap(_ times: [Rational], excluding: Set<UUID>) -> (shift: Rational, at: Rational)? {
+        guard editor.snapping else { return nil }
+        var targets: [Rational] = [.zero, editor.playhead]
+        for clip in editor.sequence.allClips where !excluding.contains(clip.id) {
+            targets.append(clip.start)
+            targets.append(clip.end)
+        }
+        let reach = Double(Theme.space8 / pps)
+        var best: (shift: Rational, at: Rational, distance: Double)?
+        for t in times {
+            for target in targets {
+                let d = abs((target - t).seconds)
+                if d <= reach, d < (best?.distance ?? .infinity) { best = (target - t, target, d) }
+            }
+        }
+        return best.map { ($0.shift, $0.at) }
+    }
+
+    /// A blade cut lands on the playhead when it is close.
+    private func snapped(_ time: Rational) -> Rational {
+        guard editor.snapping, abs((editor.playhead - time).seconds) <= Double(Theme.space8 / pps) else { return time }
+        return editor.playhead
+    }
+
+    private func pressHeader(at p: NSPoint) {
+        guard let row = row(at: p) else { return }
+        let track = editor.sequence.tracks(row.kind)[row.index]
+        for (_, on, box) in switches(of: track, kind: row.kind, in: row.rect) where box.contains(p) {
+            let all = switches(of: track, kind: row.kind, in: row.rect)
+            guard let i = all.firstIndex(where: { $0.2 == box }) else { return }
+            let what: TrackSwitch = i == 0 ? .locked : row.kind == .video ? .hidden : (i == 1 ? .solo : .muted)
+            editor.setTrack(row.kind, row.index, what, !on)
+            return
+        }
+    }
+
+    // MARK: Menus
+
+    override func rightMouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        editor.focus = .timeline
+        let p = convert(event.locationInWindow, from: nil)
+        var entries: [MenuEntry] = []
+        if p.x < clipsLeft, p.y >= Theme.ruler {
+            entries = [
+                .item("Add Video Track") { [editor] in editor.addTrack(.video) },
+                .item("Add Audio Track") { [editor] in editor.addTrack(.audio) },
+            ]
+        } else if let (clip, _) = clip(at: p) {
+            if !editor.selection.contains(clip.id) { editor.select(clip.id) }
+            let selection = editor.selection
+            let linked = editor.sequence.hasLinks(selection)
+            let kinds = Set(selection.compactMap { editor.sequence.place(of: $0)?.kind })
+            entries = [
+                .item("Split at Playhead", disabled: !selection.contains { id in
+                    editor.sequence.clip(id).map { $0.start < editor.playhead && editor.playhead < $0.end } ?? false
+                }) { [editor] in editor.split(at: editor.playhead, clips: selection) },
+                .separator,
+                .item("Detach Audio", disabled: !linked) { [editor] in editor.detachAudio(selection) },
+                .item("Link", disabled: linked || kinds.count < 2) { [editor] in editor.link(selection) },
+                .separator,
+                .item("Show in Finder") { [editor] in
+                    editor.showInFinder(Set(selection.compactMap { editor.sequence.clip($0)?.mediaID }))
+                },
+                .separator,
+                .item("Delete") { [editor] in editor.deleteSelection() },
+            ]
+        } else {
+            return
+        }
+        guard let content = window?.contentView else { return }
+        let q = content.convert(event.locationInWindow, from: nil)
+        menus.show(entries, at: CGPoint(x: q.x, y: content.isFlipped ? q.y : content.bounds.height - q.y))
+    }
+
+    // MARK: Scrolling and zoom
+
+    override func scrollWheel(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
+            zoom(by: pow(1.01, event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 8)), around: p.x)
+            return
+        }
+        var dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+        if !event.hasPreciseScrollingDeltas {
+            dx *= 8
+            dy *= 8
+        }
+        if event.modifierFlags.contains(.shift), dx == 0 { (dx, dy) = (dy, 0) }
+        leftTime = max(0, leftTime - Double(dx / pps))
+        let room = max(contentHeight - (bounds.height - Theme.ruler), 0)
+        scrollY = min(max(scrollY - dy, 0), room)
+        needsDisplay = true
+    }
+
+    override func magnify(with event: NSEvent) {
+        zoom(by: 1 + event.magnification, around: convert(event.locationInWindow, from: nil).x)
+    }
+
+    /// Zooms keeping the time under `x` where it is.
+    func zoom(by factor: CGFloat, around px: CGFloat? = nil) {
+        let anchorX = px.map { max($0, clipsLeft) } ?? x(editor.playhead)
+        let anchorTime = leftTime + Double((anchorX - clipsLeft) / pps)
+        let next = min(max(pps * factor, EditorModel.zoomRange.lowerBound), EditorModel.zoomRange.upperBound)
+        editor.pointsPerSecond = next
+        leftTime = max(0, anchorTime - Double((anchorX - clipsLeft) / next))
+        needsDisplay = true
+    }
+
+    /// The whole sequence in view.
+    func zoomToFit() {
+        let length = max(editor.sequence.duration.seconds, 1)
+        editor.pointsPerSecond = min(max((clipsWidth - Theme.space44) / CGFloat(length), EditorModel.zoomRange.lowerBound),
+                                     EditorModel.zoomRange.upperBound)
+        leftTime = 0
+        needsDisplay = true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true
+    }
+
+    // MARK: Keys
+
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        switch (event.keyCode, flags) {
+        case (49, []): editor.togglePlay()
+        case (123, []): editor.step(-1)
+        case (124, []): editor.step(1)
+        case (123, [.shift]): editor.step(-10)
+        case (124, [.shift]): editor.step(10)
+        case (126, []): editor.jumpToEdit(forward: false)
+        case (125, []): editor.jumpToEdit(forward: true)
+        case (115, []): editor.setPlayhead(.zero)
+        case (119, []): editor.setPlayhead(editor.sequenceEnd)
+        case (51, []), (117, []): editor.deleteSelection()
+        case (6, [.shift]): zoomToFit()
+        default:
+            guard flags.isEmpty else { return super.keyDown(with: event) }
+            switch key {
+            case "v": editor.tool = .select
+            case "b": editor.tool = .blade
+            case "n": editor.snapping.toggle()
+            case "e": editor.append(Array(editor.selectedMedia))
+            case "k": editor.isPlaying = false
+            case "l": if !editor.isPlaying { editor.togglePlay() }
+            case "=", "+": zoom(by: 2)
+            case "-": zoom(by: 0.5)
+            default: super.keyDown(with: event)
+            }
+        }
+    }
+
+    // MARK: Drops
+
+    /// Files from the media library (their ids, as text) or the Finder.
+    private func droppedMedia(_ info: NSDraggingInfo) -> [UUID]? {
+        guard let text = info.draggingPasteboard.string(forType: .string), text.hasPrefix(MediaDrag.prefix) else { return nil }
+        return MediaDrag.ids(text)
+    }
+
+    private func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    /// Where a drop would go: the time under the pointer and the tracks.
+    private func dropTarget(_ info: NSDraggingInfo) -> (Rational, Int, Int) {
+        let p = convert(info.draggingLocation, from: nil)
+        let at = snapped(time(atX: p.x))
+        var videoTrack = 0, audioTrack = 0
+        if let row = row(at: p) {
+            if row.kind == .video { videoTrack = row.index } else { audioTrack = row.index }
+        } else if p.y > dividerY {
+            audioTrack = editor.sequence.audioTracks.count
+        }
+        return (at, videoTrack, audioTrack)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let ids = droppedMedia(sender) {
+            let (at, v, a) = dropTarget(sender)
+            var s = editor.sequence
+            var start = at
+            for id in ids {
+                guard let asset = editor.asset(id) else { continue }
+                let clips = Placement.clips(for: asset, at: start, videoTrack: v, audioTrack: a, rate: rate)
+                for c in clips {
+                    s.ensureTracks(c.kind, count: c.track + 1)
+                    s.put(c.clip, c.kind, track: c.track)
+                }
+                start = clips.map(\.clip.end).max() ?? start
+            }
+            dropPreview = s
+            needsDisplay = true
+            return .copy
+        }
+        return droppedFiles(sender).isEmpty ? [] : .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        dropPreview = nil
+        needsDisplay = true
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer {
+            dropPreview = nil
+            needsDisplay = true
+        }
+        let (at, v, a) = dropTarget(sender)
+        if let ids = droppedMedia(sender) {
+            editor.place(ids, at: at, videoTrack: v, audioTrack: a)
+            window?.makeFirstResponder(self)
+            return true
+        }
+        let urls = droppedFiles(sender)
+        guard !urls.isEmpty else { return false }
+        editor.importFiles(urls) { [editor] added in
+            editor.place(added, at: at, videoTrack: v, audioTrack: a)
+        }
+        return true
+    }
+}
+
+/// Files dragged out of the media library carry their ids as text.
+enum MediaDrag {
+    static let prefix = "thread-media:"
+
+    static func text(_ ids: [UUID]) -> String { prefix + ids.map(\.uuidString).joined(separator: ",") }
+
+    static func ids(_ text: String) -> [UUID] {
+        text.dropFirst(prefix.count).split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+    }
+}
+
+/// The timeline view in SwiftUI.
+struct TimelineCanvas: NSViewRepresentable {
+    let editor: EditorModel
+    @Environment(MenuHost.self) private var menus
+
+    func makeNSView(context: Context) -> TimelineNSView {
+        let view = TimelineNSView(editor: editor, menus: menus)
+        editor.timelineView = view
+        return view
+    }
+
+    func updateNSView(_ view: TimelineNSView, context: Context) {}
+}

@@ -1,9 +1,10 @@
 import Foundation
 
-/// A sequence (named so to stay clear of Swift's own `Sequence`): tracks of clips at one size, frame rate and colour. Clips sit
-/// anywhere on any track (free tracks, the user's choice); the timeline that
-/// edits them comes in milestone 3, but the shape is set now so files made
-/// from the first version open in every later one.
+/// A sequence (named so to stay clear of Swift's own `Sequence`): tracks of
+/// clips at one size, frame rate and colour. Clips sit anywhere on any track
+/// (free tracks, the user's choice), and never overlap on one track.
+/// Video tracks are listed bottom first (V1 is under V2), as are audio
+/// tracks from the top (A1 nearest the video).
 public struct EditSequence: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public var name: String
@@ -15,7 +16,7 @@ public struct EditSequence: Codable, Sendable, Equatable, Identifiable {
         self.id = id
         self.name = name
         self.format = format
-        self.videoTracks = videoTracks ?? [Track(name: "V1")]
+        self.videoTracks = videoTracks ?? [Track(name: "V1"), Track(name: "V2")]
         self.audioTracks = audioTracks ?? [Track(name: "A1"), Track(name: "A2")]
     }
 }
@@ -35,21 +36,44 @@ public struct SequenceFormat: Codable, Sendable, Equatable {
     }
 }
 
-/// A row of clips. Video tracks are drawn bottom first (V2 over V1); audio
-/// tracks are all heard.
+/// A row of clips, in time order. Video tracks are drawn bottom first (V2
+/// over V1); audio tracks are all heard.
 public struct Track: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public var name: String
+    /// An audio track that is not heard.
     public var isMuted: Bool
+    /// A track nothing can change.
     public var isLocked: Bool
+    /// A video track that is not seen.
+    public var isHidden: Bool
+    /// An audio track heard on its own, with the other unsoloed ones silent.
+    public var isSolo: Bool
     public var clips: [Clip]
 
-    public init(id: UUID = UUID(), name: String, isMuted: Bool = false, isLocked: Bool = false, clips: [Clip] = []) {
+    public init(id: UUID = UUID(), name: String, isMuted: Bool = false, isLocked: Bool = false,
+                isHidden: Bool = false, isSolo: Bool = false, clips: [Clip] = []) {
         self.id = id
         self.name = name
         self.isMuted = isMuted
         self.isLocked = isLocked
+        self.isHidden = isHidden
+        self.isSolo = isSolo
         self.clips = clips
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, isMuted, isLocked, isHidden, isSolo, clips }
+
+    /// Hidden and solo came after the first files were written.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        isMuted = try c.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        isHidden = try c.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
+        isSolo = try c.decodeIfPresent(Bool.self, forKey: .isSolo) ?? false
+        clips = try c.decode([Clip].self, forKey: .clips)
     }
 }
 

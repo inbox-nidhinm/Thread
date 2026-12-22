@@ -12,18 +12,20 @@ These are Twine's, carried over.
 - The user is a designer, not an engineer. Explain in plain terms.
 - No help text in the UI. States are shown, not explained. Put explanations in `.help()` tooltips.
 - Views never write literals: every colour, size, radius and type style comes from `Theme` (`Packages/ThreadKit/Sources/Theme`). Thread's own sizes are in `ThreadSizes.swift`; the rest is a copy of Twine's Theme (see `docs/decisions/app.md`).
-- **Never drive the copy of the app the user is using.** For scripted tests, copy `build/Thread.app` into the scratchpad, set its bundle id to `com.nidhin.thread.selftest`, re-sign it (`codesign -f -s - --options runtime`), register it (`lsregister -f`) and open it with `open -g -n` on a throwaway project. A temporary hook in the app (environment variables, driving `ProjectModel`) is fine for the run; remove it before committing.
+- **Use Thread DS** (the Figma file "Thread DS - WIP", `yxLuTrGTRc9qemFLeZ7brL`; the user's rule, 22 December 2026). If a part is missing from it, ask before building one: propose it in that file first. Icons are the exception: fill gaps from Hugeicons' free set and list each in `Icons/STAND-INS.md` to be replaced. Regenerate icons with `python3 Tools/svg_to_swift.py --icons Icons --out Packages/ThreadKit/Sources/Theme/Icons.swift`.
+- Thread and Twine look much the same, except Thread has no Design and Animate switch and its timeline is its own (the user, 22 December 2026).
+- **Never drive the copy of the app the user is using.** For scripted tests, copy `build/Thread.app` into the scratchpad, set its bundle id to `com.nidhin.thread.selftest`, re-sign it (`codesign -f -s - --options runtime`), register it (`lsregister -f`) and open it with `open -g -n` on a throwaway project. A temporary hook in the app (`Thread/App/TestHook.swift`, started from `AppDelegate` when `THREAD_TEST_OUT` is set, driving `EditorModel` and posting real mouse events to the timeline) is fine for the run; remove it before committing. `THREAD_PROJECTS` points the test copy's Home at a throwaway folder. A window capture made in the app (`cacheDisplay`) leaves the viewer black, since video is drawn by its own layer; `screencapture -x -o -l<window number>` shows it.
 - Twine's notes on testing hold here too: accessibility presses skip hit testing, posted events do not reliably reach SwiftUI gestures, and events sent straight to a window never close the undo group.
 
 ## Layers of the code
 
 | Where | What | May import |
 |---|---|---|
-| `Packages/ThreadKit/Sources/ThreadModel` | The project: plain `Codable`, `Sendable` values. `Rational` (exact times), `FrameRate`, `Timecode`, `MediaAsset` and where it is kept, `EditSequence`, `Track`, `Clip`, the file format | Foundation |
+| `Packages/ThreadKit/Sources/ThreadModel` | The project: plain `Codable`, `Sendable` values. `Rational` (exact times), `FrameRate`, `Timecode`, `MediaAsset` and where it is kept, `EditSequence`, `Track`, `Clip`, the file format, and `SequenceEditing` (the timeline's rules: overwrite, linked moves, trims, the blade, detach) | Foundation |
 | `Packages/ThreadKit/Sources/ThreadMedia` | `MediaProbe` (what a file is), `Fingerprint`, `MediaPlacement` (linking, copying into `Media/<Kind>`, finding a file again), `MediaImporter` | Foundation, AVFoundation, ImageIO, CryptoKit, UniformTypeIdentifiers, ThreadModel |
-| `Packages/ThreadKit/Sources/ThreadEditing` | `EditorCommand` (every allowed change) and `ProjectStore` (applies them, snapshot undo) | Foundation, Observation, ThreadModel |
-| `Packages/ThreadKit/Sources/Theme` | Tokens, type, icons, from Twine | SwiftUI, AppKit |
-| `Thread/` | The app: AppKit lifecycle, `NSDocument`, SwiftUI views | everything |
+| `Packages/ThreadKit/Sources/ThreadEditing` | `EditorCommand` (every allowed change), `SequenceChange` and `Placement` (a library file into clips), `ProjectStore` (applies them, snapshot undo) | Foundation, Observation, ThreadModel |
+| `Packages/ThreadKit/Sources/Theme` | Tokens, type, icons, from Twine; Thread's own sizes and the stand-ins in `ThreadSizes.swift` | SwiftUI, AppKit |
+| `Thread/` | The app: AppKit lifecycle, `NSDocument`, SwiftUI views. `App/` the one window, tabs and menus; `Home/` the home screen; `Editor/` `EditorModel` (every edit goes through it to the store), the media library and the editor's layout; `Timeline/` the AppKit timeline; `Viewer/` the player and the tool bar; `Inspector/` | everything |
 
 ## Decisions
 
@@ -32,6 +34,7 @@ One file a topic in `docs/decisions/`. Read the file before working in its area,
 | File | What is in it |
 |---|---|
 | `docs/decisions/media.md` | Where files live (linked or copied into `Media/Video`, `Audio`, `Images`), names, the same file twice, what is read on import |
-| `docs/decisions/app.md` | New projects saved at once, the package, saving, undo steps, the document class name, the welcome window, the design system for now |
+| `docs/decisions/app.md` | One window with tabs and Home, the projects folder, new projects saved at once, the package, saving, undo steps, the document class name, the design system and its stand-ins |
+| `docs/decisions/timeline.md` | Tracks, linked picture and sound, overwrite, moving, trimming, the blade, snapping, the drawing, playback |
 
 Times are exact fractions everywhere (`Rational`, as `CMTime` does), never seconds in a `Double`: 23.976 is 24000/1001, and a frame's place must never drift.

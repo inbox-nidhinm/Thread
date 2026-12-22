@@ -1,7 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// Every colour, size, radius and type style in Twine, in one place.
+/// Every colour, size, radius and type style in Thread, in one place:
+/// Thread DS (the "Thread DS - WIP" Figma file, `yxLuTrGTRc9qemFLeZ7brL`,
+/// where it names a token; the Thread-DS folder's app tokens elsewhere).
 ///
 /// Colours are the "Twine Colours" collection on the re-DS page of the Twine
 /// Figma file (RRnath7INm7WH7CGLOfLdH, node 516:1283; 11 December 2026),
@@ -103,6 +105,15 @@ public enum Theme {
     public static let borderControl = pair("#d4d3ca", "#424242")
     /// Input fields, fainter than the hairline.
     public static let borderField = pair("#47432a1f", "#ffffff12")
+
+    /// The ring round a focused control and a focused field (Thread DS
+    /// WIP, 15 December 2026: `ink/accent` was too dark in light and too
+    /// bright in dark).
+    public static let borderFocus = pair("#879543", "#96A35B")
+    public static let borderFocusDanger = pair("#C4705D", "#CF8876")
+    /// A field's own fill, and a field with a problem.
+    public static let fillField = pair("#47432A08", "#FFFFFF08")
+    public static let fillFieldDanger = pair("#FFE7E2", "#4A3934")
 
     // MARK: Twine's own (not in the collection)
 
