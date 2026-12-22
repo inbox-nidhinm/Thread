@@ -19,6 +19,40 @@ final class ProjectDocument: NSDocument {
 
     nonisolated override class var autosavesInPlace: Bool { true }
 
+    // MARK: When it saves
+
+    /// How long after the last change it saves.
+    private static let saveDelay: TimeInterval = 1
+    private var saveTimer: Timer?
+
+    /// AppKit asks for this after every change. Its own timing is about 15
+    /// seconds; this saves one second after the last of a run of changes.
+    /// Closing, quitting and leaving the app save at once, as ever.
+    override func scheduleAutosaving() { save(after: Self.saveDelay) }
+
+    private func save(after delay: TimeInterval) {
+        saveTimer?.invalidate()
+        saveTimer = nil
+        guard hasUnautosavedChanges else { return }
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveWhenIdle() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        saveTimer = timer
+    }
+
+    /// A save holds the main thread for a few frames, so it waits for a drag
+    /// or playback to end.
+    private func saveWhenIdle() {
+        saveTimer = nil
+        guard hasUnautosavedChanges else { return }
+        guard !editor.isPlaying, NSEvent.pressedMouseButtons == 0 else { return save(after: Self.saveDelay) }
+        autosave(withImplicitCancellability: true) { [weak self] error in
+            // Tried again in a while; closing says why it cannot be saved.
+            if error != nil { self?.save(after: 15) }
+        }
+    }
+
     /// Reads and saves stay on the main thread, where the store lives. A
     /// project file is small (the media are beside it, not in it), so this
     /// costs little; Twine's background saving can come over when a project
