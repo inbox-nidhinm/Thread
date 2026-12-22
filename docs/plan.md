@@ -9,7 +9,7 @@ The order puts the hardest unknowns first: reading video quickly in both directi
 5. **Trims** (22 December 2026, taken before 4 by the user). Ripple, roll, slip and slide with a Trim tool; J and L cuts; markers. See `docs/decisions/timeline.md`.
 6. **Playing the edit, and sound** (22 December 2026). Twine's limiter shared as its own package (`MotionSound`, Twine v0.4.23) and taken in as a pinned submodule; Thread's own mixer on it with each clip's volume as a percentage, track mute and solo, and sound while scrubbing (Shift-S turns it off). No decibels, pan or meter: Thread is meant to be simple (the user, 22 December 2026). The inspector's Volume row is on Thread DS page 232:2, approved by the user on 22 December 2026. See `docs/decisions/sound.md`.
    - **Later (the user, 22 December 2026):** raise and lower a clip's volume right on the timeline, without keyframe-like logic. Not yet designed.
-7. **Export.** H.264, HEVC and ProRes in SDR; HEVC 10-bit and ProRes with HLG or PQ for HDR, tagged so players show it as HDR; presets; a range; in the background with cancel.
+7. **Export** (22 December 2026). Share (H.264 MP4), Best (HEVC MP4, 10-bit HLG or PQ when the sequence is HDR) and Edit (ProRes 422 HQ MOV, keeps HDR), tagged so players show HDR; Full, 1080p or 720p; the whole sequence or the selected clips; sound or none; in the background with a stop button in the timeline's bar. The dialog and the status pill are on Thread DS page 240:2, proposed. See `docs/decisions/export.md`.
 8. **Transitions and speed.** Cross dissolve, dip to colour, wipes; constant speed, reverse, freeze frame.
 9. **Living with real projects.** Proxies made in the background, missing files and relinking, version history.
 

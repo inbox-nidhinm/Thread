@@ -79,6 +79,19 @@ extension Theme {
     public static let rollReach: CGFloat = 3
     public static let rippleReach: CGFloat = 10
 
+    // MARK: Export, proposed in Thread DS (page 240:2, 22 December 2026)
+
+    /// Thread / Dialog's Form type at size M: 480 wide, 20 of padding, rows
+    /// 28 high and 16 apart.
+    public static let dialogFormWidth: CGFloat = 480
+    public static let dialogFormPad: CGFloat = 20
+    public static let formRowGap: CGFloat = 16
+    /// Thread / Export status in the timeline's bar: 24 high, a 48 by 4
+    /// track.
+    public static let exportStatus: CGFloat = 24
+    public static let exportTrackWidth: CGFloat = 48
+    public static let exportTrackHeight: CGFloat = 4
+
     // MARK: Timeline, not in Thread DS yet
 
     /// The ruler above the tracks.

@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "ThreadMedia", targets: ["ThreadMedia"]),
         .library(name: "ThreadEditing", targets: ["ThreadEditing"]),
         .library(name: "ThreadPlayback", targets: ["ThreadPlayback"]),
+        .library(name: "ThreadExport", targets: ["ThreadExport"]),
         .library(name: "Theme", targets: ["Theme"]),
     ],
     dependencies: [
@@ -29,7 +30,10 @@ let package = Package(
         .target(name: "ThreadEditing", dependencies: ["ThreadModel"]),
         // Decoded frames kept in memory for the viewer, read a second at a
         // time in the background.
-        .target(name: "ThreadPlayback", dependencies: [.product(name: "MotionSound", package: "MotionSound")]),
+        .target(name: "ThreadPlayback", dependencies: ["ThreadModel", .product(name: "MotionSound", package: "MotionSound")]),
+        // The sequence written to a movie: picture and sound, SDR or HDR,
+        // in the background, cancellable.
+        .target(name: "ThreadExport", dependencies: ["ThreadModel", "ThreadPlayback"]),
         // Tokens, type, grain and icons, copied from Twine for now.
         .target(name: "Theme", resources: [.copy("Resources/Textures"), .copy("Resources/Fonts")]),
 
@@ -37,5 +41,6 @@ let package = Package(
         .testTarget(name: "ThreadMediaTests", dependencies: ["ThreadMedia"]),
         .testTarget(name: "ThreadEditingTests", dependencies: ["ThreadEditing"]),
         .testTarget(name: "ThreadPlaybackTests", dependencies: ["ThreadPlayback"]),
+        .testTarget(name: "ThreadExportTests", dependencies: ["ThreadExport", "ThreadPlayback", "ThreadModel"]),
     ]
 )

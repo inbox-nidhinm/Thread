@@ -62,6 +62,7 @@ enum MainMenu {
         menu.addItem(recentItem)
         menu.addItem(.separator())
         menu.addItem(item("Import Media…", #selector(EditorWindowController.importMedia(_:)), "i"))
+        menu.addItem(item("Export…", #selector(EditorWindowController.exportMovie(_:)), "e"))
         menu.addItem(.separator())
         menu.addItem(item("Close Tab", #selector(EditorWindowController.closeTab(_:)), "w"))
         menu.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))

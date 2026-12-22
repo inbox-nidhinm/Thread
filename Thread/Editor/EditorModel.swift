@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import ThreadEditing
+import ThreadExport
 import ThreadMedia
 import ThreadModel
 import Theme
@@ -204,6 +205,34 @@ final class EditorModel {
 
     private func change(_ change: SequenceChange) {
         store.perform(.sequence(sequence.id, change))
+    }
+
+    // MARK: Export
+
+    /// The export under way or just ended.
+    let export = ExportRun()
+
+    /// The stretch Selected clips exports: from the first selected clip's
+    /// start to the last one's end. Nil with no clip selected.
+    var selectedRange: Range<Rational>? {
+        let clips = selection.compactMap { sequence.clip($0) }
+        guard let start = clips.map(\.start).min(), let end = clips.map(\.end).max(), start < end else { return nil }
+        return start..<end
+    }
+
+    /// The names of files the stretch needs that cannot be found.
+    func missingNames(in range: Range<Rational>, sound: Bool) -> [String] {
+        let tracks = sequence.videoTracks.filter { !$0.isHidden } + (sound ? sequence.audioTracks : [])
+        let ids = Set(tracks.flatMap(\.clips).filter { $0.start < range.upperBound && $0.end > range.lowerBound }.map(\.mediaID))
+        return ids.filter { missing.contains($0) || asset($0).flatMap(url(of:)) == nil }.compactMap { asset($0)?.name }.sorted()
+    }
+
+    func startExport(_ settings: ExportSettings, to url: URL) {
+        var media: [UUID: ExportMedia] = [:]
+        for asset in project.media where !missing.contains(asset.id) {
+            if let file = self.url(of: asset) { media[asset.id] = ExportMedia(url: file, kind: asset.kind, name: asset.name) }
+        }
+        export.start(sequence, media: media, settings: settings, to: url)
     }
 
     // MARK: Sound

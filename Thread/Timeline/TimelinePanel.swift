@@ -25,6 +25,7 @@ struct TimelinePanel: View {
                 Text(Self.format(editor.sequence.format))
                     .font(ThemeFont.caption)
                     .foregroundStyle(Theme.inkTertiary)
+                ExportStatus(run: editor.export)
                 Spacer(minLength: 0)
                 IconButton(icon: .zoomOut, help: "Zoom Out (⌘-)") { editor.timelineView?.zoom(by: 0.5) }
                 IconButton(icon: .fitToScreen, help: "Zoom to Fit (⇧Z)") { editor.timelineView?.zoomToFit() }

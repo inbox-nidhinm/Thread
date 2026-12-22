@@ -163,14 +163,9 @@ final class SoundPlayer {
         let sequence = editor.sequence, media = editor.project.media, missing = editor.missing
         if let made = madeFrom, made.0 == sequence, made.1 == media, made.2 == missing { return }
         madeFrom = (sequence, media, missing)
-        var made: [SoundSource] = []
-        let soloing = sequence.audioTracks.contains(where: \.isSolo)
-        for track in sequence.audioTracks where !track.isMuted && (!soloing || track.isSolo) {
-            for clip in track.clips where !missing.contains(clip.mediaID) {
-                guard let asset = media.first(where: { $0.id == clip.mediaID }), let url = editor.url(of: asset) else { continue }
-                made.append(SoundSource(url: url, start: clip.start.seconds, sourceStart: clip.sourceStart.seconds,
-                                        duration: clip.duration.seconds, gain: Float(clip.volume)))
-            }
+        let made = sequence.soundSources { id in
+            guard !missing.contains(id), let asset = media.first(where: { $0.id == id }) else { return nil }
+            return editor.url(of: asset)
         }
         guard made != sources else { return }
         sources = made

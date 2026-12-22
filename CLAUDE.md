@@ -25,6 +25,7 @@ These are Twine's, carried over.
 | `Packages/ThreadKit/Sources/ThreadMedia` | `MediaProbe` (what a file is), `Fingerprint`, `MediaPlacement` (linking, copying into `Media/<Kind>`, finding a file again), `MediaImporter` | Foundation, AVFoundation, ImageIO, CryptoKit, UniformTypeIdentifiers, ThreadModel |
 | `Packages/ThreadKit/Sources/ThreadEditing` | `EditorCommand` (every allowed change), `SequenceChange` and `Placement` (a library file into clips), `ProjectStore` (applies them, snapshot undo) | Foundation, Observation, ThreadModel |
 | `Packages/ThreadKit/Sources/ThreadPlayback` | `FrameCache`: decoded frames a second at a time, in the background, kept within a memory budget, for the viewer. `MixReader`: the sequence's sound a piece at a time, each clip at its volume, through Twine's limiter | Foundation, AVFoundation, CoreVideo, MotionSound |
+| `Packages/ThreadKit/Sources/ThreadExport` | `ExportSettings` (the three kinds, sizes, range, sound) and `SequenceExporter` (a sequence into a movie: frames drawn with Core Image, HDR tagged, sound from `MixReader`, stoppable through `ExportJob`) | Foundation, AVFoundation, CoreImage, CoreVideo, Synchronization, ThreadModel, ThreadPlayback |
 | `Vendor/Twine` | Twine itself, a git submodule pinned to a commit (22 December 2026, the user's choice to share Twine's sound code). Only its `Packages/MotionSound` (`PeakLimiter`) is used. To take a newer Twine: `cd Vendor/Twine && git fetch && git checkout <commit>`, then commit the new pin. Never edit Twine here: change it in its own repo and move the pin. `make-app.sh` fetches it when missing | |
 | `Packages/ThreadKit/Sources/Theme` | Tokens, type, icons, from Twine; Thread's own sizes and the stand-ins in `ThreadSizes.swift` | SwiftUI, AppKit |
 | `Thread/` | The app: AppKit lifecycle, `NSDocument`, SwiftUI views. `App/` the one window, tabs and menus; `Home/` the home screen; `Editor/` `EditorModel` (every edit goes through it to the store), the media library and the editor's layout; `Timeline/` the AppKit timeline; `Viewer/` the Metal viewer (`ViewerNSView`), the sound player and the tool bar; `Inspector/` | everything |
@@ -38,6 +39,8 @@ One file a topic in `docs/decisions/`. Read the file before working in its area,
 | `docs/decisions/media.md` | Where files live (linked or copied into `Media/Video`, `Audio`, `Images`), names, the same file twice, what is read on import |
 | `docs/decisions/app.md` | One window with tabs and Home, the projects folder, new projects saved at once, the package, saving, undo steps, the document class name, the design system and its stand-ins |
 | `docs/decisions/viewer.md` | The viewer: frames kept in memory, drawing with Metal, HDR, the clock, J K L, the source viewer left out |
+| `docs/decisions/sound.md` | The mixer, volume as a percentage, mute and solo, scrubbing sound, no decibels, pan or meter |
+| `docs/decisions/export.md` | The three kinds, sizes, the range, HDR tags and tone mapping, how frames and sound are fed, the background run and its pill |
 | `docs/decisions/timeline.md` | Tracks, linked picture and sound, overwrite, moving, trimming, the blade, snapping, the drawing, playback |
 
 Times are exact fractions everywhere (`Rational`, as `CMTime` does), never seconds in a `Double`: 23.976 is 24000/1001, and a frame's place must never drift.
