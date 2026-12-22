@@ -114,10 +114,8 @@ extension Theme {
 
     // MARK: Timeline, not in Thread DS yet
 
-    /// The strip above the tracks, as Twine's: play controls, the ruler,
-    /// then snapping and zoom, in a block this wide.
+    /// The strip above the tracks, as Twine's: play controls and the ruler.
     public static let ruler: CGFloat = 44
-    public static let timelineTools: CGFloat = 144
     /// From the track headers to time zero, so 0s and the playhead's pill
     /// have room there.
     public static let timelineLead: CGFloat = 24

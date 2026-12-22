@@ -39,7 +39,7 @@ private struct PlayerSurface: NSViewRepresentable {
 }
 
 /// The tools, on a floating bar, as Twine's Design tools. One highlight
-/// slides to the tool in hand. Snapping is by the timeline's zoom.
+/// slides to the tool in hand. Snapping is with the play controls.
 struct ToolBar: View {
     @Bindable var editor: EditorModel
 

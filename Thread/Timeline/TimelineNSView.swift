@@ -154,7 +154,7 @@ final class TimelineNSView: NSView {
     private func keepPlayheadInView() {
         guard editor.isPlaying, drag == nil else { return }
         let x = self.x(editor.playhead)
-        if x > rulerRight - Theme.space8 || x < clipsLeft {
+        if x > bounds.width - Theme.space8 || x < clipsLeft {
             leftTime = max(0, editor.playhead.seconds - 0.05 * Double(clipsWidth / pps))
         }
     }
@@ -168,8 +168,6 @@ final class TimelineNSView: NSView {
     private var clipsWidth: CGFloat { max(bounds.width - clipsLeft, 1) }
     /// Where `leftTime` is.
     private var timeLeft: CGFloat { clipsLeft + Theme.timelineLead }
-    /// Where the ruler ends and snapping and the zoom begin.
-    private var rulerRight: CGFloat { bounds.width - Theme.timelineTools }
 
     func x(_ time: Rational) -> CGFloat { timeLeft + CGFloat(time.seconds - leftTime) * pps }
 
@@ -931,11 +929,11 @@ final class TimelineNSView: NSView {
         NSRect(x: 0, y: 0, width: bounds.width, height: Theme.ruler).fill()
 
         context.saveGState()
-        context.clip(to: NSRect(x: clipsLeft, y: 0, width: max(rulerRight - clipsLeft, 0), height: Theme.ruler))
+        context.clip(to: NSRect(x: clipsLeft, y: 0, width: clipsWidth, height: Theme.ruler))
         let end = x(sequence.duration)
-        if end < rulerRight {
+        if end < bounds.width {
             color(Theme.pastTheEnd).setFill()
-            NSRect(x: max(end, clipsLeft), y: 0, width: rulerRight - max(end, clipsLeft), height: Theme.ruler).fill()
+            NSRect(x: max(end, clipsLeft), y: 0, width: bounds.width - max(end, clipsLeft), height: Theme.ruler).fill()
         }
         let steps: [Double] = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
         let step = steps.first { CGFloat($0) * pps >= Theme.rulerStep } ?? 7200
@@ -975,9 +973,9 @@ final class TimelineNSView: NSView {
     /// view.
     private func playheadPill() -> NSRect? {
         let px = x(editor.playhead)
-        guard px >= clipsLeft - 1, px <= rulerRight else { return nil }
+        guard px >= clipsLeft - 1, px <= bounds.width else { return nil }
         let width = playheadTime.size(withAttributes: [.font: TimelineType.playhead]).width + Theme.playheadPillPad * 2
-        return NSRect(x: min(max(px - width / 2, clipsLeft), rulerRight - width), y: (Theme.ruler - Theme.playheadPill) / 2,
+        return NSRect(x: min(max(px - width / 2, clipsLeft), bounds.width - width), y: (Theme.ruler - Theme.playheadPill) / 2,
                       width: width, height: Theme.playheadPill)
     }
 
@@ -989,7 +987,7 @@ final class TimelineNSView: NSView {
         let px = x(editor.playhead)
         guard px >= clipsLeft - 1, px <= bounds.maxX + 1 else { return }
         color(Theme.inkAccent).setFill()
-        let top = px <= rulerRight ? Theme.ruler / 2 : Theme.ruler
+        let top = Theme.ruler / 2
         NSRect(x: px - Theme.playheadLine / 2, y: top, width: Theme.playheadLine, height: bounds.height - top).fill()
         guard let pill = playheadPill() else { return }
         color(Theme.fillAccent).setFill()
@@ -1076,7 +1074,7 @@ final class TimelineNSView: NSView {
                 return
             }
         }
-        if p.y < Theme.ruler, p.x >= clipsLeft, p.x <= rulerRight, marker(at: p) == nil, let pill = playheadPill(), pill.contains(p) {
+        if p.y < Theme.ruler, p.x >= clipsLeft, marker(at: p) == nil, let pill = playheadPill(), pill.contains(p) {
             Cursors.hand.set()
             return
         }
@@ -1096,8 +1094,8 @@ final class TimelineNSView: NSView {
             return
         }
         if p.y < Theme.ruler {
-            // Under the play controls and the zoom there is no ruler.
-            guard p.x >= clipsLeft, p.x <= rulerRight else { return }
+            // Under the play controls there is no ruler.
+            guard p.x >= clipsLeft else { return }
             editor.selectMarker(nil)
             if editor.isPlaying { editor.isPlaying = false }
             if let pill = playheadPill(), pill.contains(p) {
@@ -1477,7 +1475,7 @@ final class TimelineNSView: NSView {
     /// The whole sequence in view.
     func zoomToFit() {
         let length = max(editor.sequence.duration.seconds, 1)
-        editor.pointsPerSecond = min(max((rulerRight - timeLeft - Theme.space44) / CGFloat(length), EditorModel.zoomRange.lowerBound),
+        editor.pointsPerSecond = min(max((bounds.width - timeLeft - Theme.space44) / CGFloat(length), EditorModel.zoomRange.lowerBound),
                                      EditorModel.zoomRange.upperBound)
         leftTime = 0
         needsDisplay = true
