@@ -3,7 +3,7 @@ import Theme
 import ThreadModel
 
 /// The left panel: every file in the project, as tiles or a list, to drag
-/// onto the timeline. Import brings more in; files dropped here from the
+/// onto the timeline. Import, at its foot, brings more in; files dropped here from the
 /// Finder come in too.
 struct MediaLibraryPanel: View {
     @Bindable var editor: EditorModel
@@ -30,6 +30,11 @@ struct MediaLibraryPanel: View {
                 PanelDivider()
                 status
             }
+            // An empty library has the button in its middle.
+            if !editor.project.media.isEmpty {
+                PanelDivider()
+                importButton
+            }
         }
         .dropDestination(for: URL.self) { urls, _ in
             editor.importFiles(urls)
@@ -44,15 +49,22 @@ struct MediaLibraryPanel: View {
                 .foregroundStyle(Theme.inkPrimary)
             Spacer(minLength: 0)
             SegmentRow(selection: editor.libraryShowsList, options: [false, true],
-                       title: { $0 ? "Show as a list" : "Show as tiles" }, icon: { $0 ? .textAlignLeft : .group }) {
+                       title: { $0 ? "Show as a list" : "Show as tiles" }, icon: { $0 ? .textAlignLeft : .group },
+                       height: Theme.mediaViewTab, iconSize: Theme.mediaViewIcon) {
                 editor.libraryShowsList = $0
             }
-            .frame(width: Theme.mediaViewSwitch)
-            IconButton(icon: .fileImport, help: "Import Media (⌘I)") { editor.chooseFilesToImport() }
-                .disabled(editor.work != nil)
+            .frame(width: Theme.mediaViewTab * 2)
         }
         .padding(.horizontal, Theme.panelPad)
         .frame(height: Theme.barRow)
+    }
+
+    private var importButton: some View {
+        PillButton(title: "Import", icon: .fileImport, kind: .outline, wide: true, disabled: editor.work != nil, small: true) {
+            editor.chooseFilesToImport()
+        }
+        .help("Import Media (⌘I)")
+        .padding(Theme.panelPad)
     }
 
     private var empty: some View {

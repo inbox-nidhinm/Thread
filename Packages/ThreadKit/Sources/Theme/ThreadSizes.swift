@@ -85,9 +85,17 @@ extension Theme {
     /// follow each other; a row of the list has the same pair.
     public static let radiusTile: CGFloat = 8
     public static let radiusTilePicture: CGFloat = 4
-    /// A picture in the list, 16 to 9, and the Tiles and List switch.
+    /// A picture in the list, 16 to 9.
     public static let mediaRowPicture: CGFloat = 56
-    public static let mediaViewSwitch: CGFloat = 64
+    /// The Tiles and List switch, at Thread DS's XS button size: 24 high,
+    /// each side as wide as it is high, icons 12.
+    public static let mediaViewTab: CGFloat = 24
+    public static let mediaViewIcon: CGFloat = 12
+
+    /// Thread DS's S button (size/button-s): 28 high, its icon 14, standing
+    /// 7 in and 5 from the words, which stand 12 in from an end.
+    public static let buttonSmall: CGFloat = 28
+    public static let buttonSmallIcon: CGFloat = 14
 
     // MARK: Trims and markers, approved in Thread DS (22 December 2026)
 

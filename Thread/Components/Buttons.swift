@@ -117,7 +117,8 @@ enum PillKind {
 }
 
 /// A pill: 32 high, 14 in at each end, an icon and a word 6 apart.
-/// `wide` stretches it across its column with the words centred.
+/// `wide` stretches it across its column with the words centred. `small` is
+/// Thread DS's S size.
 struct PillButton: View {
     let title: String
     var icon: Icon?
@@ -125,20 +126,22 @@ struct PillButton: View {
     var wide: Bool = false
     var disabled: Bool = false
     var height: CGFloat = Theme.button
+    var small: Bool = false
     let action: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Theme.space6) {
-                if let icon { IconView(icon, size: Theme.icon) }
+            HStack(spacing: small ? Theme.space5 : Theme.space6) {
+                if let icon { IconView(icon, size: small ? Theme.buttonSmallIcon : Theme.icon) }
                 Text(title).font(kind.isFilled ? ThemeFont.labelStrong : ThemeFont.label).lineLimit(1).fixedSize()
             }
             .foregroundStyle(kind == .ghost && hovering && !disabled ? Theme.inkPrimary : kind.ink)
-            .padding(.horizontal, Theme.space14)
+            .padding(.leading, small ? (icon == nil ? Theme.space12 : Theme.space7) : Theme.space14)
+            .padding(.trailing, small ? Theme.space12 : Theme.space14)
             .frame(maxWidth: wide ? .infinity : nil)
-            .frame(height: height)
+            .frame(height: small ? Theme.buttonSmall : height)
             .background(Capsule().fill(hovering && !disabled ? kind.hoverFill : kind.fill))
             .overlay {
                 if kind == .outline { Capsule().strokeBorder(Theme.borderControl, lineWidth: Theme.hairline) }

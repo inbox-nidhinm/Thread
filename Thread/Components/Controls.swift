@@ -280,6 +280,7 @@ struct SegmentRow<Value: Hashable>: View {
     /// (the case setting's em dash for As typed).
     var spoken: ((Value) -> String)? = nil
     var height: CGFloat = Theme.control
+    var iconSize: CGFloat = Theme.iconRow
     let select: (Value) -> Void
 
     @State private var glide = GlideHover<Int>()
@@ -292,7 +293,7 @@ struct SegmentRow<Value: Hashable>: View {
         HStack(spacing: 0) {
             ForEach(options.indices, id: \.self) { i in
                 let option = options[i]
-                Segment(title: title(option), spoken: spoken?(option), icon: icon?(option), isOn: option == selection,
+                Segment(title: title(option), spoken: spoken?(option), icon: icon?(option), iconSize: iconSize, isOn: option == selection,
                         isHovered: glide.hovered == i) { select(option) }
                     .onHover { $glide.hover(i, $0) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(segmentSpace)) } action: { frames[i] = $0 }
@@ -339,6 +340,7 @@ private struct Segment: View {
     let title: String
     var spoken: String? = nil
     var icon: Icon? = nil
+    var iconSize: CGFloat = Theme.iconRow
     let isOn: Bool
     let isHovered: Bool
     let action: () -> Void
@@ -347,7 +349,7 @@ private struct Segment: View {
         Button(action: action) {
             Group {
                 if let icon {
-                    IconView(icon, size: Theme.iconRow)
+                    IconView(icon, size: iconSize)
                 } else {
                     Text(title)
                         .font(ThemeFont.label)
