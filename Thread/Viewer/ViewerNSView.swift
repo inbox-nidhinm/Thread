@@ -3,7 +3,6 @@ import AppKit
 import CoreImage
 import Metal
 import QuartzCore
-import ImageIO
 import ThreadModel
 import ThreadPlayback
 
@@ -96,6 +95,8 @@ final class ViewerNSView: NSView {
                 // Another file to read (a proxy made, or the switch): the same
                 // moment is drawn again from it.
                 if self.drawnProxies != ProxyLibrary.shared.version { self.drawnTime = nil }
+                // A picture that could not be read may be there again.
+                if self.drawnMissing != self.editor.missing { self.forgetStills() }
                 // So is an edit, or a file lost or found, at the playhead.
                 if self.drawnSequence != self.shownSequence || self.drawnMedia != self.editor.project.media
                     || self.drawnMissing != self.editor.missing { self.drawnTime = nil }
@@ -209,6 +210,7 @@ final class ViewerNSView: NSView {
             if editor.playRate > 0 { frame = max(frame, started.time.floored(to: editor.rate)) }
         }
         readAhead(from: now)
+        readStillsAhead(from: now)
         if frame != editor.playhead {
             editor.playhead = frame
         }
@@ -223,6 +225,20 @@ final class ViewerNSView: NSView {
             for clip in Compositor.clips(of: editor.sequence, at: t) {
                 guard let (url, kind) = file(of: clip), kind == .video else { continue }
                 cache.prefetch(url, at: seconds(of: clip, at: t))
+            }
+        }
+    }
+
+    /// Has the pictures the playhead is heading into read before they are
+    /// due: reading one takes several frames, which were lost each time a
+    /// picture first showed. A quarter of a second ahead too, for playing
+    /// that starts just before one.
+    private func readStillsAhead(from time: Rational) {
+        for step in [0.25, 1, 2] {
+            let t = time + Rational(seconds: step * editor.playRate, denominator: 1000)
+            for clip in Compositor.clips(of: editor.sequence, at: t) {
+                guard let (url, kind) = file(of: clip), kind == .image else { continue }
+                _ = still(url)
             }
         }
     }
@@ -257,6 +273,9 @@ final class ViewerNSView: NSView {
         // The frame, in drawable pixels: the picture fills the view, which
         // has the sequence's shape.
         let frame = CGRect(origin: .zero, size: size)
+        stills.begin()
+        smallStills.begin()
+        drawnSmall = false
         let backwards = editor.isPlaying && editor.playRate < 0
         let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
             // A missing file shows nothing, and is not waited for.
@@ -304,40 +323,59 @@ final class ViewerNSView: NSView {
 
     // MARK: Pictures
 
-    /// Pictures on the timeline, read once each, upright, at most
-    /// `stillSide` pixels on their long side, off the main thread.
-    private var stills: [URL: CIImage] = [:]
+    /// Pictures on the timeline, read off the main thread, upright, at most
+    /// `stillSide` pixels on their long side. The ones shown lately are
+    /// kept: at up to 59 MB each, a long slideshow would fill the memory.
+    private var stills = RecentlyUsed<URL, CIImage>(budget: 400 << 20)
+    /// Small copies of many more, shown while the whole picture is read, so
+    /// a scrub across a slideshow shows each one it passes.
+    private var smallStills = RecentlyUsed<URL, CIImage>(budget: 128 << 20)
     private var readingStills = Set<URL>()
-    nonisolated private static let stillSide = 3840
+    private var readingSmall = Set<URL>()
+    /// The picture on screen has a small copy in it: drawn again when the
+    /// whole one is in.
+    private var drawnSmall = false
+    nonisolated private static let stillSide = 3840, smallSide = 960
 
     /// Lets go of the pictures read; they are read again when shown.
-    func forgetStills() { stills = [:] }
-
-    private func still(_ url: URL) -> CIImage? {
-        if let known = stills[url] { return known }
-        guard !readingStills.contains(url) else { return nil }
-        readingStills.insert(url)
-        Task.detached(priority: .userInitiated) {
-            let image = Self.readStill(url)
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.readingStills.remove(url)
-                if let image { self.stills[url] = CIImage(cgImage: image) }
-                self.draw(force: true)
-            }
-        }
-        return nil
+    func forgetStills() {
+        stills.removeAll()
+        smallStills.removeAll()
     }
 
-    nonisolated private static func readStill(_ url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: stillSide,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    /// The picture at `url`, or its small copy, or nil while neither is in.
+    /// Asking has it read: the small copy first, then the whole, two whole
+    /// ones at a time, as a fast scrub passes more than anyone looks at.
+    private func still(_ url: URL) -> CIImage? {
+        if let known = stills.use(url) { return known }
+        guard let small = smallStills.use(url) else {
+            if readingSmall.insert(url).inserted { read(url, small: true) }
+            return nil
+        }
+        drawnSmall = true
+        if readingStills.count < 2, readingStills.insert(url).inserted { read(url, small: false) }
+        return small
+    }
+
+    private func read(_ url: URL, small: Bool) {
+        Task { [weak self] in
+            let picture = await Task.detached(priority: .userInitiated) {
+                StillPicture.read(url, side: small ? Self.smallSide : Self.stillSide)
+            }.value
+            guard let self else { return }
+            if small { readingSmall.remove(url) } else { readingStills.remove(url) }
+            let size = picture?.image.extent.size ?? .zero
+            if small, max(size.width, size.height) >= CGFloat(Self.smallSide), let picture {
+                smallStills.keep(picture.image, for: url, cost: picture.cost)
+            } else {
+                // The whole picture, or all there is of a small one. One that
+                // cannot be read shows nothing, and is not tried again for
+                // every picture drawn.
+                stills.keep(picture?.image ?? .empty(), for: url, cost: picture?.cost ?? 0)
+            }
+            // Read ahead, it is not on screen yet.
+            if drawnTime == nil || drawnSmall { draw(force: true) }
+        }
     }
 
     /// The file's turn, or nil while it is read (drawn as stored meanwhile).

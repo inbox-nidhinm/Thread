@@ -33,6 +33,7 @@ final class FrameMemory {
         source.setEventHandler { [weak source] in
             let isCritical = source?.data.contains(.critical) ?? false
             FrameCache.shared.trim(to: isCritical ? 0 : FrameCache.shared.budget / 4)
+            for project in OpenProjects.shared.tabs { project.editor.viewerView?.forgetStills() }
         }
         source.activate()
         pressure = source
@@ -72,6 +73,7 @@ final class FrameMemory {
         // Still playing beside another app: looked at again later.
         guard OpenProjects.shared.active?.editor.isPlaying != true else { return leftFront() }
         FrameCache.shared.keep(only: [])
+        for project in OpenProjects.shared.tabs { project.editor.viewerView?.forgetStills() }
         gaveBackAway = true
     }
 
