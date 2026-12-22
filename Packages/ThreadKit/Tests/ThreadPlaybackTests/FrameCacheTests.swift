@@ -135,4 +135,81 @@ import Testing
         cache.trim(to: 0)
         #expect(cache.bytesKept == 0)
     }
+
+    /// A frame asked for is there before the whole of its second is.
+    @Test func showsAFrameBeforeItsSecondIsWhole() async throws {
+        let url = try await Self.makeMovie(seconds: 1)
+        defer { try? FileManager.default.removeItem(at: url) }
+        // The reading itself: each frame handed over in order, and stopped
+        // when no more are wanted.
+        var times: [Double] = []
+        _ = await FrameCache.read(url, second: 0) { frame, _ in
+            times.append(frame.time)
+            return times.count < 5
+        }
+        #expect(times.count == 5)
+        #expect(times == times.sorted())
+        // Whatever is handed out is the frame showing then, never an
+        // earlier one standing in for it.
+        let cache = FrameCache(budget: 1 << 30)
+        for _ in 0..<4000 {
+            if let frame = cache.frame(url, at: 0.5) {
+                #expect(abs(frame.time - 0.48) < 1e-6)
+                break
+            }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        try await Self.wait(cache, url, [0])
+        #expect(cache.frame(url, at: 0.99).map { abs($0.time - 0.96) < 1e-6 } == true)
+    }
+
+    /// Jumping about quickly ends with the last place asked for, and what
+    /// was stopped on the way can be asked for again.
+    @Test func jumpsEndWhereAsked() async throws {
+        let url = try await Self.makeMovie(seconds: 6)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cache = FrameCache(budget: 1 << 30)
+        for second in [0.5, 4.5, 1.5, 5.5, 2.5] {
+            _ = cache.frame(url, at: second)
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        try await Self.wait(cache, url, [2])
+        #expect(cache.frame(url, at: 2.5).map { abs($0.time - 2.48) < 1e-6 } == true)
+        for second in [0.5, 4.5, 1.5, 5.5] {
+            _ = cache.frame(url, at: second)
+            try await Self.wait(cache, url, [second])
+            #expect(cache.frame(url, at: second) != nil)
+        }
+        // What is kept is counted right after all that stopping.
+        cache.keep(only: [])
+        #expect(cache.bytesKept == 0)
+    }
+
+    /// Read from a frame part way in, then what is before it: the second
+    /// ends up the same as one read from its top.
+    @Test func aSecondReadInTwoPartsIsWhole() async throws {
+        let url = try await Self.makeMovie(seconds: 2)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let tail = try #require(await FrameCache.read(url, second: 1, from: 1.55))
+        #expect(tail.first.map { $0.time <= 1.55 && $0.time > 1.5 } == true)
+        let cache = FrameCache(budget: 1 << 30)
+        #expect(cache.frame(url, at: 1.6) == nil)
+        try await Self.wait(cache, url, [1])
+        for i in 0..<Int(Self.rate) {
+            let time = 1 + Double(i) / Double(Self.rate)
+            #expect(cache.frame(url, at: time + 0.01).map { abs($0.time - time) < 1e-6 } == true)
+        }
+        let whole = try #require(await FrameCache.read(url, second: 1))
+        #expect(cache.bytesKept == whole.reduce(0) { $0 + CVPixelBufferGetDataSize($1.buffer) })
+    }
+
+    /// Past a file's end there is nothing, whichever way it is reached.
+    @Test func aJumpPastTheEndFindsNothing() async throws {
+        let url = try await Self.makeMovie(seconds: 1)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cache = FrameCache(budget: 1 << 30)
+        _ = cache.frame(url, at: 3.5)
+        try await Self.wait(cache, url, [3])
+        #expect(cache.has(url, at: 3) && cache.frame(url, at: 3.5) == nil && cache.bytesKept == 0)
+    }
 }
