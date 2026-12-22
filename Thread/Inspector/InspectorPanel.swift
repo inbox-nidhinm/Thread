@@ -38,6 +38,8 @@ struct InspectorPanel: View {
                     SequenceSection(editor: editor)
                     PanelDivider()
                     ProjectSection(editor: editor)
+                    PanelDivider()
+                    ViewerSection()
                 }
             }
         }
@@ -345,6 +347,17 @@ private struct FileSection: View {
     let editor: EditorModel
     let asset: MediaAsset
 
+    /// Nil when the file has none and none is coming.
+    private var proxy: String? {
+        switch ProxyLibrary.shared.state(of: asset) {
+        case .none: nil
+        case .waiting: "Waiting"
+        case .making: "Making"
+        case .ready: "Ready"
+        case .failed: "Failed"
+        }
+    }
+
     var body: some View {
         let info = asset.info
         let missing = editor.missing.contains(asset.id)
@@ -362,12 +375,29 @@ private struct FileSection: View {
             if let codec = info.codec { Fact(label: "Codec", value: MediaText.codecName(codec)) }
             if info.hasSound { Fact(label: "Sound", value: MediaText.sound(info)) }
             Fact(label: "File", value: MediaText.place(asset, missing: missing), tint: missing ? Theme.inkDanger : Theme.inkPrimary)
+            if let proxy { Fact(label: "Proxy", value: proxy, tint: proxy == "Failed" ? Theme.inkDanger : Theme.inkPrimary) }
             HStack(spacing: Theme.space8) {
                 PanelButton(title: "Append") { editor.append([asset.id]) }
                     .help("Adds it to the end of the timeline (E)")
                 PanelButton(title: "Show in Finder", disabled: missing) { editor.showInFinder([asset.id]) }
             }
             .padding(.top, Theme.space8)
+        }
+    }
+}
+
+// MARK: The viewer
+
+/// What the viewer reads: the same switch as Playback > Use Proxies, for
+/// every project.
+private struct ViewerSection: View {
+    var body: some View {
+        Section(title: "Viewer") {
+            SegmentRow(selection: ProxyLibrary.shared.isOn, options: [false, true],
+                       title: { $0 ? "Proxies" : "Originals" }) { on in
+                ProxyLibrary.shared.isOn = on
+            }
+            .help("Originals: the viewer reads your files. Proxies: it reads small copies made in the background, which are quicker. Exports always use the originals.")
         }
     }
 }

@@ -35,6 +35,7 @@ final class ProjectDocument: NSDocument {
     override func makeWindowControllers() {
         addWindowController(EditorWindowController(document: self))
         editor.refreshMissing()
+        editor.followProxies()
     }
 
     /// The project's name, as the home screen and the tab show it.

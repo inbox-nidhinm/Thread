@@ -25,6 +25,10 @@ struct MediaLibraryPanel: View {
                 PanelDivider()
                 status
             }
+            if let making = ProxyLibrary.shared.making(for: editor.proxyKey) {
+                PanelDivider()
+                proxies(making)
+            }
         }
         .dropDestination(for: URL.self) { urls, _ in
             editor.importFiles(urls)
@@ -87,6 +91,22 @@ struct MediaLibraryPanel: View {
             }
         }
         .padding(.vertical, Theme.space4)
+    }
+
+    /// The proxies being made, under everything else the panel says.
+    private func proxies(_ making: (done: Int, of: Int)) -> some View {
+        HStack(spacing: Theme.space8) {
+            ProgressView().controlSize(.small)
+            Text("Making proxies, \(making.done + 1) of \(making.of)")
+            Spacer(minLength: 0)
+            Text("\(Int(ProxyLibrary.shared.progress * 100))%")
+                .monospacedDigit()
+        }
+        .font(ThemeFont.label)
+        .foregroundStyle(Theme.inkSecondary)
+        .padding(.horizontal, Theme.panelPad)
+        .padding(.vertical, Theme.space6)
+        .help("Small copies of the videos, quicker for the viewer to read. Making them waits while the project plays.")
     }
 
     private var status: some View {

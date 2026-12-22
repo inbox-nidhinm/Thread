@@ -45,6 +45,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         editor.isPlaying = false
         editor.player?.close()
         editor.viewerView?.close()
+        editor.closeProxies()
         editor.player = nil
         (document as? ProjectDocument)?.removeWindowController(self)
     }
@@ -113,6 +114,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func toggleSnapping(_ sender: Any?) { editor.snapping.toggle() }
     @objc func exportMovie(_ sender: Any?) { editor.showExport ? editor.export(in: window) : editor.openExport() }
     @objc func toggleScrubSound(_ sender: Any?) { SoundPlayer.scrubs.toggle() }
+    @objc func toggleProxies(_ sender: Any?) { ProxyLibrary.shared.isOn.toggle() }
 
     @objc func togglePlayback(_ sender: Any?) { editor.togglePlay() }
     @objc func playBackwards(_ sender: Any?) { editor.shuttle(forward: false) }
@@ -177,6 +179,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(toggleSnapping(_:)): item.state = editor.snapping ? .on : .off
         case #selector(exportMovie(_:)): return !editor.exports.isExporting && editor.sequenceEnd > .zero
         case #selector(toggleScrubSound(_:)): item.state = SoundPlayer.scrubs ? .on : .off
+        case #selector(toggleProxies(_:)): item.state = ProxyLibrary.shared.isOn ? .on : .off
         case #selector(togglePlayback(_:)):
             item.title = (editor.isPlaying ? "Pause" : "Play") + "    Space"
             return !sequence.isEmpty

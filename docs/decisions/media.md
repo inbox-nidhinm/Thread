@@ -4,4 +4,15 @@
 - **Names in the media folders**: a file keeps its own name. When a different file of the same name is already there, the copy is named as the Finder would (`Beach 2.mov`).
 - **The same file twice** is recognised by its fingerprint (its size and a SHA-256 of its first and last megabyte, quick even for very large files), and importing it again does nothing.
 - **What is read on import** (`MediaProbe`): kind, length as an exact fraction, picture size, frame rate as an exact fraction (24000/1001, never 23.976), codec, sound channels and rate, and colour: primaries, transfer and matrix as the file is tagged, with the bit depth. A transfer of HLG or PQ makes the file HDR.
-- **Not yet**: removing copied files no clip uses any more, relinking a missing file by hand, proxies. All in milestone 8.
+- **Not yet**: removing copied files no clip uses any more, relinking a missing file by hand. Both in milestone 9.
+
+## Proxies
+
+Built 22 December 2026 on the branch `proxies`, the first part of milestone 9.
+
+- **What one is** (`Proxy`, `ProxyJob` in `ThreadMedia`): a copy of a video in ProRes 422 Proxy, at most 1,280 pixels on its long side, 10 bits, with the original's frame times, turn and colour tags, HDR included, and no sound. Every video gets one but ProRes already that small.
+- **Only the viewer reads them** (`EditorModel.viewerURL(of:)`), the export panel's preview included. Exports, sound and the timeline's pictures read the originals through `url(of:)`. While a proxy is not made yet, the viewer reads the original. A missing original still shows as missing, even when its proxy exists.
+- **One switch for the whole app**, off to start: Viewer in the inspector (Originals or Proxies) and Playback > Use Proxies. Turning it on makes them for every open project; off stops the making and keeps those made.
+- **Making them** (`ProxyLibrary`): one at a time in the background, waiting while a project plays. The media library's foot says which is being made, and a file's inspector whether its proxy is ready. A half-made one is never used: it is written under another name and moved into place.
+- **Where they are**: `~/Library/Caches/com.nidhin.thread/Proxies`, named by the original's fingerprint, so one serves every project and survives the file moving. They can always be deleted; Thread makes them again when it next opens. Nothing deletes old ones yet, apart from macOS when the disk is full.
+- **Measured** on the user's project (three 4K ProRes files, 2.9 GB, 37 seconds), M4: made in 4.4 seconds, 72 MB in all. A second of footage reads in 50 to 57 ms (185 to 237 from the originals) and takes 62 to 79 MB of memory (139 to 178). In a 2 second sweep over the whole timeline the longest wait for a picture was 117 ms (1.6 to 2.1 seconds). Average colour differed by at most about 0.1 of 255 at five moments.

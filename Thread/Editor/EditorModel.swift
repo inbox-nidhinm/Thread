@@ -118,8 +118,33 @@ final class EditorModel {
     /// Media whose file cannot be found, worked out after each change.
     private(set) var missing = Set<UUID>()
 
+    /// This open project, to the proxies being made for it.
+    @ObservationIgnored let proxyKey = UUID()
+
     init(store: ProjectStore) {
         self.store = store
+    }
+
+    /// Keeps the proxies being made in step with the project's files and
+    /// with playback, from the moment the project opens until it closes.
+    func followProxies() {
+        guard !isClosed else { return }
+        // Only the project is watched: the library is told outside, or two
+        // open projects would set each other off for ever.
+        let (files, playing) = withObservationTracking {
+            (project.media.filter { $0.kind == .video && !missing.contains($0.id) }, isPlaying)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followProxies() }
+        }
+        ProxyLibrary.shared.want(files.compactMap { asset in url(of: asset).map { (asset, $0) } }, for: proxyKey)
+        ProxyLibrary.shared.hold(playing, for: proxyKey)
+    }
+
+    @ObservationIgnored private var isClosed = false
+
+    func closeProxies() {
+        isClosed = true
+        ProxyLibrary.shared.want([], for: proxyKey)
     }
 
     var project: Project { store.project }
@@ -133,6 +158,11 @@ final class EditorModel {
     func asset(_ id: UUID) -> MediaAsset? { project.asset(id) }
 
     func url(of asset: MediaAsset) -> URL? { placement?.url(for: asset.storage) }
+
+    /// The file the viewer reads: the proxy when there is one and proxies
+    /// are on, else the original. Exports, sound and the timeline's pictures
+    /// always read the original, through `url(of:)`.
+    func viewerURL(of asset: MediaAsset) -> URL? { ProxyLibrary.shared.url(for: asset) ?? url(of: asset) }
 
     func refreshMissing() {
         guard let placement else { return }

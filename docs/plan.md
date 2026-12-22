@@ -11,6 +11,6 @@ The order puts the hardest unknowns first: reading video quickly in both directi
    - **Later (the user, 22 December 2026):** raise and lower a clip's volume right on the timeline, without keyframe-like logic. Not yet designed.
 7. **Export** (22 December 2026). Twine's export panel (the user's choice): H.264 (MP4, SDR), HEVC (MP4, 10-bit HLG or PQ when the sequence is HDR) and ProRes 422 HQ (MOV, keeps HDR), tagged so players show HDR; the sequence's size, 1080 or 720; the whole sequence, part of it or the selected clips; audio or none; a preview that plays the range; in the background with Twine's counter and card. See `docs/decisions/export.md`.
 8. **Transitions and speed** (22 December 2026). Cross dissolve, dip to colour, wipes; constant speed, reverse, freeze frame, picture and sound alike, in the viewer and in exports. Thread DS page "Transitions and speed", approved by the user. See `docs/decisions/speed-and-transitions.md`.
-9. **Living with real projects.** Proxies made in the background, missing files and relinking, version history.
+9. **Living with real projects** (begun 22 December 2026 on the branch `proxies`). Proxies made in the background (built, see `docs/decisions/media.md`); still to come: missing files and relinking, version history.
 
 After the first release, roughly in this order: colour and LUTs with scopes, captions and editing by transcript, titles through the link to Twine, voice clean-up, reframing to 9:16, several sequences and nested sequences, AI tools over MCP, a magnetic timeline switch.

@@ -140,6 +140,7 @@ enum MainMenu {
         menu.addItem(item("Go to End    End", #selector(EditorWindowController.goToEnd(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Scrub Sound    \u{21E7}S", #selector(EditorWindowController.toggleScrubSound(_:))))
+        menu.addItem(item("Use Proxies", #selector(EditorWindowController.toggleProxies(_:))))
         return menu
     }
 
