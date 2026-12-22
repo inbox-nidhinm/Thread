@@ -36,6 +36,11 @@ enum Cursors {
     static let resizeNESW = make("cursor-resize-nesw", fallback: .frameResize(position: .topRight, directions: .all))
     /// Arrows every way: over a gradient's handles, its stops and its line,
     /// and while they are dragged (the designer's, 5 October 2026).
+    /// The Trim tool's, stand-ins of ours (`Icons/STAND-INS.md`).
+    static let ripple = make("cursor-ripple", fallback: .resizeLeftRight)
+    static let roll = make("cursor-roll", fallback: .resizeLeftRight)
+    static let slip = make("cursor-slip", fallback: .resizeLeftRight)
+    static let slide = make("cursor-slide", fallback: .resizeLeftRight)
     static let moveAll = make("cursor-move-all", fallback: .openHand)
     static let rotateTopLeft = make("cursor-rotate-top-left", fallback: .crosshair)
     static let rotateTopRight = make("cursor-rotate-top-right", fallback: .crosshair)

@@ -109,19 +109,19 @@ import ThreadModel
         _ = place(store, seq, b, at: s(12))
         let id = first[0].clip.id
         // Past the file's end: held at 10.
-        store.perform(.sequence(seq, .trim(id, .end, by: s(5))))
+        store.perform(.sequence(seq, .trim(id, .end, by: s(5), alone: false)))
         #expect(sequence(store).clip(id)?.duration == s(10))
         // Before the file's start: held.
-        store.perform(.sequence(seq, .trim(id, .start, by: s(-3))))
+        store.perform(.sequence(seq, .trim(id, .start, by: s(-3), alone: false)))
         #expect(sequence(store).clip(id)?.start == .zero)
         // In from the start: the sound follows.
-        store.perform(.sequence(seq, .trim(id, .start, by: s(2))))
+        store.perform(.sequence(seq, .trim(id, .start, by: s(2), alone: false)))
         let sq = sequence(store)
         #expect(sq.clip(id)?.start == s(2))
         #expect(sq.clip(id)?.sourceStart == s(2))
         #expect(sq.audioTracks[0].clips[0].start == s(2))
         // Never shorter than a frame.
-        store.perform(.sequence(seq, .trim(id, .end, by: s(-100))))
+        store.perform(.sequence(seq, .trim(id, .end, by: s(-100), alone: false)))
         #expect(sequence(store).clip(id)?.duration == rate.frameDuration)
     }
 
@@ -130,8 +130,8 @@ import ThreadModel
         let (store, seq) = store(with: [a, b])
         let first = place(store, seq, a, at: .zero)
         _ = place(store, seq, b, at: s(12))
-        store.perform(.sequence(seq, .trim(first[0].clip.id, .end, by: s(-5))))
-        store.perform(.sequence(seq, .trim(first[0].clip.id, .end, by: s(20))))
+        store.perform(.sequence(seq, .trim(first[0].clip.id, .end, by: s(-5), alone: false)))
+        store.perform(.sequence(seq, .trim(first[0].clip.id, .end, by: s(20), alone: false)))
         #expect(sequence(store).clip(first[0].clip.id)?.end == s(10))
     }
 

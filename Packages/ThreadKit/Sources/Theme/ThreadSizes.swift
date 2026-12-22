@@ -62,6 +62,21 @@ extension Theme {
     public static let mediaTileAspect: CGFloat = 16 / 9
     public static let libraryWidth: CGFloat = mediaTile * 2 + space8 + panelPad * 2
 
+    // MARK: Trims and markers, proposed in Thread DS (22 December 2026)
+
+    /// Words on the lime of a trim handle: the delta tag, and a marker's
+    /// name tag.
+    public static let inkOnHandle = pair("#292929", "#292929")
+    public static let fillMarker = pair("#DB8F22", "#E9A640")
+    public static let fillMarkerSelected = pair("#C07714", "#F2B95E")
+    /// A marker's pin on the ruler.
+    public static let markerWidth: CGFloat = 10
+    public static let markerHeight: CGFloat = 12
+    /// The Trim tool's reach: a roll within 3 of a cut, a ripple within 10
+    /// of an edge.
+    public static let rollReach: CGFloat = 3
+    public static let rippleReach: CGFloat = 10
+
     // MARK: Timeline, not in Thread DS yet
 
     /// The ruler above the tracks.

@@ -5,3 +5,8 @@ Icons Thread needed that Thread DS does not have yet, taken from Hugeicons' free
 | Icon | File | Hugeicons name | Used for |
 |---|---|---|---|
 | blade | `Tools/blade.svg` | ScissorIcon | The Blade tool |
+| trimTool | `Tools/trim-tool.svg` | BracketsIcon | The Trim tool |
+
+## Pointers
+
+Drawn by us (22 December 2026) in the style of the designer's set, for the Trim tool, to be replaced: `Thread/Resources/Cursors/cursor-ripple.svg` (a bracket and an arrow: ripple), `cursor-roll.svg` (two brackets back to back: roll), `cursor-slip.svg` (two bars, an arrow between: slip), `cursor-slide.svg` (a clip, arrows either side: slide).

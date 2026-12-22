@@ -6,7 +6,7 @@ The order puts the hardest unknowns first: reading video quickly in both directi
 2. **The editor, the timeline and Home** (22 December 2026, moved up by the user). One window with Home and project tabs as in Twine; the media library, the viewer, the inspector and the tool bar; sequences with linked picture and sound, overwrite, moving, trimming, the blade, Detach Audio, snapping; playback through AVFoundation, HDR included. See `docs/decisions/timeline.md`.
 3. **The viewer, HDR from the start** (22 December 2026). A Metal viewer that shows HDR as HDR on the Mac's screen (extended range) and SDR as SDR. Video decoded into a cache of frames, so scrubbing backwards is as smooth as forwards. J, K and L to shuttle. The source viewer was set aside by the user (`docs/decisions/viewer.md`).
 4. **More of the timeline.** Insert edits, ripple delete, pictures on the timeline, the Thread DS clip, track header and media tile once approved.
-5. **Trims.** Ripple, roll, slip and slide; J and L cuts; markers.
+5. **Trims** (22 December 2026, taken before 4 by the user). Ripple, roll, slip and slide with a Trim tool; J and L cuts; markers. See `docs/decisions/timeline.md`.
 6. **Playing the edit, and sound.** The program viewer drawing the sequence. Sound from Twine's mixer and limiter (MotionKit made a shared package at this point, which touches Twine: ask first), sound while scrubbing, gain, pan, meters, track mute and solo.
 7. **Export.** H.264, HEVC and ProRes in SDR; HEVC 10-bit and ProRes with HLG or PQ for HDR, tagged so players show it as HDR; presets; a range; in the background with cancel.
 8. **Transitions and speed.** Cross dissolve, dip to colour, wipes; constant speed, reverse, freeze frame.

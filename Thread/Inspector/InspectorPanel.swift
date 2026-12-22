@@ -14,6 +14,7 @@ struct InspectorPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch shown {
                 case .clips(let ids): ClipSection(editor: editor, ids: ids)
+                case .marker(let marker): MarkerSection(editor: editor, marker: marker)
                 case .file(let asset): FileSection(editor: editor, asset: asset)
                 case .sequence:
                     SequenceSection(editor: editor)
@@ -26,6 +27,7 @@ struct InspectorPanel: View {
 
     private enum Shown {
         case clips(Set<UUID>)
+        case marker(Marker)
         case file(MediaAsset)
         case sequence
     }
@@ -35,6 +37,7 @@ struct InspectorPanel: View {
         case .timeline:
             let ids = editor.selection.filter { editor.sequence.clip($0) != nil }
             if !ids.isEmpty { return .clips(ids) }
+            if let id = editor.selectedMarker, let marker = editor.sequence.markers.first(where: { $0.id == id }) { return .marker(marker) }
         case .library:
             if editor.selectedMedia.count == 1, let asset = editor.asset(editor.selectedMedia.first!) { return .file(asset) }
         }
@@ -113,6 +116,44 @@ private struct ClipSection: View {
                     PanelButton(title: "Link") { editor.link(ids) }
                         .help("Joins the selected clips, so they move together")
                 }
+            }
+            .padding(.top, Theme.space8)
+        }
+    }
+}
+
+// MARK: A marker
+
+/// The selected marker: its name, typed, and its time.
+private struct MarkerSection: View {
+    let editor: EditorModel
+    let marker: Marker
+    @State private var name = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        Section(title: "Marker") {
+            LabeledRow(label: "Name") {
+                TextField("", text: $name, prompt: Text("Marker").foregroundStyle(Theme.inkTertiary))
+                    .textFieldStyle(.plain)
+                    .font(ThemeFont.label)
+                    .foregroundStyle(Theme.inkPrimary)
+                    .liftedFieldText()
+                    .focused($typing)
+                    .onSubmit { editor.renameMarker(marker.id, to: name) }
+                    .onChange(of: typing) { _, now in if !now { editor.renameMarker(marker.id, to: name) } }
+                    .onAppear { name = marker.name }
+                    .onChange(of: marker) { _, now in if !typing { name = now.name } }
+                    .modifier(FieldInsets())
+                    .frame(height: Theme.control)
+                    .frame(maxWidth: .infinity)
+                    .fieldGround()
+                    .focusRing(typing)
+            }
+            Fact(label: "Time", value: Timecode.string(marker.time, rate: editor.rate))
+            HStack(spacing: Theme.space8) {
+                PanelButton(title: "Delete") { editor.deleteSelection() }
+                    .help("Removes the marker (Delete)")
             }
             .padding(.top, Theme.space8)
         }

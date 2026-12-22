@@ -174,13 +174,13 @@ extension EditSequence {
 
     // MARK: Trimming
 
-    /// Moves one end of a clip, and the same end of the clips linked to it,
-    /// by `offset`. Held so the clip keeps at least `least` of length, does
-    /// not reach before its file's start or past its end (`length`), before
-    /// zero, or over its neighbours.
-    public mutating func trim(_ id: UUID, _ edge: ClipEdge, by offset: Rational, least: Rational,
+    /// Moves one end of a clip, and the same end of the clips linked to it
+    /// (unless `alone`: a J or L cut), by `offset`. Held so the clip keeps at
+    /// least `least` of length, does not reach before its file's start or
+    /// past its end (`length`), before zero, or over its neighbours.
+    public mutating func trim(_ id: UUID, _ edge: ClipEdge, by offset: Rational, least: Rational, alone: Bool = false,
                               length: (UUID) -> Rational?) {
-        let ids = withLinked([id]).filter { place(of: $0).map { !tracks($0.kind)[$0.track].isLocked } ?? false }
+        let ids = (alone ? [id] : withLinked([id])).filter { place(of: $0).map { !tracks($0.kind)[$0.track].isLocked } ?? false }
         guard !ids.isEmpty else { return }
         var offset = offset
         // Hold the offset to what every clip involved allows.
@@ -197,11 +197,11 @@ extension EditSequence {
                 let high = clip.duration - least
                 offset = min(max(offset, low), high)
             case .end:
-                let low = least - clip.duration
-                var high = Rational(Int64.max / 4, 1)
-                if let file = length(clip.mediaID) { high = min(high, file - clip.sourceStart - clip.duration) }
-                if let after { high = min(high, after - clip.end) }
-                offset = min(max(offset, low), high)
+                // No stand-in for "no limit": a huge number overflows when
+                // compared with a time over 90,000ths of a second.
+                offset = max(offset, least - clip.duration)
+                if let file = length(clip.mediaID) { offset = min(offset, file - clip.sourceStart - clip.duration) }
+                if let after { offset = min(offset, after - clip.end) }
             }
         }
         for clipID in ids {

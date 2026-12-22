@@ -7,11 +7,12 @@ import Theme
 
 /// The tools in the tool bar.
 enum Tool: String, CaseIterable {
-    case select, blade
+    case select, trim, blade
 
     var icon: Icon {
         switch self {
         case .select: .select
+        case .trim: .trimTool
         case .blade: .blade
         }
     }
@@ -19,14 +20,16 @@ enum Tool: String, CaseIterable {
     var title: String {
         switch self {
         case .select: "Select"
+        case .trim: "Trim"
         case .blade: "Blade"
         }
     }
 
-    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (B).
+    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (T, B).
     var key: String {
         switch self {
         case .select: "V"
+        case .trim: "T"
         case .blade: "B"
         }
     }
@@ -74,7 +77,12 @@ final class EditorModel {
     /// Clips moved and trimmed land on clip edges and the playhead.
     var snapping = true
     /// The clips selected on the timeline.
-    var selection = Set<UUID>()
+    var selection = Set<UUID>() {
+        didSet { if !selection.isEmpty, selectedMarker != nil { selectedMarker = nil } }
+    }
+    /// The marker selected on the ruler; selecting one leaves no clip
+    /// selected.
+    var selectedMarker: UUID?
     /// The files selected in the media library.
     var selectedMedia = Set<UUID>()
     /// Where the playhead is, in the sequence.
@@ -241,9 +249,72 @@ final class EditorModel {
         change(.move(ids, by: offset, videoTracks: videoTracks, audioTracks: audioTracks))
     }
 
-    func trim(_ id: UUID, _ edge: ClipEdge, by offset: Rational) {
+    /// `alone`: the clip without the clips linked to it, for J and L cuts.
+    func trim(_ id: UUID, _ edge: ClipEdge, by offset: Rational, alone: Bool = false) {
         guard offset != .zero else { return }
-        change(.trim(id, edge, by: offset))
+        change(.trim(id, edge, by: offset, alone: alone))
+    }
+
+    func ripple(_ id: UUID, _ edge: ClipEdge, by offset: Rational, alone: Bool = false) {
+        guard offset != .zero else { return }
+        change(.ripple(id, edge, by: offset, alone: alone))
+    }
+
+    /// Moves the cut after the clip.
+    func roll(_ id: UUID, by offset: Rational, alone: Bool = false) {
+        guard offset != .zero else { return }
+        change(.roll(id, by: offset, alone: alone))
+    }
+
+    func slip(_ id: UUID, by offset: Rational) {
+        guard offset != .zero else { return }
+        change(.slip(id, by: offset))
+    }
+
+    func slide(_ id: UUID, by offset: Rational) {
+        guard offset != .zero else { return }
+        change(.slide(id, by: offset))
+    }
+
+    // MARK: Markers
+
+    /// M: a marker at the playhead, selected; on an existing one, that one
+    /// selected.
+    func addMarker() {
+        if let there = sequence.markers.first(where: { $0.time == playhead }) {
+            selectMarker(there.id)
+            return
+        }
+        let marker = Marker(time: playhead)
+        change(.addMarker(marker))
+        selectMarker(marker.id)
+    }
+
+    func selectMarker(_ id: UUID?) {
+        if id != nil { selection = [] }
+        selectedMarker = id
+    }
+
+    func moveMarker(_ id: UUID, to time: Rational) {
+        guard let marker = sequence.markers.first(where: { $0.id == id }), marker.time != time else { return }
+        change(.moveMarker(id, to: time.floored(to: rate)))
+    }
+
+    func renameMarker(_ id: UUID, to name: String) {
+        guard let marker = sequence.markers.first(where: { $0.id == id }), marker.name != name else { return }
+        change(.renameMarker(id, name))
+    }
+
+    /// Shift M and Command Shift M: the playhead to the next or previous
+    /// marker.
+    func jumpToMarker(forward: Bool) {
+        isPlaying = false
+        let times = sequence.markers.map(\.time)
+        if forward {
+            if let next = times.first(where: { $0 > playhead }) { playhead = next }
+        } else if let previous = times.last(where: { $0 < playhead }) {
+            playhead = previous
+        }
     }
 
     /// The blade, or Split at Playhead: the selected clips, or with none
@@ -255,6 +326,11 @@ final class EditorModel {
     }
 
     func deleteSelection() {
+        if let marker = selectedMarker {
+            change(.removeMarkers([marker]))
+            selectedMarker = nil
+            return
+        }
         guard !selection.isEmpty else { return }
         change(.remove(selection))
         selection = []

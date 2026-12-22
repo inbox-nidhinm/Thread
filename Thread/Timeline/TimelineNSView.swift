@@ -30,8 +30,34 @@ final class TimelineNSView: NSView {
     private enum Drag {
         case scrub
         case move(grabbed: UUID, kind: TrackKind, track: Int, ids: Set<UUID>, start: NSPoint, startTime: Rational)
-        case trim(UUID, ClipEdge, start: NSPoint)
+        /// `alone`: with Option, the clip without its linked clips (J and
+        /// L cuts).
+        case trim(UUID, ClipEdge, start: NSPoint, alone: Bool)
+        case ripple(UUID, ClipEdge, start: NSPoint, alone: Bool)
+        case roll(UUID, start: NSPoint, alone: Bool)
+        case slip(UUID, start: NSPoint)
+        case slide(UUID, start: NSPoint)
+        case marker(UUID, start: NSPoint, from: Rational)
         case marquee(start: NSPoint, adding: Bool, before: Set<UUID>)
+
+        /// The clip a trim works on, and the edge the tag sits on.
+        var trimmed: (UUID, ClipEdge?)? {
+            switch self {
+            case .trim(let id, let edge, _, _), .ripple(let id, let edge, _, _): (id, edge)
+            case .roll(let id, _, _): (id, .end)
+            case .slip(let id, _), .slide(let id, _): (id, nil)
+            default: nil
+            }
+        }
+    }
+
+    /// What the Trim tool would do from a point: Final Cut Pro's rules.
+    private enum TrimTarget: Equatable {
+        case ripple(UUID, ClipEdge)
+        /// The cut after the clip.
+        case roll(UUID)
+        case slip(UUID)
+        case slide(UUID)
     }
     private var drag: Drag?
     /// The sequence as the drag would leave it.
@@ -46,6 +72,14 @@ final class TimelineNSView: NSView {
     private var hoveredClip: UUID?
     /// K is down: J and L step a frame instead of playing.
     private var holdingK = false
+    /// Option is down: trims take one clip alone, and the Trim tool slides.
+    private var optionDown = false
+    /// The marker under the pointer, showing its name.
+    private var hoveredMarker: UUID?
+    /// A marker being dragged, and where it would land.
+    private var markerPreview: (UUID, Rational)?
+    /// How far the trim being dragged has moved its edge, held as it lands.
+    private var trimDelta: Rational?
     /// What a drop from the media library would place, drawn as clips.
     private var dropPreview: EditSequence?
 
@@ -210,16 +244,96 @@ final class TimelineNSView: NSView {
         return (clip, row)
     }
 
-    /// The clip edge a press would trim, within `Theme.trimReach`.
-    private func edge(at point: NSPoint) -> (Clip, ClipEdge)? {
+    /// The clip edge a press would trim, within `reach`: of the clip under
+    /// the pointer first, so at a cut between touching clips the side the
+    /// pointer is on wins.
+    private func edge(at point: NSPoint, reach: CGFloat = Theme.trimReach) -> (Clip, ClipEdge)? {
         guard point.x >= clipsLeft, let row = row(at: point) else { return nil }
-        for clip in sequence.tracks(row.kind)[row.index].clips {
+        let clips = sequence.tracks(row.kind)[row.index].clips
+        func near(_ clip: Clip) -> ClipEdge? {
             let r = rect(of: clip, in: row)
-            let reach = min(Theme.trimReach, r.width / 3)
-            if abs(point.x - r.minX) <= reach { return (clip, .start) }
-            if abs(point.x - r.maxX) <= reach { return (clip, .end) }
+            let reach = min(reach, r.width / 3)
+            if abs(point.x - r.minX) <= reach { return .start }
+            if abs(point.x - r.maxX) <= reach { return .end }
+            return nil
         }
+        if let (under, _) = clip(at: point) { return near(under).map { (under, $0) } }
+        for clip in clips { if let e = near(clip) { return (clip, e) } }
         return nil
+    }
+
+    /// The Trim tool's target: on a cut between touching clips, a roll;
+    /// near an edge, a ripple; inside a clip, a slip, or with Option a
+    /// slide.
+    private func trimTarget(at point: NSPoint) -> TrimTarget? {
+        guard point.x >= clipsLeft, point.y >= Theme.ruler, let row = row(at: point) else { return nil }
+        let track = sequence.tracks(row.kind)[row.index]
+        guard !track.isLocked else { return nil }
+        let clips = track.clips
+        for i in clips.indices.dropLast() where clips[i + 1].start == clips[i].end {
+            if abs(point.x - x(clips[i].end)) <= Theme.rollReach { return .roll(clips[i].id) }
+        }
+        if let (clip, edge) = edge(at: point, reach: Theme.rippleReach) { return .ripple(clip.id, edge) }
+        if let (clip, _) = clip(at: point) { return optionDown ? .slide(clip.id) : .slip(clip.id) }
+        return nil
+    }
+
+    /// The edges a trim moves, to light their handles: those of the clip
+    /// and its linked clips (or the clip alone), and for a roll or slide the
+    /// neighbours' that give way.
+    private func litEdges(_ target: TrimTarget, alone: Bool, in sequence: EditSequence) -> [UUID: Set<ClipEdge>] {
+        func group(_ id: UUID) -> Set<UUID> { alone ? [id] : sequence.withLinked([id]) }
+        func touching(_ id: UUID, after: Bool) -> UUID? {
+            guard let p = sequence.place(of: id) else { return nil }
+            let clips = sequence.tracks(p.kind)[p.track].clips
+            let i = p.index + (after ? 1 : -1)
+            guard clips.indices.contains(i) else { return nil }
+            let touches = after ? clips[i].start == clips[p.index].end : clips[i].end == clips[p.index].start
+            return touches ? clips[i].id : nil
+        }
+        var lit: [UUID: Set<ClipEdge>] = [:]
+        switch target {
+        case .ripple(let id, let edge):
+            for g in group(id) { lit[g, default: []].insert(edge) }
+        case .roll(let id):
+            for g in group(id) {
+                lit[g, default: []].insert(.end)
+                if let n = touching(g, after: true) {
+                    // The clip after the cut, and its sound, start there.
+                    for f in alone ? [n] : sequence.withLinked([n]) { lit[f, default: []].insert(.start) }
+                }
+            }
+        case .slip(let id):
+            for g in group(id) { lit[g] = [.start, .end] }
+        case .slide(let id):
+            let moving = sequence.withLinked([id])
+            for g in moving {
+                if let b = touching(g, after: false) {
+                    for f in sequence.withLinked([b]).subtracting(moving) { lit[f, default: []].insert(.end) }
+                }
+                if let a = touching(g, after: true) {
+                    for f in sequence.withLinked([a]).subtracting(moving) { lit[f, default: []].insert(.start) }
+                }
+            }
+        }
+        return lit
+    }
+
+    /// The handles lit now: while a trim drags, its edges; with the Trim
+    /// tool, what a press would move.
+    private func currentLitEdges(_ sequence: EditSequence) -> [UUID: Set<ClipEdge>] {
+        if let drag {
+            switch drag {
+            case .ripple(let id, let e, _, let alone): return litEdges(.ripple(id, e), alone: alone, in: sequence)
+            case .trim(let id, let e, _, let alone): return litEdges(.ripple(id, e), alone: alone, in: sequence)
+            case .roll(let id, _, let alone): return litEdges(.roll(id), alone: alone, in: sequence)
+            case .slip(let id, _): return litEdges(.slip(id), alone: false, in: sequence)
+            case .slide(let id, _): return litEdges(.slide(id), alone: false, in: sequence)
+            default: return [:]
+            }
+        }
+        guard editor.tool == .trim, let hoverPoint, let target = trimTarget(at: hoverPoint) else { return [:] }
+        return litEdges(target, alone: optionDown, in: sequence)
     }
 
     /// Where on the view a clip is, at `time` (its middle when nil), as a
@@ -262,13 +376,16 @@ final class TimelineNSView: NSView {
         context.saveGState()
         context.clip(to: NSRect(x: clipsLeft, y: Theme.ruler, width: clipsWidth, height: bounds.height))
         let visibleStart = leftTime, visibleEnd = leftTime + Double(clipsWidth / pps)
+        let lit = currentLitEdges(sequence)
         for row in rows where row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
             let track = sequence.tracks(row.kind)[row.index]
             for clip in track.clips where clip.end.seconds > visibleStart && clip.start.seconds < visibleEnd {
-                drawClip(clip, in: row, track: track, context: context)
+                drawClip(clip, in: row, track: track, lit: lit[clip.id] ?? [], context: context)
             }
         }
         drawTags(rows: rows, sequence: sequence)
+        drawTrimDelta(rows: rows, sequence: sequence)
+        drawMarkerLines()
         if let marquee {
             color(Theme.fillHighlight).setFill()
             marquee.fill()
@@ -291,10 +408,110 @@ final class TimelineNSView: NSView {
 
         drawHeaders(rows: rows, sequence: sequence)
         drawRuler(context: context)
+        drawMarkers()
         drawPlayhead()
     }
 
-    private func drawClip(_ clip: Clip, in row: Row, track: Track, context: CGContext) {
+    // MARK: Trim tags and markers
+
+    /// A tag in the lime of the handles, with dark words: the delta while
+    /// trimming, a marker's name.
+    private func drawTag(_ text: String, at origin: NSPoint, centred: Bool, fill: Color) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.clipName, .foregroundColor: color(Theme.inkOnHandle)]
+        let words = text as NSString
+        let size = words.size(withAttributes: attributes)
+        let width = size.width + Theme.space6 * 2
+        let tag = NSRect(x: centred ? origin.x - width / 2 : origin.x, y: origin.y, width: width, height: Theme.badgeHeight)
+        color(fill).setFill()
+        NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
+        words.draw(at: NSPoint(x: tag.minX + Theme.space6, y: tag.midY - size.height / 2), withAttributes: attributes)
+    }
+
+    /// While trimming: how far the edge has moved, on the moving edge (the
+    /// clip's middle for a slip or slide), 4 from the clip's top.
+    private func drawTrimDelta(rows: [Row], sequence: EditSequence) {
+        guard let (id, edge) = drag?.trimmed, let delta = trimDelta, let place = sequence.place(of: id),
+              let clip = sequence.clip(id), let row = rows.first(where: { $0.kind == place.kind && $0.index == place.track }) else { return }
+        let r = rect(of: clip, in: row)
+        let at: CGFloat
+        switch drag {
+        case .ripple(_, .start, _, _), .trim(_, .start, _, _): at = r.minX
+        default: at = edge == .end ? r.maxX : r.midX
+        }
+        let sign = delta < .zero ? "\u{2212}" : "+"
+        let magnitude = delta < .zero ? Rational.zero - delta : delta
+        drawTag(sign + Timecode.string(magnitude, rate: rate), at: NSPoint(x: at, y: r.minY + Theme.clipTagTop),
+                centred: true, fill: Theme.fillClipHandle)
+    }
+
+    /// The markers, with any being dragged where it would land.
+    private var shownMarkers: [Marker] {
+        var markers = sequence.markers
+        if let (id, time) = markerPreview, let i = markers.firstIndex(where: { $0.id == id }) { markers[i].time = time }
+        return markers
+    }
+
+    /// The pin: a rounded top, a point on the marker's time at the ruler's
+    /// foot.
+    private func markerPin(at px: CGFloat) -> NSBezierPath {
+        let w = Theme.markerWidth, h = Theme.markerHeight, r = Theme.space2
+        let top = Theme.ruler - h, shoulder = Theme.ruler - w / 2
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: px, y: Theme.ruler))
+        path.line(to: NSPoint(x: px - w / 2, y: shoulder))
+        path.line(to: NSPoint(x: px - w / 2, y: top + r))
+        path.curve(to: NSPoint(x: px - w / 2 + r, y: top), controlPoint1: NSPoint(x: px - w / 2, y: top), controlPoint2: NSPoint(x: px - w / 2, y: top))
+        path.line(to: NSPoint(x: px + w / 2 - r, y: top))
+        path.curve(to: NSPoint(x: px + w / 2, y: top + r), controlPoint1: NSPoint(x: px + w / 2, y: top), controlPoint2: NSPoint(x: px + w / 2, y: top))
+        path.line(to: NSPoint(x: px + w / 2, y: shoulder))
+        path.close()
+        return path
+    }
+
+    private func drawMarkers() {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.clip(to: NSRect(x: clipsLeft - Theme.markerWidth, y: 0, width: clipsWidth + Theme.markerWidth, height: Theme.ruler))
+        for marker in shownMarkers {
+            let px = x(marker.time)
+            guard px >= clipsLeft - Theme.markerWidth, px <= bounds.maxX + Theme.markerWidth else { continue }
+            let pin = markerPin(at: px)
+            let selected = marker.id == editor.selectedMarker
+            color(selected ? Theme.fillMarkerSelected : Theme.fillMarker).setFill()
+            pin.fill()
+            if selected {
+                color(Theme.borderClipSelected).setStroke()
+                pin.lineWidth = Theme.line
+                pin.stroke()
+            }
+        }
+        context.restoreGState()
+    }
+
+    /// Under the ruler, over the clips: the selected marker's line, and the
+    /// hovered one's name.
+    private func drawMarkerLines() {
+        for marker in shownMarkers {
+            let px = x(marker.time)
+            if marker.id == editor.selectedMarker {
+                color(Theme.fillMarker).setFill()
+                NSRect(x: px - Theme.hairline, y: Theme.ruler, width: Theme.hairline * 2, height: bounds.height).fill()
+            }
+            if marker.id == hoveredMarker, drag == nil || markerPreview != nil {
+                drawTag(marker.name.isEmpty ? "Marker" : marker.name, at: NSPoint(x: px, y: Theme.ruler + Theme.space4),
+                        centred: false, fill: Theme.fillMarker)
+            }
+        }
+    }
+
+    /// The marker whose pin is under the point.
+    private func marker(at p: NSPoint) -> Marker? {
+        guard p.y < Theme.ruler, p.y >= Theme.ruler - Theme.markerHeight - Theme.space2, p.x >= clipsLeft - Theme.markerWidth / 2 else { return nil }
+        return sequence.markers.min { abs(x($0.time) - p.x) < abs(x($1.time) - p.x) }
+            .flatMap { abs(x($0.time) - p.x) <= Theme.markerWidth / 2 + 1 ? $0 : nil }
+    }
+
+    private func drawClip(_ clip: Clip, in row: Row, track: Track, lit: Set<ClipEdge>, context: CGContext) {
         let r = rect(of: clip, in: row)
         let selected = editor.selection.contains(clip.id)
         let missing = editor.missing.contains(clip.mediaID)
@@ -330,12 +547,15 @@ final class TimelineNSView: NSView {
 
         // Under the pointer, and on the clips linked to it, the trim
         // handles at both ends.
-        if hoverShows(clip), !missing {
+        // With the Trim tool, or while trimming, the edges that would move.
+        let edges: Set<ClipEdge> = hoverShows(clip) ? [.start, .end] : lit
+        if !edges.isEmpty, !missing {
             context.saveGState()
             shape.addClip()
             color(Theme.fillClipHandle).setFill()
-            NSRect(x: r.minX, y: r.minY, width: min(Theme.clipHandle, r.width / 2), height: r.height).fill()
-            NSRect(x: r.maxX - min(Theme.clipHandle, r.width / 2), y: r.minY, width: min(Theme.clipHandle, r.width / 2), height: r.height).fill()
+            let w = min(Theme.clipHandle, r.width / 2)
+            if edges.contains(.start) { NSRect(x: r.minX, y: r.minY, width: w, height: r.height).fill() }
+            if edges.contains(.end) { NSRect(x: r.maxX - w, y: r.minY, width: w, height: r.height).fill() }
             context.restoreGState()
         }
         // Selected: a line drawn inside the clip; otherwise its edge.
@@ -573,8 +793,9 @@ final class TimelineNSView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        optionDown = event.modifierFlags.contains(.option)
         setCursor(at: p)
-        if editor.tool == .blade {
+        if editor.tool != .select {
             hoverPoint = p
             needsDisplay = true
         }
@@ -583,18 +804,45 @@ final class TimelineNSView: NSView {
             hoveredClip = over
             needsDisplay = true
         }
+        let overMarker = marker(at: p)?.id
+        if overMarker != hoveredMarker {
+            hoveredMarker = overMarker
+            needsDisplay = true
+        }
+    }
+
+    /// Option changes what the Trim tool would do, and the pointer.
+    override func flagsChanged(with event: NSEvent) {
+        let now = event.modifierFlags.contains(.option)
+        if now != optionDown {
+            optionDown = now
+            if let hoverPoint { setCursor(at: hoverPoint) }
+            needsDisplay = true
+        }
+        super.flagsChanged(with: event)
     }
 
     override func mouseExited(with event: NSEvent) {
         hoverPoint = nil
-        if editor.tool == .blade || hoveredClip != nil { needsDisplay = true }
+        if editor.tool != .select || hoveredClip != nil || hoveredMarker != nil { needsDisplay = true }
         hoveredClip = nil
+        hoveredMarker = nil
     }
 
     private func setCursor(at p: NSPoint) {
         if p.x >= clipsLeft, p.y >= Theme.ruler {
             if editor.tool == .blade {
                 NSCursor.crosshair.set()
+                return
+            }
+            if editor.tool == .trim {
+                switch trimTarget(at: p) {
+                case .ripple: Cursors.ripple.set()
+                case .roll: Cursors.roll.set()
+                case .slip: Cursors.slip.set()
+                case .slide: Cursors.slide.set()
+                case nil: Cursors.arrow.set()
+                }
                 return
             }
             if edge(at: p) != nil {
@@ -611,7 +859,14 @@ final class TimelineNSView: NSView {
         let p = convert(event.locationInWindow, from: nil)
         let adding = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
 
+        if let marker = marker(at: p) {
+            editor.selectMarker(marker.id)
+            drag = .marker(marker.id, start: p, from: marker.time)
+            needsDisplay = true
+            return
+        }
         if p.y < Theme.ruler, p.x >= clipsLeft {
+            editor.selectMarker(nil)
             drag = .scrub
             if editor.isPlaying { editor.isPlaying = false }
             editor.setPlayhead(time(atX: p.x))
@@ -627,9 +882,33 @@ final class TimelineNSView: NSView {
             }
             return
         }
+        let alone = event.modifierFlags.contains(.option)
+        if editor.tool == .trim {
+            optionDown = alone
+            switch trimTarget(at: p) {
+            case .ripple(let id, let edge):
+                editor.select(id)
+                drag = .ripple(id, edge, start: p, alone: alone)
+            case .roll(let id):
+                editor.select(id)
+                drag = .roll(id, start: p, alone: alone)
+            case .slip(let id):
+                editor.select(id)
+                drag = .slip(id, start: p)
+            case .slide(let id):
+                editor.select(id)
+                drag = .slide(id, start: p)
+            case nil:
+                editor.select(nil)
+            }
+            trimDelta = drag == nil ? nil : .zero
+            needsDisplay = true
+            return
+        }
         if let (clip, edge) = edge(at: p), !adding {
             editor.select(clip.id)
-            drag = .trim(clip.id, edge, start: p)
+            drag = .trim(clip.id, edge, start: p, alone: alone)
+            trimDelta = .zero
             return
         }
         if let (clip, row) = clip(at: p) {
@@ -663,18 +942,64 @@ final class TimelineNSView: NSView {
             var s = editor.sequence
             s.move(ids, by: offset, videoTracks: kind == .video ? shift : 0, audioTracks: kind == .audio ? shift : 0)
             preview = s
-        case .trim(let id, let edge, let start):
+        case .trim(let id, let edge, let start, let alone), .ripple(let id, let edge, let start, let alone):
             guard let clip = editor.sequence.clip(id) else { return }
             var offset = frames(Double((p.x - start.x) / pps))
             let moving = edge == .start ? clip.start : clip.end
             snappedAt = nil
-            if let snap = snap([moving + offset], excluding: editor.sequence.withLinked([id])) {
+            if let snap = snap([moving + offset], excluding: alone ? [id] : editor.sequence.withLinked([id])) {
                 offset = offset + snap.shift
                 snappedAt = snap.at
             }
             var s = editor.sequence
-            s.trim(id, edge, by: offset, least: rate.frameDuration) { [editor] in editor.asset($0)?.info.duration }
+            if case .ripple = drag {
+                s.ripple(id, edge, by: offset, least: rate.frameDuration, alone: alone, length: length)
+            } else {
+                s.trim(id, edge, by: offset, least: rate.frameDuration, alone: alone, length: length)
+            }
             preview = s
+            trimDelta = applied(drag, from: editor.sequence, to: s)
+        case .roll(let id, let start, let alone):
+            guard let clip = editor.sequence.clip(id) else { return }
+            var offset = frames(Double((p.x - start.x) / pps))
+            snappedAt = nil
+            if let snap = snap([clip.end + offset], excluding: editor.sequence.withLinked([id])) {
+                offset = offset + snap.shift
+                snappedAt = snap.at
+            }
+            var s = editor.sequence
+            s.roll(id, by: offset, least: rate.frameDuration, alone: alone, length: length)
+            preview = s
+            trimDelta = applied(drag, from: editor.sequence, to: s)
+        case .slip(let id, let start):
+            // Dragging right shows an earlier part, as in both editors: the
+            // footage moves with the pointer.
+            let offset = Rational.zero - frames(Double((p.x - start.x) / pps))
+            var s = editor.sequence
+            s.slip(id, by: offset, length: length)
+            preview = s
+            trimDelta = applied(drag, from: editor.sequence, to: s)
+        case .slide(let id, let start):
+            guard let clip = editor.sequence.clip(id) else { return }
+            var offset = frames(Double((p.x - start.x) / pps))
+            snappedAt = nil
+            if let snap = snap([clip.start + offset, clip.end + offset], excluding: editor.sequence.withLinked([id])) {
+                offset = offset + snap.shift
+                snappedAt = snap.at
+            }
+            var s = editor.sequence
+            s.slide(id, by: offset, least: rate.frameDuration, length: length)
+            preview = s
+            trimDelta = applied(drag, from: editor.sequence, to: s)
+        case .marker(let id, let start, let from):
+            var time = max(from + frames(Double((p.x - start.x) / pps)), .zero)
+            snappedAt = nil
+            if let snap = snap([time], excluding: [], markersExcept: id) {
+                time = time + snap.shift
+                snappedAt = snap.at
+            }
+            markerPreview = (id, time.floored(to: rate))
+            hoveredMarker = id
         case .marquee(let start, _, let before):
             let r = NSRect(x: min(start.x, p.x), y: min(start.y, p.y), width: abs(p.x - start.x), height: abs(p.y - start.y))
             marquee = r
@@ -695,6 +1020,8 @@ final class TimelineNSView: NSView {
             preview = nil
             snappedAt = nil
             marquee = nil
+            markerPreview = nil
+            trimDelta = nil
             needsDisplay = true
         }
         guard let drag else { return }
@@ -705,20 +1032,52 @@ final class TimelineNSView: NSView {
             let shift = afterPlace.track - track
             editor.moveClips(ids, by: after.start - before.start,
                              videoTracks: kind == .video ? shift : 0, audioTracks: kind == .audio ? shift : 0)
-        case .trim(let id, let edge, _):
-            guard let preview, let before = editor.sequence.clip(id), let after = preview.clip(id) else { return }
-            let offset = edge == .start ? after.start - before.start : after.end - before.end
-            editor.trim(id, edge, by: offset)
+        case .trim(let id, let edge, _, let alone):
+            guard let preview, let offset = applied(drag, from: editor.sequence, to: preview) else { return }
+            editor.trim(id, edge, by: offset, alone: alone)
+        case .ripple(let id, let edge, _, let alone):
+            guard let preview, let offset = applied(drag, from: editor.sequence, to: preview) else { return }
+            editor.ripple(id, edge, by: offset, alone: alone)
+        case .roll(let id, _, let alone):
+            guard let preview, let offset = applied(drag, from: editor.sequence, to: preview) else { return }
+            editor.roll(id, by: offset, alone: alone)
+        case .slip(let id, _):
+            guard let preview, let offset = applied(drag, from: editor.sequence, to: preview) else { return }
+            editor.slip(id, by: offset)
+        case .slide(let id, _):
+            guard let preview, let offset = applied(drag, from: editor.sequence, to: preview) else { return }
+            editor.slide(id, by: offset)
+        case .marker(let id, _, _):
+            if let (_, time) = markerPreview { editor.moveMarker(id, to: time) }
         case .scrub, .marquee:
             break
         }
     }
 
+    /// A file's length for the trims; pictures have none.
+    private var length: (UUID) -> Rational? {
+        { [editor] id in editor.asset(id).flatMap { $0.kind == .image ? nil : $0.info.duration } }
+    }
+
+    /// How far a trim moved its clip, as the rules held it: the offset to
+    /// hand the store, which holds it the same way again.
+    private func applied(_ drag: Drag, from before: EditSequence, to after: EditSequence) -> Rational? {
+        guard let (id, _) = drag.trimmed, let b = before.clip(id), let a = after.clip(id) else { return nil }
+        switch drag {
+        case .trim(_, .start, _, _): return a.start - b.start
+        case .trim(_, .end, _, _), .ripple(_, .end, _, _), .roll: return a.end - b.end
+        case .ripple(_, .start, _, _), .slip: return a.sourceStart - b.sourceStart
+        case .slide: return a.start - b.start
+        default: return nil
+        }
+    }
+
     /// The nearest snap within reach for any of `times`: how far to shift
     /// them, and where the line goes.
-    private func snap(_ times: [Rational], excluding: Set<UUID>) -> (shift: Rational, at: Rational)? {
+    private func snap(_ times: [Rational], excluding: Set<UUID>, markersExcept: UUID? = nil) -> (shift: Rational, at: Rational)? {
         guard editor.snapping else { return nil }
         var targets: [Rational] = [.zero, editor.playhead]
+        targets += editor.sequence.markers.filter { $0.id != markersExcept }.map(\.time)
         for clip in editor.sequence.allClips where !excluding.contains(clip.id) {
             targets.append(clip.start)
             targets.append(clip.end)
@@ -868,10 +1227,13 @@ final class TimelineNSView: NSView {
         case (119, []): editor.setPlayhead(editor.sequenceEnd)
         case (51, []), (117, []): editor.deleteSelection()
         case (6, [.shift]): zoomToFit()
+        case (46, [.shift]): editor.jumpToMarker(forward: true)
         default:
             guard flags.isEmpty else { return super.keyDown(with: event) }
             switch key {
             case "v": editor.tool = .select
+            case "t": editor.tool = .trim
+            case "m": editor.addMarker()
             case "b": editor.tool = .blade
             case "n": editor.snapping.toggle()
             case "e": editor.append(Array(editor.selectedMedia))

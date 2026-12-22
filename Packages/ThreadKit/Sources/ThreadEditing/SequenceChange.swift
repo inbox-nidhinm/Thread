@@ -6,7 +6,18 @@ public enum SequenceChange: Sendable {
     /// Clips placed from the media library, overwriting what they land on.
     case place([PlacedClip])
     case move(Set<UUID>, by: Rational, videoTracks: Int, audioTracks: Int)
-    case trim(UUID, ClipEdge, by: Rational)
+    /// A plain trim, held by the neighbours. `alone` leaves linked clips
+    /// as they are (a J or L cut).
+    case trim(UUID, ClipEdge, by: Rational, alone: Bool)
+    case ripple(UUID, ClipEdge, by: Rational, alone: Bool)
+    /// The cut after the clip moves.
+    case roll(UUID, by: Rational, alone: Bool)
+    case slip(UUID, by: Rational)
+    case slide(UUID, by: Rational)
+    case addMarker(Marker)
+    case moveMarker(UUID, to: Rational)
+    case renameMarker(UUID, String)
+    case removeMarkers(Set<UUID>)
     case split(Set<UUID>, at: Rational)
     case remove(Set<UUID>)
     case detach(Set<UUID>)
@@ -20,6 +31,14 @@ public enum SequenceChange: Sendable {
         case .place(let clips): clips.count > 1 && Set(clips.map(\.clip.mediaID)).count > 1 ? "Add Clips" : "Add Clip"
         case .move: "Move"
         case .trim: "Trim"
+        case .ripple: "Ripple Trim"
+        case .roll: "Roll Edit"
+        case .slip: "Slip"
+        case .slide: "Slide"
+        case .addMarker: "Add Marker"
+        case .moveMarker: "Move Marker"
+        case .renameMarker: "Rename Marker"
+        case .removeMarkers(let ids): ids.count == 1 ? "Delete Marker" : "Delete Markers"
         case .split: "Split"
         case .remove(let ids): ids.count == 1 ? "Delete Clip" : "Delete Clips"
         case .detach: "Detach Audio"
@@ -39,6 +58,10 @@ public enum SequenceChange: Sendable {
 
     func apply(to sequence: inout EditSequence, media: [MediaAsset]) {
         let rate = sequence.format.frameRate
+        // A video or sound file's length; pictures have none.
+        let length: (UUID) -> Rational? = { id in
+            media.first { $0.id == id }.flatMap { $0.kind == .image ? nil : $0.info.duration }
+        }
         switch self {
         case .place(let placed):
             for p in placed {
@@ -47,10 +70,24 @@ public enum SequenceChange: Sendable {
             }
         case .move(let ids, let offset, let v, let a):
             sequence.move(ids, by: offset, videoTracks: v, audioTracks: a)
-        case .trim(let id, let edge, let offset):
-            sequence.trim(id, edge, by: offset, least: rate.frameDuration) { mediaID in
-                media.first { $0.id == mediaID }?.info.duration
-            }
+        case .trim(let id, let edge, let offset, let alone):
+            sequence.trim(id, edge, by: offset, least: rate.frameDuration, alone: alone, length: length)
+        case .ripple(let id, let edge, let offset, let alone):
+            sequence.ripple(id, edge, by: offset, least: rate.frameDuration, alone: alone, length: length)
+        case .roll(let id, let offset, let alone):
+            sequence.roll(id, by: offset, least: rate.frameDuration, alone: alone, length: length)
+        case .slip(let id, let offset):
+            sequence.slip(id, by: offset, length: length)
+        case .slide(let id, let offset):
+            sequence.slide(id, by: offset, least: rate.frameDuration, length: length)
+        case .addMarker(let marker):
+            sequence.addMarker(marker)
+        case .moveMarker(let id, let time):
+            sequence.moveMarker(id, to: time)
+        case .renameMarker(let id, let name):
+            sequence.renameMarker(id, to: name)
+        case .removeMarkers(let ids):
+            sequence.removeMarkers(ids)
         case .split(let ids, let time):
             sequence.split(ids, at: time)
         case .remove(let ids):

@@ -11,13 +11,45 @@ public struct EditSequence: Codable, Sendable, Equatable, Identifiable {
     public var format: SequenceFormat
     public var videoTracks: [Track]
     public var audioTracks: [Track]
+    /// Points in time named on the ruler, in time order.
+    public var markers: [Marker]
 
-    public init(id: UUID = UUID(), name: String, format: SequenceFormat = SequenceFormat(), videoTracks: [Track]? = nil, audioTracks: [Track]? = nil) {
+    public init(id: UUID = UUID(), name: String, format: SequenceFormat = SequenceFormat(), videoTracks: [Track]? = nil,
+                audioTracks: [Track]? = nil, markers: [Marker] = []) {
         self.id = id
         self.name = name
         self.format = format
         self.videoTracks = videoTracks ?? [Track(name: "V1"), Track(name: "V2")]
         self.audioTracks = audioTracks ?? [Track(name: "A1"), Track(name: "A2")]
+        self.markers = markers
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, format, videoTracks, audioTracks, markers }
+
+    /// Markers came after the first files were written.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        format = try c.decode(SequenceFormat.self, forKey: .format)
+        videoTracks = try c.decode([Track].self, forKey: .videoTracks)
+        audioTracks = try c.decode([Track].self, forKey: .audioTracks)
+        markers = try c.decodeIfPresent([Marker].self, forKey: .markers) ?? []
+    }
+}
+
+/// A named point in the sequence, shown on the ruler. It stays at its time
+/// whatever the clips do.
+public struct Marker: Codable, Sendable, Equatable, Identifiable {
+    public let id: UUID
+    public var time: Rational
+    /// Empty until named.
+    public var name: String
+
+    public init(id: UUID = UUID(), time: Rational, name: String = "") {
+        self.id = id
+        self.time = time
+        self.name = name
     }
 }
 

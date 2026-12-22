@@ -46,8 +46,11 @@ public struct Rational: Sendable, Hashable, Comparable, CustomStringConvertible 
         Rational(a.numerator * b.denominator, a.denominator * b.numerator)
     }
 
+    /// Compared in 128 bits, so two fine times never overflow.
     public static func < (a: Rational, b: Rational) -> Bool {
-        a.numerator * b.denominator < b.numerator * a.denominator
+        let l = a.numerator.multipliedFullWidth(by: b.denominator)
+        let r = b.numerator.multipliedFullWidth(by: a.denominator)
+        return (l.high, l.low) < (r.high, r.low)
     }
 
     /// The whole number of `step`s in this time, rounded down.
