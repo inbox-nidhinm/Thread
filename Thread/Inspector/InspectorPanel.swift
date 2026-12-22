@@ -379,7 +379,12 @@ private struct FileSection: View {
             HStack(spacing: Theme.space8) {
                 PanelButton(title: "Append") { editor.append([asset.id]) }
                     .help("Adds it to the end of the timeline (E)")
-                PanelButton(title: "Show in Finder", disabled: missing) { editor.showInFinder([asset.id]) }
+                if missing {
+                    PanelButton(title: "Locate\u{2026}", disabled: editor.work != nil) { editor.locate(asset.id) }
+                        .help("Choose the file, or a folder to look for it in")
+                } else {
+                    PanelButton(title: "Show in Finder") { editor.showInFinder([asset.id]) }
+                }
             }
             .padding(.top, Theme.space8)
         }

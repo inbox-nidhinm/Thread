@@ -4,7 +4,18 @@
 - **Names in the media folders**: a file keeps its own name. When a different file of the same name is already there, the copy is named as the Finder would (`Beach 2.mov`).
 - **The same file twice** is recognised by its fingerprint (its size and a SHA-256 of its first and last megabyte, quick even for very large files), and importing it again does nothing.
 - **What is read on import** (`MediaProbe`): kind, length as an exact fraction, picture size, frame rate as an exact fraction (24000/1001, never 23.976), codec, sound channels and rate, and colour: primaries, transfer and matrix as the file is tagged, with the bit depth. A transfer of HLG or PQ makes the file HDR.
-- **Not yet**: removing copied files no clip uses any more, relinking a missing file by hand. Both in milestone 9.
+- **Not yet**: removing copied files no clip uses any more. In milestone 9.
+
+## Missing files
+
+Built 22 December 2026 on the branch `proxies`, part of milestone 9.
+
+- **Noticing**: files are looked for when a project opens, when its files change (undo included) and whenever Thread comes to the front, so an unplugged disk, or one plugged back in, is seen. A file moved or renamed on the same disk is still found by its bookmark and never counts as missing.
+- **Locate…** is in a missing file's right-click menu and its inspector (in place of Show in Finder), and at the media library's foot beside how many are missing. It takes the file itself or a folder to look in, and is one undo step.
+- **Files are matched by fingerprint, never by name** (`MediaFinder`): a renamed file is found, and another file of the same name is not taken for it. A folder is searched with every folder inside it, for all the missing files at once. Choosing one file also finds the others that moved with it: beside it, and in the same places around it.
+- **A different file** can stand in for a missing one, after a question that also says when it is shorter than its clips use (its last frame then holds). It must be the same kind; it brings its own facts and name, and the clips stay as they are.
+- A project that copies media copies the found files in, as an import does.
+- **The viewer** draws the same moment again after an edit, or a file lost or found, at the playhead; before, it drew again only when the playhead moved or the view was laid out.
 
 ## Proxies
 

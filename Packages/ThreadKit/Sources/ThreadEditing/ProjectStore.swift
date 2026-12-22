@@ -10,6 +10,8 @@ public enum EditorCommand: Sendable {
     /// Replaces media in place by id, such as after copying files into the
     /// project folder changed where they are.
     case updateMedia([MediaAsset])
+    /// Points media at files found again, or at others chosen for them.
+    case relinkMedia([MediaAsset])
     case setMediaFiles(MediaFilesMode)
     /// A change to the sequence with this id.
     case sequence(UUID, SequenceChange)
@@ -20,6 +22,7 @@ public enum EditorCommand: Sendable {
         case .addMedia(let assets): assets.count == 1 ? "Import" : "Import \(assets.count) Files"
         case .removeMedia(let ids): ids.count == 1 ? "Remove Media" : "Remove \(ids.count) Media"
         case .updateMedia: "Copy Media into Project"
+        case .relinkMedia(let assets): assets.count == 1 ? "Locate File" : "Locate \(assets.count) Files"
         case .setMediaFiles: "Change Media Files Setting"
         case .sequence(_, let change): change.actionName
         }
@@ -38,7 +41,7 @@ public enum EditorCommand: Sendable {
                 for t in project.sequences[s].videoTracks.indices { project.sequences[s].videoTracks[t].clips.removeAll { gone.contains($0.mediaID) } }
                 for t in project.sequences[s].audioTracks.indices { project.sequences[s].audioTracks[t].clips.removeAll { gone.contains($0.mediaID) } }
             }
-        case .updateMedia(let assets):
+        case .updateMedia(let assets), .relinkMedia(let assets):
             for asset in assets {
                 if let i = project.media.firstIndex(where: { $0.id == asset.id }) { project.media[i] = asset }
             }

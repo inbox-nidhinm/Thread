@@ -45,6 +45,9 @@ final class ViewerNSView: NSView {
     private var drawnTime: Rational?
     private var drawnRange: DynamicRange?
     private var drawnProxies = 0
+    private var drawnSequence: EditSequence?
+    private var drawnMedia: [MediaAsset]?
+    private var drawnMissing: Set<UUID>?
 
     init(editor: EditorModel, drivesClock: Bool = true) {
         self.editor = editor
@@ -86,6 +89,9 @@ final class ViewerNSView: NSView {
                 // Another file to read (a proxy made, or the switch): the same
                 // moment is drawn again from it.
                 if self.drawnProxies != ProxyLibrary.shared.version { self.drawnTime = nil }
+                // So is an edit, or a file lost or found, at the playhead.
+                if self.drawnSequence != self.editor.sequence || self.drawnMedia != self.editor.project.media
+                    || self.drawnMissing != self.editor.missing { self.drawnTime = nil }
                 self.playingChanged()
                 self.draw()
                 self.follow()
@@ -277,6 +283,9 @@ final class ViewerNSView: NSView {
         buffer.commit()
         drawnTime = time
         drawnProxies = ProxyLibrary.shared.version
+        drawnSequence = editor.sequence
+        drawnMedia = editor.project.media
+        drawnMissing = editor.missing
         drawnRange = format.dynamicRange
     }
 

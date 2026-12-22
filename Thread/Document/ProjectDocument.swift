@@ -34,7 +34,7 @@ final class ProjectDocument: NSDocument {
 
     override func makeWindowControllers() {
         addWindowController(EditorWindowController(document: self))
-        editor.refreshMissing()
+        editor.followMissing()
         editor.followProxies()
     }
 

@@ -173,6 +173,105 @@ final class EditorModel {
         }
     }
 
+    /// Looks again for missing files whenever the project's files change
+    /// (undoing a Locate loses them again).
+    func followMissing() {
+        withObservationTracking { _ = project.media } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isClosed else { return }
+                self.refreshMissing()
+                self.followMissing()
+            }
+        }
+        refreshMissing()
+    }
+
+    // MARK: Missing files
+
+    /// The missing file Locate asks for: the first picked in the library,
+    /// or else the project's first.
+    func firstMissing(of ids: Set<UUID>? = nil) -> UUID? {
+        project.media.first { missing.contains($0.id) && ids?.contains($0.id) != false }?.id
+    }
+
+    /// Asks where a missing file is: the file itself (or another to stand in
+    /// for it), or a folder to look in. Others missing are found with it.
+    func locate(_ id: UUID?) {
+        guard work == nil, let placement, let id, let asset = asset(id) else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.message = "Choose \u{201C}\(asset.name)\u{201D}, or a folder to look for it in."
+        panel.prompt = "Locate"
+        // The nearest folder to where it was that is still there.
+        var near = MediaFinder.path(of: asset, placement).deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: near.path), near.pathComponents.count > 1 { near.deleteLastPathComponent() }
+        panel.directoryURL = near
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            if response == .OK, let url = panel.url { self?.locate(asset, at: url) }
+        }
+    }
+
+    /// Points a missing file at `url`, or looks for it in that folder.
+    func locate(_ asset: MediaAsset, at url: URL) {
+        guard let placement, work == nil else { return }
+        let gone = project.media.filter { missing.contains($0.id) }, mode = project.settings.mediaFiles
+        var isFolder: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+        notice = nil
+        work = isFolder.boolValue ? "Looking for missing files" : "Reading the file"
+        guard !isFolder.boolValue else {
+            Task {
+                let found = await Task.detached { MediaFinder.find(gone, in: url, mode: mode, placement: placement) }.value
+                work = nil
+                relink(found.updated, failed: found.failed, of: gone.count)
+            }
+            return
+        }
+        Task {
+            let result = await Task.detached { () -> (Result<MediaAsset, Error>, MediaFinder.Found) in
+                do {
+                    let new = try await MediaFinder.replace(asset, with: url, mode: mode, placement: placement)
+                    // Only the file itself says where the others went.
+                    guard new.fingerprint == asset.fingerprint else { return (.success(new), .init()) }
+                    return (.success(new), MediaFinder.findMoved(with: asset, to: url, missing: gone, mode: mode, placement: placement))
+                } catch {
+                    return (.failure(error), .init())
+                }
+            }.value
+            work = nil
+            switch result.0 {
+            case .failure(let error):
+                notice = "\(url.lastPathComponent): \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+            case .success(let new) where new.fingerprint != asset.fingerprint:
+                askToUse(new, for: asset)
+            case .success(let new):
+                relink([new] + result.1.updated, failed: result.1.failed, of: gone.count)
+            }
+        }
+    }
+
+    /// Another file than the one that went missing: used only on a yes.
+    private func askToUse(_ new: MediaAsset, for asset: MediaAsset) {
+        let used = sequence.allClips.filter { $0.mediaID == asset.id }.map(\.sourceEnd).max() ?? .zero
+        let short = new.info.duration.map { $0 < used } ?? false
+        Dialog.ask("Use a different file?", "\u{201C}\(new.name)\u{201D} is not the file that went missing. Its clips keep their places and show the new file."
+                   + (short ? " It is shorter than what they use, so its last frame holds at the end." : ""), [
+            .init(title: "Cancel", isCancel: true) {},
+            .init(title: "Use File", kind: .primary, isDefault: true) { [weak self] in self?.relink([new], failed: [], of: nil) },
+        ])
+    }
+
+    /// `of` is how many were looked for, to say how many are still missing.
+    private func relink(_ media: [MediaAsset], failed: [(name: String, reason: String)], of count: Int?) {
+        if !media.isEmpty { store.perform(.relinkMedia(media)) }
+        if !failed.isEmpty {
+            notice = Self.describe(alreadyThere: [], failed: failed.map { "\($0.name): \($0.reason)" })
+        } else if let count, media.isEmpty {
+            notice = count == 1 ? "The file is not in that folder." : "None of the \(count) missing files are in that folder."
+        }
+    }
+
     // MARK: Importing
 
     func chooseFilesToImport() {

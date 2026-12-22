@@ -25,6 +25,10 @@ struct MediaLibraryPanel: View {
                 PanelDivider()
                 status
             }
+            if !editor.missing.isEmpty, editor.work == nil {
+                PanelDivider()
+                missing
+            }
             if let making = ProxyLibrary.shared.making(for: editor.proxyKey) {
                 PanelDivider()
                 proxies(making)
@@ -93,6 +97,21 @@ struct MediaLibraryPanel: View {
         .padding(.vertical, Theme.space4)
     }
 
+    /// How many files cannot be found, and the way to find them.
+    private var missing: some View {
+        HStack(spacing: Theme.space8) {
+            Text(editor.missing.count == 1 ? "1 file missing" : "\(editor.missing.count) files missing")
+                .foregroundStyle(Theme.inkDanger)
+            Spacer(minLength: 0)
+            PillButton(title: "Locate\u{2026}") { editor.locate(editor.firstMissing(of: editor.selectedMedia) ?? editor.firstMissing()) }
+                .help("Choose a missing file, or a folder to look in. Others that moved with it are found too.")
+        }
+        .font(ThemeFont.label)
+        .padding(.leading, Theme.panelPad)
+        .padding(.trailing, Theme.space8)
+        .padding(.vertical, Theme.space6)
+    }
+
     /// The proxies being made, under everything else the panel says.
     private func proxies(_ making: (done: Int, of: Int)) -> some View {
         HStack(spacing: Theme.space8) {
@@ -154,7 +173,9 @@ private func menu(for asset: MediaAsset, in editor: EditorModel) -> [MenuEntry] 
     return [
         .item("Append to Timeline", shortcut: "E") { editor.append(editor.project.media.map(\.id).filter(ids.contains)) },
         .separator,
-        .item("Show in Finder", disabled: ids.allSatisfy { editor.missing.contains($0) }) { editor.showInFinder(ids) },
+        editor.missing.contains(asset.id)
+            ? .item("Locate\u{2026}", disabled: editor.work != nil) { editor.locate(asset.id) }
+            : .item("Show in Finder", disabled: ids.allSatisfy { editor.missing.contains($0) }) { editor.showInFinder(ids) },
         .separator,
         .item("Remove from Project", danger: true) { editor.removeMediaAsking(ids) },
     ]

@@ -12,6 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !MainWindowController.shared.hasContent { OpenProjects.shared.showHome() }
     }
 
+    /// Files may have been moved, or a disk plugged in, while another app was
+    /// in front.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        for project in OpenProjects.shared.tabs { project.editor.refreshMissing() }
+    }
+
     /// No untitled project at launch: Home is where one starts.
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
