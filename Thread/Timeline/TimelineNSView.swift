@@ -364,12 +364,7 @@ final class TimelineNSView: NSView {
             .font: TimelineType.clipName,
             .foregroundColor: color(missing ? Theme.inkDanger : Theme.inkPrimary),
         ]
-        var left = r.minX + Theme.space6
-        if clip.linkID != nil, !missing {
-            let side = Theme.iconSmall
-            drawIcon(.link, in: NSRect(x: left, y: r.midY - side / 2, width: side, height: side), color: Theme.inkSecondary)
-            left += side + Theme.space4
-        }
+        let left = r.minX + Theme.space6
         let name = (missing ? "\(asset?.name ?? "File") missing" : asset?.name ?? "") as NSString
         let size = name.size(withAttributes: attributes)
         let box = NSRect(x: left, y: r.midY - size.height / 2, width: max(r.maxX - left - Theme.space4, 0), height: size.height)
@@ -397,19 +392,13 @@ final class TimelineNSView: NSView {
             ]
             let name = (editor.asset(clip.mediaID)?.name ?? "") as NSString
             let size = name.size(withAttributes: attributes)
-            let link = clip.linkID != nil ? Theme.iconSmall + Theme.space4 : 0
             let left = max(r.minX, clipsLeft) + Theme.space4
-            let width = min(size.width + link + Theme.space6 * 2, max(r.maxX - left - Theme.space4, 0))
+            let width = min(size.width + Theme.space6 * 2, max(r.maxX - left - Theme.space4, 0))
             guard width > Theme.space20 else { continue }
             let tag = NSRect(x: left, y: r.minY + Theme.space4, width: width, height: Theme.clipTagHeight)
             color(Theme.surfaceTooltip).setFill()
             NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
-            var textLeft = tag.minX + Theme.space6
-            if clip.linkID != nil {
-                let side = Theme.iconSmall
-                drawIcon(.link, in: NSRect(x: textLeft, y: tag.midY - side / 2, width: side, height: side), color: Theme.inkOnAccent)
-                textLeft += side + Theme.space4
-            }
+            let textLeft = tag.minX + Theme.space6
             name.draw(with: NSRect(x: textLeft, y: tag.midY - size.height / 2, width: max(tag.maxX - Theme.space6 - textLeft, 0), height: size.height),
                       options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: attributes)
         }
