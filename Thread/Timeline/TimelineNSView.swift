@@ -66,13 +66,16 @@ final class TimelineNSView: NSView {
         case slide(UUID)
     }
     private var drag: Drag?
-    /// The sequence as the drag would leave it.
-    private var preview: EditSequence?
+    /// The sequence as the drag would leave it; the viewer shows it too.
+    private var preview: EditSequence? { didSet { showDraft() } }
     /// The edge a drag snapped to, drawn as a line.
     private var snappedAt: Rational?
     private var marquee: NSRect?
-    /// Where the pointer is, for the blade's line.
+    /// Where the pointer is, for the blade's line and what the viewer shows
+    /// under it.
     private var hoverPoint: NSPoint?
+    /// The tool last seen: picking another starts or ends the skim.
+    private var lastTool: Tool = .select
     /// The clip under the pointer: it and the clips linked to it show
     /// their names as tags.
     private var hoveredClip: UUID?
@@ -91,7 +94,7 @@ final class TimelineNSView: NSView {
     /// The transition under the pointer, showing its name and handles.
     private var hoveredTransition: UUID?
     /// What a drop from the media library would place, drawn as clips.
-    private var dropPreview: EditSequence?
+    private var dropPreview: EditSequence? { didSet { showDraft() } }
 
     init(editor: EditorModel, menus: MenuHost) {
         self.editor = editor
@@ -143,6 +146,11 @@ final class TimelineNSView: NSView {
             Task { @MainActor in
                 guard let self else { return }
                 self.keepPlayheadInView()
+                self.keepInReach()
+                if self.lastTool != self.editor.tool {
+                    self.lastTool = self.editor.tool
+                    self.skim()
+                }
                 self.needsDisplay = true
                 self.follow()
             }
@@ -155,11 +163,53 @@ final class TimelineNSView: NSView {
         guard editor.isPlaying, drag == nil else { return }
         let x = self.x(editor.playhead)
         if x > bounds.width - Theme.space8 || x < clipsLeft {
-            leftTime = max(0, editor.playhead.seconds - 0.05 * Double(clipsWidth / pps))
+            leftTime = reachable(editor.playhead.seconds - 0.05 * Double(clipsWidth / pps))
         }
     }
 
+    /// The viewer shows a drag as it would land, at the playhead: a clip
+    /// moved over the playhead comes into the picture as it gets there.
+    private func showDraft() {
+        let draft = preview ?? dropPreview
+        if editor.draft != draft { editor.draft = draft }
+    }
+
+    /// The time the Blade would cut at under the pointer: snapped to the
+    /// playhead as the cut is. Nil with another tool, off the tracks, or
+    /// during a drag.
+    private var bladeTime: Rational? {
+        guard editor.tool == .blade, drag == nil, let p = hoverPoint, p.x >= clipsLeft, p.y >= Theme.ruler else { return nil }
+        return snapped(time(atX: p.x))
+    }
+
+    /// The viewer follows the Blade's line. Past the last clip there is
+    /// nothing to show, and it goes back to the playhead.
+    private func skim() {
+        let time = bladeTime.flatMap { $0 < editor.sequenceEnd ? $0 : nil }
+        if editor.skim != time { editor.skim = time }
+    }
+
     // MARK: Geometry
+
+    /// How many times the length of what is on the timeline it scrolls (the
+    /// user, 22 December 2026; it had no end before).
+    private static let scrollLengths = 3.0
+
+    /// The furthest the timeline scrolls: the right edge at three times the
+    /// clips' length, or not at all when that much is in view.
+    private var furthestLeft: Double {
+        max(0, editor.sequenceEnd.seconds * Self.scrollLengths - Double((bounds.width - timeLeft) / pps))
+    }
+
+    private func reachable(_ time: Double) -> Double { min(max(time, 0), furthestLeft) }
+
+    /// Comes back in reach when clips go or the view grows. Not during a
+    /// drag, which works from where the view was.
+    private func keepInReach() {
+        guard drag == nil, leftTime != reachable(leftTime) else { return }
+        leftTime = reachable(leftTime)
+        needsDisplay = true
+    }
 
     private var sequence: EditSequence { preview ?? dropPreview ?? editor.sequence }
     private var pps: CGFloat { editor.pointsPerSecond }
@@ -442,8 +492,7 @@ final class TimelineNSView: NSView {
             NSRect(x: x(snappedAt) - Theme.hairline / 2, y: Theme.ruler, width: Theme.hairline, height: bounds.height).fill()
         }
         // The blade's line under the pointer.
-        if editor.tool == .blade, drag == nil, let hoverPoint, hoverPoint.x >= clipsLeft, hoverPoint.y >= Theme.ruler {
-            let t = time(atX: hoverPoint.x)
+        if let t = bladeTime {
             color(Theme.inkPrimary).setFill()
             NSRect(x: x(t) - Theme.hairline / 2, y: Theme.ruler, width: Theme.hairline, height: bounds.height).fill()
         }
@@ -1007,10 +1056,9 @@ final class TimelineNSView: NSView {
         let p = convert(event.locationInWindow, from: nil)
         optionDown = event.modifierFlags.contains(.option)
         setCursor(at: p)
-        if editor.tool != .select {
-            hoverPoint = p
-            needsDisplay = true
-        }
+        hoverPoint = p
+        if editor.tool != .select { needsDisplay = true }
+        skim()
         // Over a transition, the clips under it are not lit.
         let over = transition(at: p) == nil ? clip(at: p)?.0.id : nil
         if over != hoveredClip {
@@ -1042,6 +1090,7 @@ final class TimelineNSView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         hoverPoint = nil
+        skim()
         if editor.tool != .select || hoveredClip != nil || hoveredMarker != nil { needsDisplay = true }
         hoveredClip = nil
         hoveredMarker = nil
@@ -1276,6 +1325,7 @@ final class TimelineNSView: NSView {
     override func mouseUp(with event: NSEvent) {
         defer {
             drag = nil
+            hoverPoint = convert(event.locationInWindow, from: nil)
             preview = nil
             snappedAt = nil
             marquee = nil
@@ -1452,9 +1502,10 @@ final class TimelineNSView: NSView {
             dy *= 8
         }
         if event.modifierFlags.contains(.shift), dx == 0 { (dx, dy) = (dy, 0) }
-        leftTime = max(0, leftTime - Double(dx / pps))
+        leftTime = reachable(leftTime - Double(dx / pps))
         let room = max(contentHeight - (bounds.height - Theme.ruler), 0)
         scrollY = min(max(scrollY - dy, 0), room)
+        skim()
         needsDisplay = true
     }
 
@@ -1468,7 +1519,8 @@ final class TimelineNSView: NSView {
         let anchorTime = leftTime + Double((anchorX - timeLeft) / pps)
         let next = min(max(pps * factor, EditorModel.zoomRange.lowerBound), EditorModel.zoomRange.upperBound)
         editor.pointsPerSecond = next
-        leftTime = max(0, anchorTime - Double((anchorX - timeLeft) / next))
+        leftTime = reachable(anchorTime - Double((anchorX - timeLeft) / next))
+        skim()
         needsDisplay = true
     }
 
@@ -1483,6 +1535,7 @@ final class TimelineNSView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        keepInReach()
         needsDisplay = true
     }
 

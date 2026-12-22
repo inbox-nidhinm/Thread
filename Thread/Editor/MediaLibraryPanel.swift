@@ -302,9 +302,15 @@ private struct MediaCaption: View {
 /// that shape is cut off, for the pointer too: laid over the shape rather
 /// than beside it, so a tall or very wide video never widens its tile or
 /// lies over the ones around it, taking their hover.
+///
+/// The pointer moving across a video's scrubs it: the left edge is its start,
+/// the right its end (the user, 22 December 2026). It rests on its first
+/// picture.
 private struct MediaPicture: View {
     let asset: MediaAsset
     let editor: EditorModel
+    /// Which of the video's moments the pointer is over.
+    @State private var step: Int?
 
     var body: some View {
         let missing = editor.missing.contains(asset.id)
@@ -325,11 +331,47 @@ private struct MediaPicture: View {
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.borderHairline, lineWidth: Theme.hairline))
             .allowsHitTesting(false)
+            .overlay { if !missing, asset.kind == .video { scrubber } }
+    }
+
+    /// Takes the pointer over exactly the shape, never what is cut off it.
+    private var scrubber: some View {
+        GeometryReader { box in
+            Color.clear
+                .contentShape(Rectangle())
+                .onContinuousHover(coordinateSpace: .local) { phase in
+                    switch phase {
+                    case .active(let point): scrub(to: point.x / max(box.size.width, 1))
+                    case .ended: endScrub()
+                    }
+                }
+                .onDisappear { endScrub() }
+        }
+    }
+
+    private func scrub(to share: CGFloat) {
+        guard let url = editor.viewerURL(of: asset), let length = asset.info.duration?.seconds, length > 0 else { return }
+        let steps = MediaPreviews.scrubSteps
+        let now = min(max(Int(share * CGFloat(steps)), 0), steps - 1)
+        if step != now { step = now }
+        editor.previews.scrub(url, step: now, length: length)
+    }
+
+    private func endScrub() {
+        step = nil
+        if let url = editor.viewerURL(of: asset) { editor.previews.endScrub(url) }
+    }
+
+    /// The moment under the pointer, once any of the video is read.
+    private var scrubbed: CGImage? {
+        guard let step, let url = editor.viewerURL(of: asset) else { return nil }
+        _ = editor.previews.scrubGeneration
+        return editor.previews.scrubPicture(url, step: step)
     }
 
     @ViewBuilder private var picture: some View {
         if let url = editor.url(of: asset),
-           let image = { _ = editor.previews.generation; return editor.previews.picture(url, kind: asset.kind) }() {
+           let image = { _ = editor.previews.generation; return scrubbed ?? editor.previews.picture(url, kind: asset.kind) }() {
             Image(decorative: image, scale: 2)
                 .resizable()
                 .aspectRatio(contentMode: .fill)

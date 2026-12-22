@@ -68,7 +68,8 @@ extension EditSequence {
         guard clip.start <= time, time < clip.end else { return nil }
         let frame = max(clip.sourceTime(at: time, frame: rate.frameDuration), .zero)
         openGap(at: time, length: length)
-        let freeze = Clip(mediaID: clip.mediaID, start: time, sourceStart: frame, duration: length, speed: .zero)
+        let freeze = Clip(mediaID: clip.mediaID, start: time, sourceStart: frame, duration: length, speed: .zero,
+                          transform: clip.transform)
         put(freeze, .video, track: p.track)
         return freeze.id
     }

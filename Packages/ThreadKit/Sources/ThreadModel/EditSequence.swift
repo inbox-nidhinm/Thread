@@ -136,6 +136,8 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// is a freeze frame.
     public var speed: Rational = Rational(1)
     public var isReversed = false
+    /// Where and how the picture sits in the frame. Only pictures use it.
+    public var transform = ClipTransform()
     /// The transition at the clip's start: from the clip touching it, or
     /// from nothing when none does.
     public var transitionIn: Transition?
@@ -146,8 +148,8 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     public static let loudest = 2.0
 
     public init(id: UUID = UUID(), mediaID: UUID, start: Rational, sourceStart: Rational = .zero, duration: Rational, linkID: UUID? = nil,
-                volume: Double = 1, speed: Rational = Rational(1), isReversed: Bool = false, transitionIn: Transition? = nil,
-                transitionOut: Transition? = nil) {
+                volume: Double = 1, speed: Rational = Rational(1), isReversed: Bool = false, transform: ClipTransform = ClipTransform(),
+                transitionIn: Transition? = nil, transitionOut: Transition? = nil) {
         self.id = id
         self.mediaID = mediaID
         self.start = start
@@ -157,6 +159,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         self.volume = volume
         self.speed = speed
         self.isReversed = isReversed
+        self.transform = transform
         self.transitionIn = transitionIn
         self.transitionOut = transitionOut
     }
@@ -165,10 +168,10 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, mediaID, start, sourceStart, duration, linkID, volume = "level", speed, isReversed = "reversed",
-             transitionIn, transitionOut
+             transform, transitionIn, transitionOut
     }
 
-    // Volume, speed, reversing and transitions are written only when set,
+    // Volume, speed, reversing, the transform and transitions are written only when set,
     // and read as unset from files made before they existed.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -181,6 +184,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
         speed = try c.decodeIfPresent(Rational.self, forKey: .speed) ?? Rational(1)
         isReversed = try c.decodeIfPresent(Bool.self, forKey: .isReversed) ?? false
+        transform = try c.decodeIfPresent(ClipTransform.self, forKey: .transform) ?? ClipTransform()
         transitionIn = try c.decodeIfPresent(Transition.self, forKey: .transitionIn)
         transitionOut = try c.decodeIfPresent(Transition.self, forKey: .transitionOut)
     }
@@ -196,6 +200,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         if volume != 1 { try c.encode(volume, forKey: .volume) }
         if speed != Rational(1) { try c.encode(speed, forKey: .speed) }
         if isReversed { try c.encode(true, forKey: .isReversed) }
+        if !transform.isIdentity { try c.encode(transform, forKey: .transform) }
         try c.encodeIfPresent(transitionIn, forKey: .transitionIn)
         try c.encodeIfPresent(transitionOut, forKey: .transitionOut)
     }
