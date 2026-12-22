@@ -5,12 +5,21 @@ import ThreadModel
 
 /// The right panel: what is selected. Clips on the timeline show their
 /// place and their link; a file in the library shows what was read from it;
-/// with nothing selected, the sequence's settings and the project's.
+/// with nothing selected, nothing. The project's settings are on a card of
+/// their own (`ProjectSettings`), opened from the button at the foot.
 struct InspectorPanel: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
-        if editor.versions != nil { VersionsPanel(editor: editor) } else { selected }
+        if editor.versions != nil { VersionsPanel(editor: editor) } else {
+            VStack(spacing: 0) {
+                selected
+                PanelDivider()
+                PillButton(title: "Project Settings", icon: .settings, kind: .outline, wide: true, small: true) { editor.openSettings() }
+                    .help("Project Settings (⌥⌘,)")
+                    .padding(Theme.panelPad)
+            }
+        }
     }
 
     private var selected: some View {
@@ -38,12 +47,7 @@ struct InspectorPanel: View {
                 case .transition(let placed): TransitionSection(editor: editor, placed: placed)
                 case .marker(let marker): MarkerSection(editor: editor, marker: marker)
                 case .file(let asset): FileSection(editor: editor, asset: asset)
-                case .sequence:
-                    SequenceSection(editor: editor)
-                    PanelDivider()
-                    ProjectSection(editor: editor)
-                    PanelDivider()
-                    ViewerSection()
+                case .nothing: EmptyView()
                 }
             }
         }
@@ -55,7 +59,7 @@ struct InspectorPanel: View {
         case transition(PlacedTransition)
         case marker(Marker)
         case file(MediaAsset)
-        case sequence
+        case nothing
     }
 
     private var shown: Shown {
@@ -68,7 +72,7 @@ struct InspectorPanel: View {
         case .library:
             if editor.selectedMedia.count == 1, let asset = editor.asset(editor.selectedMedia.first!) { return .file(asset) }
         }
-        return .sequence
+        return .nothing
     }
 }
 
@@ -391,93 +395,6 @@ private struct FileSection: View {
                 }
             }
             .padding(.top, Theme.space8)
-        }
-    }
-}
-
-// MARK: The viewer
-
-/// What the viewer reads: the same switch as Playback > Use Proxies, for
-/// every project.
-private struct ViewerSection: View {
-    var body: some View {
-        Section(title: "Viewer") {
-            SegmentRow(selection: ProxyLibrary.shared.isOn, options: [false, true],
-                       title: { $0 ? "Proxies" : "Originals" }) { on in
-                ProxyLibrary.shared.isOn = on
-            }
-            .help("Originals: the viewer reads your files. Proxies: it reads small copies made in the background, which are quicker. Exports always use the originals.")
-        }
-    }
-}
-
-// MARK: The sequence
-
-private struct SequenceSection: View {
-    let editor: EditorModel
-
-    private static let sizes: [(String, Int, Int)] = [
-        ("4K UHD", 3840, 2160), ("HD 1080", 1920, 1080), ("HD 720", 1280, 720),
-        ("Vertical 1080", 1080, 1920), ("Square 1080", 1080, 1080),
-    ]
-    private static let rates: [FrameRate] = [.film, .fps24, .fps25, .ntsc30, .fps30, .fps50, .ntsc60, .fps60]
-
-    var body: some View {
-        let format = editor.sequence.format
-        Section(title: "Sequence") {
-            LabeledRow(label: "Size") {
-                MenuField(value: "\(format.width) × \(format.height)") {
-                    Self.sizes.map { name, w, h in
-                        .item("\(name)  \(w) × \(h)", checked: format.width == w && format.height == h) {
-                            var f = format
-                            f.width = w
-                            f.height = h
-                            editor.setFormat(f)
-                        }
-                    }
-                }
-            }
-            LabeledRow(label: "Frame rate") {
-                MenuField(value: "\(format.frameRate) fps") {
-                    Self.rates.map { rate in
-                        .item("\(rate) fps", checked: format.frameRate == rate) {
-                            var f = format
-                            f.frameRate = rate
-                            editor.setFormat(f)
-                        }
-                    }
-                }
-            }
-            LabeledRow(label: "Colour") {
-                MenuField(value: format.dynamicRange.label) {
-                    [DynamicRange.sdr, .hlg, .pq].map { range in
-                        .item(range.label, checked: format.dynamicRange == range) {
-                            var f = format
-                            f.dynamicRange = range
-                            editor.setFormat(f)
-                        }
-                    }
-                }
-                .help("SDR is Rec. 709. HDR is Rec. 2100, with HLG or PQ.")
-            }
-            Fact(label: "Length", value: Timecode.string(editor.sequenceEnd, rate: format.frameRate))
-        }
-    }
-}
-
-// MARK: The project
-
-private struct ProjectSection: View {
-    let editor: EditorModel
-
-    var body: some View {
-        Section(title: "Media files") {
-            SegmentRow(selection: editor.project.settings.mediaFiles, options: [.leaveInPlace, .copyIntoProject],
-                       title: { $0 == .leaveInPlace ? "Leave in place" : "Copy into project" }) { mode in
-                editor.setMediaFiles(mode)
-            }
-            .disabled(editor.work != nil)
-            .help("Leave in place: files stay where they are in the Finder. Copy into project: files are copied into the project's folder, in Video, Audio and Images.")
         }
     }
 }

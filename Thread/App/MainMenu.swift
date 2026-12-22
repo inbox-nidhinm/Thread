@@ -67,6 +67,8 @@ enum MainMenu {
         menu.addItem(item("Save Version", #selector(EditorWindowController.saveVersion(_:)), "s"))
         menu.addItem(item("Version History", #selector(EditorWindowController.showVersions(_:)), "s", [.command, .option]))
         menu.addItem(.separator())
+        menu.addItem(item("Project Settings\u{2026}", #selector(EditorWindowController.showSettings(_:)), ",", [.command, .option]))
+        menu.addItem(.separator())
         menu.addItem(item("Close Tab", #selector(EditorWindowController.closeTab(_:)), "w"))
         menu.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
         menu.addItem(item("Show Project in Finder", #selector(EditorWindowController.showProjectInFinder(_:)), "r", [.command, .option]))

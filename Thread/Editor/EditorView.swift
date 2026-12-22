@@ -51,12 +51,17 @@ struct EditorView: View {
                     }
                 }
             }
+            if editor.showSettings {
+                ProjectSettings(editor: editor)
+                    .transition(.opacity)
+            }
             MenuLayer()
             DialogLayer()
         }
         .animation(.easeOut(duration: 0.18), value: editor.showLibrary)
         .animation(.easeOut(duration: 0.18), value: editor.showInspector)
         .animation(Theme.exportFade, value: editor.showExport)
+        .animation(.easeOut(duration: 0.12), value: editor.showSettings)
         .animation(.easeOut(duration: 0.18), value: editor.exports.isExporting || editor.exports.finished != nil)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)

@@ -114,6 +114,16 @@ extension Theme {
     public static let rollReach: CGFloat = 3
     public static let rippleReach: CGFloat = 10
 
+    // MARK: Project Settings
+
+    /// Its card is Keyboard Shortcuts' made smaller (the user, 22 December
+    /// 2026): the sections down the left, the chosen one's options beside
+    /// them, each option's name in a column of its own.
+    public static let projectSettingsSidebar: CGFloat = 150
+    public static let projectSettingsColumn: CGFloat = 370
+    public static let projectSettingsHeight: CGFloat = 300
+    public static let projectSettingsLabel: CGFloat = 80
+
     // MARK: Export, Twine's export panel and card (22 December 2026)
 
     /// The export card's percent, wide enough for 100%, and its file name.

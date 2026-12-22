@@ -64,6 +64,13 @@ enum Creations {
         return projectFile.standardizedFileURL
     }
 
+    /// Whether Home finds a project kept in `directory` by itself: the
+    /// projects folder, or a folder in it.
+    static func holds(_ directory: URL) -> Bool {
+        let directory = directory.standardizedFileURL
+        return directory.path == folder.path || directory.deletingLastPathComponent().standardizedFileURL.path == folder.path
+    }
+
     // MARK: Making one
 
     /// Writes an empty project as `Name/Name.thread`, the first of

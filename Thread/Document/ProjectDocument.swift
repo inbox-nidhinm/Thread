@@ -46,10 +46,32 @@ final class ProjectDocument: NSDocument {
     private func saveWhenIdle() {
         saveTimer = nil
         guard hasUnautosavedChanges else { return }
-        guard !editor.isPlaying, NSEvent.pressedMouseButtons == 0 else { return save(after: Self.saveDelay) }
+        guard !isChangingPlace, !editor.isPlaying, NSEvent.pressedMouseButtons == 0 else { return save(after: Self.saveDelay) }
         autosave(withImplicitCancellability: true) { [weak self] error in
             // Tried again in a while; closing says why it cannot be saved.
             if error != nil { self?.save(after: 15) }
+        }
+    }
+
+    /// Its file is being put in another place: saves wait until it is there.
+    var isChangingPlace = false
+
+    /// Its file is at `url` now. The document is registered again as the
+    /// one using that file, or a later rename or move would pass it by.
+    func follow(to url: URL) {
+        NSFileCoordinator.removeFilePresenter(self)
+        fileURL = url
+        fileModificationDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        NSFileCoordinator.addFilePresenter(self)
+    }
+
+    /// Saves what is not saved yet, and waits for it.
+    func saveNow() async throws {
+        guard hasUnautosavedChanges else { return }
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            autosave(withImplicitCancellability: false) { error in
+                if let error { done.resume(throwing: error) } else { done.resume() }
+            }
         }
     }
 

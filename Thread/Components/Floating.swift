@@ -223,6 +223,74 @@ struct SheetSidebarRow: View {
     }
 }
 
+/// A card over the dimmed window with its pages listed down the left and the
+/// chosen one beside them, as Twine's Keyboard Shortcuts and Version History
+/// are. The arrow keys go through the pages; Escape, the close button or a
+/// click outside puts it away.
+struct SidebarSheet<Content: View>: View {
+    let title: String
+    let pages: [String]
+    let shown: String
+    let sidebar: CGFloat
+    let column: CGFloat
+    let height: CGFloat
+    let show: (String) -> Void
+    let dismiss: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    /// Held while the card is up, so the arrow keys reach it.
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ZStack {
+            Button(action: dismiss) { Theme.badge.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                HStack {
+                    Text(title)
+                        .font(ThemeFont.labelStrong)
+                        .foregroundStyle(Theme.inkPrimary)
+                    Spacer(minLength: 0)
+                    IconButton(icon: .close, help: "Close (Esc)", action: dismiss)
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding(.leading, Theme.dialogPad)
+                .padding(.trailing, Theme.sheetCloseInset)
+                .frame(height: Theme.sheetHeader)
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.borderHairline).frame(height: Theme.hairline) }
+                HStack(spacing: 0) {
+                    VStack(spacing: Theme.homeSidebarGap) {
+                        ForEach(pages, id: \.self) { page in
+                            SheetSidebarRow(title: page, isOn: page == shown) { show(page) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(Theme.homeSidebarInset)
+                    .frame(width: sidebar)
+                    Rectangle().fill(Theme.borderHairline).frame(width: Theme.hairline)
+                    content()
+                        .padding(Theme.dialogPad)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+            .frame(width: sidebar + column, height: height)
+            .floatingPanel(corner: Theme.radiusDialog)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .onAppear { focused = true }
+            .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                guard let i = pages.firstIndex(of: shown) else { return .ignored }
+                show(pages[min(max(i + (press.key == .upArrow ? -1 : 1), 0), pages.count - 1)])
+                return .handled
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
 /// Places the window's traffic lights where any other control in the left
 /// panel sits: the panel's inset plus its content padding, from the corner.
 ///

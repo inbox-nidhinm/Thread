@@ -1,5 +1,7 @@
 import AppKit
 import Observation
+import ThreadEditing
+import ThreadMedia
 import ThreadModel
 
 /// Everything in the projects folder, for the home screen: the projects and
@@ -138,6 +140,43 @@ final class Library {
             opened[b] = when
             UserDefaults.standard.set(opened, forKey: "homeLastOpened")
         }
+        elsewhere[a] = nil
+        if !Creations.holds(Creations.container(of: new).deletingLastPathComponent()) { noteElsewhere(new) }
+    }
+
+    /// Projects moved out of the projects folder, which Home still lists
+    /// (22 December 2026): each file's path, and a bookmark for one the
+    /// Finder has moved since. One on a disk that is not there now is kept
+    /// here and not shown.
+    private var elsewhere = UserDefaults.standard.dictionary(forKey: "homeElsewhere") as? [String: Data] ?? [:] {
+        didSet { if elsewhere != oldValue { UserDefaults.standard.set(elsewhere, forKey: "homeElsewhere") } }
+    }
+
+    private func noteElsewhere(_ file: URL) {
+        elsewhere[file.standardizedFileURL.path] = (try? file.bookmarkData()) ?? Data()
+    }
+
+    func isElsewhere(_ item: Item) -> Bool { elsewhere[item.url.path] != nil }
+
+    /// Where those projects are now.
+    private func findElsewhere() -> [URL] {
+        var found: [URL] = []
+        for (path, bookmark) in elsewhere {
+            if FileManager.default.fileExists(atPath: path) {
+                found.append(path.asFileURL.standardizedFileURL)
+                continue
+            }
+            var stale = false
+            guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &stale),
+                  FileManager.default.fileExists(atPath: url.path), !url.pathComponents.contains(".Trash"),
+                  !url.pathComponents.contains(".Trashes") else { continue }
+            elsewhere[path] = nil
+            if !Creations.holds(Creations.container(of: url).deletingLastPathComponent()) {
+                noteElsewhere(url)
+                found.append(url.standardizedFileURL)
+            }
+        }
+        return found
     }
 
     func count(in folder: Folder) -> Int { items.filter { $0.folder == folder.url }.count }
@@ -175,6 +214,7 @@ final class Library {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let found = top.projects.map { ($0, nil as URL?) }
             + folders.flatMap { folder in projects(in: folder.url).projects.map { ($0, folder.url as URL?) } }
+            + findElsewhere().map { ($0, nil) }
 
         func item(_ url: URL, in folder: URL?, trashedOn: Date? = nil) -> Item {
             func modification(_ name: String) -> Date {
@@ -439,18 +479,118 @@ final class Library {
         guard let item = (items + trashed).first(where: { $0.url == url.standardizedFileURL }) else { return }
         let destination = folder ?? Creations.folder
         guard item.container.deletingLastPathComponent().standardizedFileURL != destination.standardizedFileURL else { return }
-        let fromTrash = isTrashed(item)
-        let name = fromTrash ? readTrashLog()[item.container.lastPathComponent]?.name ?? item.container.lastPathComponent
-            : item.container.lastPathComponent
+        guard isTrashed(item) else {
+            // Its own tab says how it goes, when it has one.
+            if let document = openDocument(at: item.url) { return document.editor.move(to: destination) }
+            Task {
+                do { try await relocate(item.url, to: destination) } catch { say(error.localizedDescription) }
+            }
+            return
+        }
+        let name = readTrashLog()[item.container.lastPathComponent]?.name ?? item.container.lastPathComponent
         let target = Self.freeURL(for: name, in: destination)
         do {
             try Creations.coordinatedMove(item.container, to: target)
-            if fromTrash { forgetTrashed(item.container) }
+            forgetTrashed(item.container)
             carry(from: item.url, to: item.url.path.replacingOccurrences(of: item.container.path, with: target.path).asFileURL)
         } catch {
             NSApp.presentError(error)
         }
         refresh()
+    }
+
+    struct MoveProblem: LocalizedError {
+        let errorDescription: String?
+        init(_ text: String) { errorDescription = text }
+    }
+
+    /// Moves a project into `directory`, anywhere on the Mac: its own folder
+    /// with its copied media, an open project following. On the same disk
+    /// that is instant. To another disk the folder is copied first, the
+    /// project still open and in use, then its file once more with the last
+    /// edits in it, and only then is the old folder deleted; `progress`
+    /// hears how far the copy is.
+    func relocate(_ file: URL, to directory: URL, progress: @escaping (Double) -> Void = { _ in }) async throws {
+        let file = file.standardizedFileURL, directory = directory.standardizedFileURL
+        let container = Creations.container(of: file), fm = FileManager.default
+        let name = file.deletingPathExtension().lastPathComponent
+        guard container.deletingLastPathComponent().standardizedFileURL.path != directory.path else { return }
+        guard directory.path != container.path, !directory.path.hasPrefix(container.path + "/") else {
+            throw MoveProblem("A project cannot go inside its own folder.")
+        }
+        let ownFolder = container != file
+        let beside = file.deletingLastPathComponent()
+        if !ownFolder, fm.fileExists(atPath: beside.appendingPathComponent(MediaPlacement.mediaFolderName).path) {
+            // Moved alone, it would lose the media beside it.
+            throw MoveProblem("The project's folder is called \u{201C}\(beside.lastPathComponent)\u{201D}. Give the project the same name, then move it.")
+        }
+        let target = directory.appendingPathComponent(container.lastPathComponent, isDirectory: true).standardizedFileURL
+        guard !fm.fileExists(atPath: target.path) else {
+            throw MoveProblem("There is already a project called \u{201C}\(name)\u{201D} there.")
+        }
+        let new = ownFolder ? target.appendingPathComponent(file.lastPathComponent) : target
+        defer {
+            OpenProjects.shared.noteRenamed()
+            refresh()
+        }
+        guard !ProjectMove.onSameDisk(container, directory) else {
+            let document = openDocument(at: file)
+            try await Task.detached { try Creations.coordinatedMove(container, to: target) }.value
+            carry(from: file, to: new)
+            // It hears of the move by itself, but only a moment later, and
+            // its media would be looked for in the old place until then.
+            document?.follow(to: new)
+            return
+        }
+
+        let (heard, tell) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
+        let listening = Task { for await done in heard { progress(done) } }
+        let staging = Task.detached { try ProjectMove.stage(container, in: directory) { tell.yield($0) } }
+        let copy: URL
+        do {
+            defer {
+                tell.finish()
+                listening.cancel()
+            }
+            copy = try await staging.value
+        }
+        let document = openDocument(at: file)
+        document?.isChangingPlace = true
+        defer { document?.isChangingPlace = false }
+        do {
+            guard fm.fileExists(atPath: file.path) else { throw MoveProblem("The project was renamed or moved meanwhile, so it was left where it is.") }
+            try await document?.saveNow()
+            document?.editor.isPlaying = false
+            try await Task.detached {
+                let inside = ownFolder ? copy.appending(path: file.lastPathComponent) : copy
+                try FileManager.default.removeItem(at: inside)
+                try FileManager.default.copyItem(at: file, to: inside)
+                try FileManager.default.moveItem(at: copy, to: target)
+            }.value
+        } catch {
+            try? fm.removeItem(at: copy)
+            throw error
+        }
+        carry(from: file, to: new)
+        if let document {
+            document.follow(to: new)
+            let inside = ownFolder ? ProjectMove.relinked(document.store.project.media, from: container, to: target) : []
+            if !inside.isEmpty { document.store.perform(.relinkMedia(inside)) }
+        } else if ownFolder {
+            let data = new.appendingPathComponent(ProjectFormat.projectFileName)
+            if var project = try? ProjectFormat.decode(Data(contentsOf: data)) {
+                let inside = ProjectMove.relinked(project.media, from: container, to: target)
+                if !inside.isEmpty {
+                    EditorCommand.relinkMedia(inside).apply(to: &project)
+                    try? Creations.write(project, to: new)
+                }
+            }
+        }
+        do {
+            try await Task.detached { try FileManager.default.removeItem(at: container) }.value
+        } catch {
+            throw MoveProblem("The project moved, but its old folder could not be deleted: \(error.localizedDescription)")
+        }
     }
 
     func isProject(_ url: URL) -> Bool {
@@ -525,8 +665,11 @@ final class Library {
                 try FileManager.default.copyItem(at: item.container, to: target)
                 try FileManager.default.moveItem(at: target.appendingPathComponent(item.url.lastPathComponent),
                                                  to: target.appendingPathComponent(name).appendingPathExtension(ProjectFormat.fileExtension))
+                if isElsewhere(item) { noteElsewhere(target.appendingPathComponent(name).appendingPathExtension(ProjectFormat.fileExtension)) }
             } else {
-                try FileManager.default.copyItem(at: item.url, to: parent.appendingPathComponent(name).appendingPathExtension(ProjectFormat.fileExtension))
+                let target = parent.appendingPathComponent(name).appendingPathExtension(ProjectFormat.fileExtension)
+                try FileManager.default.copyItem(at: item.url, to: target)
+                if isElsewhere(item) { noteElsewhere(target) }
             }
         } catch {
             NSApp.presentError(error)
@@ -539,12 +682,24 @@ final class Library {
     }
 
     /// To Thread's Trash, where it can be put back. An open project saves
-    /// and closes first.
+    /// and closes first. One kept outside the projects folder goes to the
+    /// Mac's Trash, on its own disk, as its files could be large.
     func moveToTrash(_ item: Item) {
         guard !isTrashed(item) else { return }
         closing([item]) { [weak self] in
-            self?.trash(item)
-            self?.refresh()
+            guard let self else { return }
+            if self.isElsewhere(item) {
+                do {
+                    try FileManager.default.trashItem(at: item.container, resultingItemURL: nil)
+                    self.elsewhere[item.url.path] = nil
+                    self.say("\u{201C}\(item.name)\u{201D} is in the Mac's Trash.")
+                } catch {
+                    NSApp.presentError(error)
+                }
+            } else {
+                self.trash(item)
+            }
+            self.refresh()
         }
     }
 

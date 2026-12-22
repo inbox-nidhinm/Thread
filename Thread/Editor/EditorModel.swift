@@ -136,9 +136,16 @@ final class EditorModel {
         } onChange: { [weak self] in
             Task { @MainActor in self?.followProxies() }
         }
-        ProxyLibrary.shared.want(files.compactMap { asset in url(of: asset).map { (asset, $0) } }, for: proxyKey)
+        want(files)
         ProxyLibrary.shared.hold(playing, for: proxyKey)
     }
+
+    private func want(_ files: [MediaAsset]) {
+        ProxyLibrary.shared.want(files.compactMap { asset in url(of: asset).map { (asset, $0) } }, for: proxyKey)
+    }
+
+    /// Asked for again once the project's folder is somewhere else.
+    private func wantProxies() { want(project.media.filter { $0.kind == .video && !missing.contains($0.id) }) }
 
     @ObservationIgnored private var isClosed = false
 
@@ -200,6 +207,7 @@ final class EditorModel {
     /// The history opens in the inspector's place.
     func openVersions() {
         guard work == nil, !showExport, let document else { return }
+        closeSettings()
         isPlaying = false
         showInspector = true
         versions = document.versions()
@@ -241,6 +249,72 @@ final class EditorModel {
         closeVersions()
         document?.keepVersion(asked: false)
         store.perform(.restore(restored))
+    }
+
+    // MARK: Project settings
+
+    /// The Project Settings card is up, over the window.
+    private(set) var showSettings = false
+    /// What had the keyboard before it, given back after.
+    @ObservationIgnored private weak var beforeSettings: NSResponder?
+
+    func openSettings() {
+        guard !showSettings, versions == nil, !showExport else { return }
+        isPlaying = false
+        notice = nil
+        HomeWindowController.shared.library.refresh()
+        let window = MainWindow.window
+        beforeSettings = window.firstResponder is NSText ? timelineView : window.firstResponder
+        window.makeFirstResponder(nil)
+        showSettings = true
+    }
+
+    func closeSettings() {
+        guard showSettings else { return }
+        showSettings = false
+        if let beforeSettings { MainWindow.window.makeFirstResponder(beforeSettings) }
+    }
+
+    /// The project's folder is on its way to another place.
+    private(set) var isMoving = false
+
+    /// Asks for a folder anywhere on the Mac, and moves the project into it.
+    func chooseWhereToMove() {
+        guard work == nil, !exports.isExporting, let file = document?.fileURL else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.message = "Choose where \u{201C}\(name)\u{201D} and its folder should live."
+        panel.prompt = "Move"
+        panel.directoryURL = Creations.container(of: file).deletingLastPathComponent()
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            if response == .OK, let url = panel.url { self?.move(to: url) }
+        }
+    }
+
+    /// Moves the project, with its folder and copied media, into `directory`.
+    /// It stays open and can be worked on meanwhile.
+    func move(to directory: URL) {
+        guard work == nil, !exports.isExporting, let file = document?.fileURL else { return }
+        isMoving = true
+        notice = nil
+        work = "Moving the project"
+        let hear: (Double) -> Void = { [weak self] done in
+            if let self, self.isMoving { self.work = "Moving the project, \(Int(done * 100))%" }
+        }
+        Task {
+            do {
+                try await HomeWindowController.shared.library.relocate(file, to: directory, progress: hear)
+            } catch {
+                notice = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+            work = nil
+            isMoving = false
+            guard !isClosed else { return }
+            refreshMissing()
+            wantProxies()
+        }
     }
 
     // MARK: Missing files
@@ -430,7 +504,8 @@ final class EditorModel {
     /// File > Export: the panel over the project, with playback stopped and
     /// nothing behind it taking keys.
     func openExport() {
-        guard !showExport, versions == nil, sequenceEnd > .zero else { return }
+        guard !showExport, !isMoving, versions == nil, sequenceEnd > .zero else { return }
+        closeSettings()
         isPlaying = false
         let window = MainWindow.window
         beforeExport = window.firstResponder
