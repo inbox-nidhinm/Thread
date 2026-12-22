@@ -9,7 +9,7 @@ These are Twine's, carried over.
 - **No em dashes anywhere**: UI strings, comments, docs, commit messages.
 - No third-party dependencies without asking.
 - Every milestone ends with: `./make-app.sh` with no warnings, `./test.sh` passing, a commit, and a push to `inbox-nidhinm/Thread`. Milestones have a gate after each, where the user tries the app.
-- **Builds are releases, not changes**, as in Twine: write each change as a line in the top build of `Thread/VersionHistory.swift`, in the list that fits (`features`, `fixes`, `misc`); start a new build, which raises the version number, only when the user says to cut one. Raise `VersionHistory.pushes` by one in every commit you push: it is the repo's commit count with that commit in it.
+- **Builds are releases, not changes**, as in Twine: write each change as a line in the top build of `Thread/VersionHistory.swift`, in the list that fits (`features`, `fixes`, `misc`); **never start a new build, which raises the build number, unless the user explicitly asks for one** (the user, 22 December 2026: nine had been made without asking, and were folded into Build 1). A milestone, a merge or a new day is not a reason. Raise `VersionHistory.pushes` by one in every commit you push: it is the repo's commit count with that commit in it.
 - The user is a designer, not an engineer. Explain in plain terms.
 - No help text in the UI. States are shown, not explained. Put explanations in `.help()` tooltips.
 - Views never write literals: every colour, size, radius and type style comes from `Theme` (`Packages/ThreadKit/Sources/Theme`). Thread's own sizes are in `ThreadSizes.swift`; the rest is a copy of Twine's Theme (see `docs/decisions/app.md`).
