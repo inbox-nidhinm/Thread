@@ -27,10 +27,6 @@ final class Dialog {
         let title: String
         let message: String
         let choices: [Choice]
-        /// A form's rows, drawn between the title and the buttons, with a
-        /// close cross at the top right (Thread DS's Form dialog).
-        var content: AnyView? = nil
-        var width: CGFloat = Theme.dialogWidth
     }
 
     static let shared = Dialog()
@@ -43,11 +39,6 @@ final class Dialog {
 
     static func ask(_ title: String, _ message: String, _ choices: [Choice]) {
         shared.ask(Question(title: title, message: message, choices: choices))
-    }
-
-    /// A dialog holding a form: `content` between the title and the buttons.
-    static func form(_ title: String, width: CGFloat, _ choices: [Choice], @ViewBuilder content: () -> some View) {
-        shared.ask(Question(title: title, message: "", choices: choices, content: AnyView(content()), width: width))
     }
 
     private func ask(_ question: Question) {
@@ -100,16 +91,10 @@ private struct DialogCard: View {
                 .onTapGesture {}
             VStack(alignment: .leading, spacing: Theme.dialogPad) {
                 VStack(alignment: .leading, spacing: Theme.space6) {
-                    HStack(alignment: .top, spacing: Theme.space8) {
-                        Text(question.title)
-                            .font(ThemeFont.title)
-                            .foregroundStyle(Theme.inkPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if question.content != nil, let cancel = question.choices.first(where: \.isCancel) {
-                            Spacer(minLength: 0)
-                            IconButton(icon: .close, help: "Close (Esc)") { pick(cancel) }
-                        }
-                    }
+                    Text(question.title)
+                        .font(ThemeFont.title)
+                        .foregroundStyle(Theme.inkPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if !question.message.isEmpty {
                         Text(question.message)
                             .font(ThemeFont.label)
@@ -117,7 +102,6 @@ private struct DialogCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if let content = question.content { content }
                 HStack(spacing: Theme.space8) {
                     Spacer(minLength: 0)
                     ForEach(question.choices.indices, id: \.self) { i in
@@ -125,8 +109,8 @@ private struct DialogCard: View {
                     }
                 }
             }
-            .padding(question.content == nil ? Theme.dialogPad : Theme.dialogFormPad)
-            .frame(width: question.width)
+            .padding(Theme.dialogPad)
+            .frame(width: Theme.dialogWidth)
             .floatingPanel(corner: Theme.radiusDialog, fill: Theme.surfaceGround)
         }
         .accessibilityElement(children: .contain)

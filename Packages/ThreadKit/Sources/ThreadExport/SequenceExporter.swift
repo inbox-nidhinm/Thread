@@ -195,14 +195,14 @@ public enum SequenceExporter {
         ]
         let pixelsPerSecond = Double(width * height) * rate.perSecond.seconds
         switch kind {
-        case .share:
+        case .h264:
             settings[AVVideoCodecKey] = AVVideoCodecType.h264
             settings[AVVideoCompressionPropertiesKey] = [
                 AVVideoAverageBitRateKey: Int(pixelsPerSecond * 0.15),
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                 AVVideoExpectedSourceFrameRateKey: rate.perSecond.seconds,
             ]
-        case .best:
+        case .hevc:
             settings[AVVideoCodecKey] = AVVideoCodecType.hevc
             var compression: [String: Any] = [
                 AVVideoAverageBitRateKey: Int(pixelsPerSecond * 0.12),
@@ -210,14 +210,14 @@ public enum SequenceExporter {
             ]
             if range.isHDR { compression[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main10_AutoLevel as String }
             settings[AVVideoCompressionPropertiesKey] = compression
-        case .edit:
+        case .proRes:
             settings[AVVideoCodecKey] = AVVideoCodecType.proRes422HQ
         }
         return settings
     }
 
     static func audioSettings(_ kind: ExportSettings.Kind) -> [String: Any] {
-        if kind == .edit {
+        if kind == .proRes {
             return [
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: MixReader.rate,

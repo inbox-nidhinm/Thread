@@ -88,8 +88,8 @@ import ThreadModel
         return (duration, size, CMFormatDescriptionGetMediaSubType(description), transfer, sound)
     }
 
-    @Test func shareIsH264InSDRWithSound() async throws {
-        let url = try export(ExportSettings(kind: .share, range: .zero..<Rational(2)))
+    @Test func h264IsSDRWithSound() async throws {
+        let url = try export(ExportSettings(kind: .h264, range: .zero..<Rational(2)))
         let f = try await facts(url)
         #expect(abs(f.duration - 2) < 0.05)
         #expect(f.size == CGSize(width: 1920, height: 1080))
@@ -98,28 +98,28 @@ import ThreadModel
         #expect(f.sound)
     }
 
-    @Test func bestKeepsHLG() async throws {
-        let url = try export(ExportSettings(kind: .best, range: .zero..<Rational(1)), sequence(.hlg))
+    @Test func hevcKeepsHLG() async throws {
+        let url = try export(ExportSettings(kind: .hevc, range: .zero..<Rational(1)), sequence(.hlg))
         let f = try await facts(url)
         #expect(f.codec == kCMVideoCodecType_HEVC)
         #expect(f.transfer == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String))
     }
 
-    @Test func editIsProResAndKeepsPQ() async throws {
-        let url = try export(ExportSettings(kind: .edit, range: .zero..<Rational(1)), sequence(.pq))
+    @Test func proResKeepsPQ() async throws {
+        let url = try export(ExportSettings(kind: .proRes, range: .zero..<Rational(1)), sequence(.pq))
         let f = try await facts(url)
         #expect(f.codec == kCMVideoCodecType_AppleProRes422HQ)
         #expect(f.transfer == (kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String))
         #expect(f.sound)
     }
 
-    @Test func shareFromHDRIsSDR() async throws {
-        let url = try export(ExportSettings(kind: .share, range: .zero..<Rational(1)), sequence(.hlg))
+    @Test func h264FromHDRIsSDR() async throws {
+        let url = try export(ExportSettings(kind: .h264, range: .zero..<Rational(1)), sequence(.hlg))
         #expect(try await facts(url).transfer == (kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String))
     }
 
     @Test func aStretchAndASmallerSize() async throws {
-        let url = try export(ExportSettings(kind: .share, size: .hd720, range: Rational(1, 2)..<Rational(3, 2), sound: false))
+        let url = try export(ExportSettings(kind: .h264, size: .hd720, range: Rational(1, 2)..<Rational(3, 2), sound: false))
         let f = try await facts(url)
         #expect(abs(f.duration - 1) < 0.05)
         #expect(f.size == CGSize(width: 1280, height: 720))
@@ -127,7 +127,7 @@ import ThreadModel
     }
 
     @Test func thePictureIsTheClip() async throws {
-        let url = try export(ExportSettings(kind: .share, range: .zero..<Rational(1), sound: false))
+        let url = try export(ExportSettings(kind: .h264, range: .zero..<Rational(1), sound: false))
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         let image = try await generator.image(at: CMTime(value: 12, timescale: 25)).image
         // The red clip fills the frame (16:9 in 16:9): the middle is red.

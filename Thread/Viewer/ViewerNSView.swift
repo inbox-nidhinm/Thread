@@ -24,6 +24,9 @@ import ThreadPlayback
 @MainActor
 final class ViewerNSView: NSView {
     private let editor: EditorModel
+    /// Moves the playhead while playing. The export panel's preview shows
+    /// the same playhead and leaves the clock to the main viewer.
+    private let drivesClock: Bool
     private let metalLayer = CAMetalLayer()
     private let device = MTLCreateSystemDefaultDevice()
     private lazy var queue = device?.makeCommandQueue()
@@ -43,8 +46,9 @@ final class ViewerNSView: NSView {
     private var drawnRange: DynamicRange?
     private var hasDrawn = false
 
-    init(editor: EditorModel) {
+    init(editor: EditorModel, drivesClock: Bool = true) {
         self.editor = editor
+        self.drivesClock = drivesClock
         super.init(frame: .zero)
         wantsLayer = true
         layer = metalLayer
@@ -116,6 +120,7 @@ final class ViewerNSView: NSView {
     // MARK: Playing
 
     private func playingChanged() {
+        guard drivesClock else { return }
         if editor.isPlaying {
             if startedAt == nil || displayLink == nil {
                 // From the start again when stopped at the end, or from the

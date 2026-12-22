@@ -12,6 +12,9 @@ struct EditorView: View {
         ZStack {
             VStack(spacing: 0) {
                 TabBar()
+                // The export panel covers the project, not the tabs.
+                ZStack {
+                VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     if editor.showLibrary {
                         MediaLibraryPanel(editor: editor)
@@ -34,12 +37,27 @@ struct EditorView: View {
                     .frame(maxWidth: .infinity)
                     .flushPanel(edge: .top)
                     .overlay(alignment: .top) { TimelineGrip(editor: editor) }
+                }
+                .overlay(alignment: .top) {
+                    if (editor.exports.isExporting || editor.exports.finished != nil) && !editor.showExport {
+                        ExportStatus(session: editor.exports)
+                            .padding(.top, Theme.floatInset)
+                            .transition(.opacity)
+                    }
+                }
+                    if editor.showExport {
+                        ExportPanel(editor: editor, session: editor.exports)
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    }
+                }
             }
             MenuLayer()
             DialogLayer()
         }
         .animation(.easeOut(duration: 0.18), value: editor.showLibrary)
         .animation(.easeOut(duration: 0.18), value: editor.showInspector)
+        .animation(Theme.exportFade, value: editor.showExport)
+        .animation(.easeOut(duration: 0.18), value: editor.exports.isExporting || editor.exports.finished != nil)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)
     }

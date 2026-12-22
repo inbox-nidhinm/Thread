@@ -5,31 +5,24 @@ import ThreadModel
 /// What an export makes. Kept to a few plain choices: Thread is meant to be
 /// simple (the user, 22 December 2026).
 public struct ExportSettings: Sendable, Equatable {
-    /// Share: H.264 in MP4, small and played anywhere, always SDR (an HDR
-    /// sequence is brought down to SDR). Best: HEVC in MP4, smaller for its
-    /// quality, keeping HDR. Edit: ProRes 422 HQ in MOV, large, for other
-    /// editing apps, keeping HDR.
+    /// H.264 in MP4, small and played anywhere, always SDR (an HDR sequence
+    /// is brought down to SDR). HEVC in MP4, smaller for its quality,
+    /// keeping HDR. ProRes 422 HQ in MOV, large, for other editing apps,
+    /// keeping HDR. The names are Twine's Format menu's.
     public enum Kind: String, Sendable, CaseIterable {
-        case share, best, edit
+        case h264, hevc, proRes
 
         public var title: String {
             switch self {
-            case .share: "Share"
-            case .best: "Best"
-            case .edit: "Edit"
+            case .h264: "H.264"
+            case .hevc: "HEVC"
+            case .proRes: "ProRes 422 HQ"
             }
         }
 
-        public var fileType: AVFileType { self == .edit ? .mov : .mp4 }
-        public var fileExtension: String { self == .edit ? "mov" : "mp4" }
-        public var keepsHDR: Bool { self != .share }
-        public var codecName: String {
-            switch self {
-            case .share: "H.264"
-            case .best: "HEVC"
-            case .edit: "ProRes 422 HQ"
-            }
-        }
+        public var fileType: AVFileType { self == .proRes ? .mov : .mp4 }
+        public var fileExtension: String { self == .proRes ? "mov" : "mp4" }
+        public var keepsHDR: Bool { self != .h264 }
     }
 
     /// The sequence's own size, or brought down to 1080 or 720 lines high
@@ -60,7 +53,7 @@ public struct ExportSettings: Sendable, Equatable {
     public var range: Range<Rational>
     public var sound: Bool
 
-    public init(kind: Kind = .share, size: Size = .full, range: Range<Rational>, sound: Bool = true) {
+    public init(kind: Kind = .h264, size: Size = .full, range: Range<Rational>, sound: Bool = true) {
         self.kind = kind
         self.size = size
         self.range = range

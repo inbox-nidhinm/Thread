@@ -209,15 +209,54 @@ final class EditorModel {
 
     // MARK: Export
 
-    /// The export under way or just ended.
-    let export = ExportRun()
+    /// The export settings and the export under way or just ended.
+    let exports = ExportSession()
+    /// The export panel is up, over the project.
+    var showExport = false
+    /// What had the keyboard before the export panel, given back after.
+    @ObservationIgnored private weak var beforeExport: NSResponder?
 
-    /// The stretch Selected clips exports: from the first selected clip's
-    /// start to the last one's end. Nil with no clip selected.
+    /// The stretch from the first selected clip's start to the last one's
+    /// end. Nil with no clip selected.
     var selectedRange: Range<Rational>? {
         let clips = selection.compactMap { sequence.clip($0) }
         guard let start = clips.map(\.start).min(), let end = clips.map(\.end).max(), start < end else { return nil }
         return start..<end
+    }
+
+    /// Whether any clip makes a sound.
+    var hasSound: Bool { sequence.audioTracks.contains { !$0.clips.isEmpty } }
+
+    /// File > Export: the panel over the project, with playback stopped and
+    /// nothing behind it taking keys.
+    func openExport() {
+        guard !showExport, sequenceEnd > .zero else { return }
+        isPlaying = false
+        let window = MainWindow.window
+        beforeExport = window.firstResponder
+        window.makeFirstResponder(nil)
+        showExport = true
+    }
+
+    /// Puts the panel away. An export still running carries on, shown by
+    /// the small card over the viewer, which has its own stop.
+    func closeExport() {
+        isPlaying = false
+        exports.forgetCompleted()
+        showExport = false
+        if let beforeExport { MainWindow.window.makeFirstResponder(beforeExport) }
+    }
+
+    /// Asks where to save, then exports the sequence as it is now.
+    func export(in window: NSWindow?) {
+        isPlaying = false
+        let settings = exports.settings(end: sequenceEnd)
+        var media: [UUID: ExportMedia] = [:]
+        for asset in project.media where !missing.contains(asset.id) {
+            if let file = url(of: asset) { media[asset.id] = ExportMedia(url: file, kind: asset.kind, name: asset.name) }
+        }
+        exports.begin(sequence, name: name.isEmpty ? sequence.name : name, media: media,
+                      missing: missingNames(in: settings.range, sound: settings.sound), window: window)
     }
 
     /// The names of files the stretch needs that cannot be found.
@@ -225,14 +264,6 @@ final class EditorModel {
         let tracks = sequence.videoTracks.filter { !$0.isHidden } + (sound ? sequence.audioTracks : [])
         let ids = Set(tracks.flatMap(\.clips).filter { $0.start < range.upperBound && $0.end > range.lowerBound }.map(\.mediaID))
         return ids.filter { missing.contains($0) || asset($0).flatMap(url(of:)) == nil }.compactMap { asset($0)?.name }.sorted()
-    }
-
-    func startExport(_ settings: ExportSettings, to url: URL) {
-        var media: [UUID: ExportMedia] = [:]
-        for asset in project.media where !missing.contains(asset.id) {
-            if let file = self.url(of: asset) { media[asset.id] = ExportMedia(url: file, kind: asset.kind, name: asset.name) }
-        }
-        export.start(sequence, media: media, settings: settings, to: url)
     }
 
     // MARK: Sound

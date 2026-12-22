@@ -103,7 +103,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func nextMarker(_ sender: Any?) { editor.jumpToMarker(forward: true) }
     @objc func previousMarker(_ sender: Any?) { editor.jumpToMarker(forward: false) }
     @objc func toggleSnapping(_ sender: Any?) { editor.snapping.toggle() }
-    @objc func exportMovie(_ sender: Any?) { editor.askToExport(in: window) }
+    @objc func exportMovie(_ sender: Any?) { editor.showExport ? editor.export(in: window) : editor.openExport() }
     @objc func toggleScrubSound(_ sender: Any?) { SoundPlayer.scrubs.toggle() }
 
     @objc func togglePlayback(_ sender: Any?) { editor.togglePlay() }
@@ -152,7 +152,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(nextMarker(_:)): return sequence.markers.contains { $0.time > editor.playhead }
         case #selector(previousMarker(_:)): return sequence.markers.contains { $0.time < editor.playhead }
         case #selector(toggleSnapping(_:)): item.state = editor.snapping ? .on : .off
-        case #selector(exportMovie(_:)): return !editor.export.isRunning && editor.sequenceEnd > .zero
+        case #selector(exportMovie(_:)): return !editor.exports.isExporting && editor.sequenceEnd > .zero
         case #selector(toggleScrubSound(_:)): item.state = SoundPlayer.scrubs ? .on : .off
         case #selector(togglePlayback(_:)):
             item.title = (editor.isPlaying ? "Pause" : "Play") + "    Space"
