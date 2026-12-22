@@ -201,6 +201,7 @@ final class EditorModel {
 
     func closeProxies() {
         isClosed = true
+        twineWatcher.stop()
         ProxyLibrary.shared.want([], in: nil, for: proxyKey)
     }
 
@@ -234,34 +235,67 @@ final class EditorModel {
 
     func refreshMissing() {
         guard let placement else { return }
-        let media = project.media
+        let media = project.media, known = twines
         Task.detached {
             let gone = Set(media.filter { placement.url(for: $0.storage) == nil }.map(\.id))
-            let twines = Dictionary(media.filter { $0.kind == .twine }.compactMap { placement.url(for: $0.storage) }.map { ($0, Self.changed($0)) },
+            let places = Dictionary(media.filter { $0.kind == .twine }.compactMap { asset in placement.url(for: asset.storage).map { (asset.id, $0) } },
                                     uniquingKeysWith: { first, _ in first })
-            await MainActor.run { [weak self] in
-                if self?.missing != gone { self?.missing = gone }
-                self?.twinesSeen(twines)
+            // Read again when saved since. While one is being saved there
+            // can be nothing to read: the next look finds it.
+            var read: [URL: TwineSeen] = [:]
+            var tooNew = false
+            for url in Set(places.values) {
+                guard let date = Self.saved(url), known[url]?.date != date else { continue }
+                do { read[url] = TwineSeen(date: date, twine: try TwineProject(url)) } catch { tooNew = tooNew || error as? TwineProjectError == .newer }
+            }
+            await MainActor.run { [weak self, read, tooNew] in
+                guard let self, !self.isClosed else { return }
+                if self.missing != gone { self.missing = gone }
+                self.twinesSeen(read, at: places)
+                if tooNew { self.notice = TwineProjectError.newer.errorDescription }
             }
         }
     }
 
-    /// When each Twine project was last saved, as last looked at.
-    @ObservationIgnored private var twineDates: [URL: Date?] = [:]
+    /// A Twine project as last read: when it had been saved, and what it is.
+    private struct TwineSeen: Sendable {
+        var date: Date
+        var twine: TwineProject
+    }
+    @ObservationIgnored private var twines: [URL: TwineSeen] = [:]
     /// Raised when one has been saved again since, so the viewer draws again.
     private(set) var twineVersion = 0
+    /// The media each Twine project shows as part of itself, by the Twine
+    /// media's id: clips of it below are hidden (`Graphics.swift` in
+    /// ThreadModel).
+    private(set) var footage: [UUID: Set<UUID>] = [:]
+    /// Hears of every save in Twine as it happens.
+    @ObservationIgnored private lazy var twineWatcher = FolderWatcher { [weak self] in self?.refreshMissing() }
 
-    nonisolated private static func changed(_ twine: URL) -> Date? {
+    nonisolated private static func saved(_ twine: URL) -> Date? {
         try? FileManager.default.attributesOfItem(atPath: TwineProject.document(in: twine).path)[.modificationDate] as? Date
     }
 
-    private func twinesSeen(_ dates: [URL: Date?]) {
-        let changed = Set(dates.filter { url, date in twineDates[url].map { $0 != date } ?? false }.keys)
-        twineDates = dates
-        guard !changed.isEmpty else { return }
-        TwineFrames.shared.forget(changed)
-        previews.forget(changed)
-        twineVersion += 1
+    private func twinesSeen(_ read: [URL: TwineSeen], at places: [UUID: URL]) {
+        twineWatcher.watch(Set(places.values.map(\.path)))
+        // Two looks can end out of turn: only what is newer counts.
+        let newer = read.filter { url, seen in twines[url].map { $0.date < seen.date } ?? true }
+        let again = newer.filter { twines[$0.key] != nil }
+        twines.merge(newer) { _, new in new }
+        for (url, seen) in newer { TwineFrames.shared.replace(url, with: seen.twine) }
+        previews.forget(Set(again.keys))
+        let shown = places.compactMapValues { twines[$0]?.twine.footage }
+        if footage != shown { footage = shown }
+        if !again.isEmpty { twineVersion += 1 }
+        // Made longer or larger in Twine: a clip can then be trimmed out to
+        // the new end.
+        let changed = store.project.media.compactMap { asset -> MediaAsset? in
+            guard let url = places[asset.id], let info = twines[url]?.twine.info, info != asset.info else { return nil }
+            var asset = asset
+            asset.info = info
+            return asset
+        }
+        if !changed.isEmpty { store.refreshMedia(changed) }
     }
 
     /// Looks again for missing files whenever the project's files change

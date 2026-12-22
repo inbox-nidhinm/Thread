@@ -161,6 +161,7 @@ final class TimelineNSView: NSView {
             _ = editor.snapping
             _ = editor.previews.generation
             _ = editor.missing
+            _ = editor.footage
             _ = editor.project.media
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -577,6 +578,7 @@ final class TimelineNSView: NSView {
         let visibleStart = leftTime - Double(Theme.timelineLead / pps), visibleEnd = leftTime + Double(clipsWidth / pps)
         let lit = currentLitEdges(sequence)
         let look = Look(hovered: Set(hoveredClips(sequence)))
+        let hidden = sequence.hiddenUnderGraphics(editor.footage)
         for row in rows where row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
             let track = sequence.tracks(row.kind)[row.index]
             look.covered = [:]
@@ -587,7 +589,26 @@ final class TimelineNSView: NSView {
                 }
             }
             for clip in track.clips where clip.end.seconds > visibleStart && clip.start.seconds < visibleEnd {
-                drawClip(clip, in: row, track: track, lit: lit[clip.id] ?? [], look: look, context: context)
+                func draw(hidden: Bool) {
+                    drawClip(clip, in: row, track: track, hidden: hidden, lit: lit[clip.id] ?? [], look: look, context: context)
+                }
+                guard let under = hidden[clip.id] else {
+                    draw(hidden: false)
+                    continue
+                }
+                // Dimmed where graphics that show its footage lie over it.
+                let r = rect(of: clip, in: row)
+                let parts = under.map { NSRect(x: x($0.lowerBound), y: r.minY, width: x($0.upperBound) - x($0.lowerBound), height: r.height) }
+                for hides in [false, true] {
+                    context.saveGState()
+                    let shape = NSBezierPath()
+                    if !hides { shape.appendRect(r) }
+                    for part in parts { shape.appendRect(part) }
+                    shape.windingRule = .evenOdd
+                    shape.addClip()
+                    draw(hidden: hides)
+                    context.restoreGState()
+                }
             }
         }
         for row in rows where row.kind == .video && row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
@@ -753,7 +774,7 @@ final class TimelineNSView: NSView {
         init(hovered: Set<UUID>) { self.hovered = hovered }
     }
 
-    private func drawClip(_ clip: Clip, in row: Row, track: Track, lit: Set<ClipEdge>, look: Look, context: CGContext) {
+    private func drawClip(_ clip: Clip, in row: Row, track: Track, hidden: Bool, lit: Set<ClipEdge>, look: Look, context: CGContext) {
         let r = rect(of: clip, in: row)
         // Copies being dragged are lit in place of the clips they are of.
         let selected = (landingIDs.isEmpty ? editor.selection : landingIDs).contains(clip.id)
@@ -763,7 +784,7 @@ final class TimelineNSView: NSView {
             look.files[clip.mediaID] = (asset, asset.flatMap(editor.url(of:)))
         }
         let (asset, url) = look.files[clip.mediaID]!
-        let dimmed = track.isHidden || track.isMuted
+        let dimmed = track.isHidden || track.isMuted || hidden
 
         let shape = NSBezierPath(roundedRect: r, xRadius: Theme.radiusClip, yRadius: Theme.radiusClip)
         let fill: Color = missing ? Theme.fillDangerHighlight
@@ -1652,6 +1673,9 @@ final class TimelineNSView: NSView {
                     $0.start < editor.playhead && editor.playhead < $0.end
                 }) { [editor] in editor.split(at: editor.playhead, clips: selection) },
                 .item("Duplicate") { [editor] in editor.duplicateSelection() },
+                .separator,
+                editor.twineTarget.map { id in .item("Open in Twine") { [editor] in editor.openInTwine(id) } }
+                    ?? .item("Add Graphics in Twine", disabled: editor.graphicsTarget == nil) { [editor] in editor.addGraphics() },
                 .separator,
                 .item("Detach Audio", disabled: !linked) { [editor] in editor.detachAudio(selection) },
                 .item("Link", disabled: linked || !both) { [editor] in editor.link(selection) },

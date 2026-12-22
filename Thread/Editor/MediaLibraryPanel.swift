@@ -191,6 +191,7 @@ private func menu(for asset: MediaAsset, in editor: EditorModel) -> [MenuEntry] 
     return [
         .item("Append to Timeline", shortcut: "E") { editor.append(editor.project.media.map(\.id).filter(ids.contains)) },
         .separator,
+    ] + (asset.kind == .twine && !editor.missing.contains(asset.id) ? [.item("Open in Twine") { editor.openInTwine(asset.id) }] : []) + [
         editor.missing.contains(asset.id)
             ? .item("Locate\u{2026}", disabled: editor.work != nil) { editor.locate(asset.id) }
             : .item("Show in Finder", disabled: ids.allSatisfy { editor.missing.contains($0) }) { editor.showInFinder(ids) },

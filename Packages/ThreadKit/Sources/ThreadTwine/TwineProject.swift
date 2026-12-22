@@ -15,8 +15,13 @@ internal import MotionRendering
 public struct TwineProject: Sendable {
     public static let fileExtension = "twine"
 
+    /// Without its guides, which are Twine's canvas's alone.
     let project: MotionModel.Project
     let media: [UUID: URL]
+    /// The media shown as part of the picture. Footage Thread put in as a
+    /// guide (`TwineGraphics`) is among them, by its id in Thread, once it is
+    /// one no longer.
+    public let footage: Set<UUID>
 
     public static func isProject(_ url: URL) -> Bool { url.pathExtension.lowercased() == fileExtension }
 
@@ -31,7 +36,7 @@ public struct TwineProject: Sendable {
     public init(_ package: URL) throws {
         let data: Data
         do { data = try Data(contentsOf: Self.document(in: package)) } catch { throw TwineProjectError.unreadable }
-        do { project = try ProjectOpening.project(from: data) } catch {
+        do { project = try ProjectOpening.project(from: data).withoutGuides } catch {
             if case MotionModel.ProjectFileError.newerVersion? = error as? MotionModel.ProjectFileError { throw TwineProjectError.newer }
             throw TwineProjectError.unreadable
         }
@@ -40,6 +45,8 @@ public struct TwineProject: Sendable {
         media = Dictionary(project.media.compactMap { asset in
             FileSafety.packageFile(asset.fileName, in: folder).map { (asset.id, $0) }
         }, uniquingKeysWith: { first, _ in first })
+        func shown(_ layers: [Layer]) -> [UUID] { layers.filter(\.isVisible).flatMap { $0.mediaIDs + shown($0.children) } }
+        footage = Set(shown(project.layers))
     }
 
     /// The facts the media library keeps. The length is whole frames, so it
@@ -101,7 +108,8 @@ public final class TwinePainter: Sendable {
 
     public init(_ twine: TwineProject) {
         size = twine.size
-        state = Mutex(State(twine: twine, library: MediaLibrary(locate: { [media = twine.media] in media[$0] })))
+        state = Mutex(State(twine: twine, library: MediaLibrary(locate: { [media = twine.media] in media[$0] },
+                                                             followsTags: twine.project.followsTags)))
     }
 
     /// The longest side ever drawn, in pixels.

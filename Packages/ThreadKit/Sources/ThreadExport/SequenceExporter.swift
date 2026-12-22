@@ -144,7 +144,7 @@ public enum SequenceExporter {
                 if !videoDone, video.isReadyForMoreMediaData {
                     let time = range.lowerBound + Rational(Int64(n)) * rate.frameDuration
                     let stamp = CMTime(value: Int64(n) * rate.frameDuration.numerator, timescale: CMTimeScale(rate.frameDuration.denominator))
-                    var picture = Compositor.picture(of: sequence, at: time, frame: frame, isTwine: pictures.isTwine) { clip, time in
+                    var picture = Compositor.picture(of: sequence, at: time, frame: frame, twine: pictures.twine) { clip, time in
                         pictures.image(for: clip, at: time)
                     }.picture
                     if !dynamicRange.isHDR && format.dynamicRange.isHDR {
@@ -156,6 +156,11 @@ public enum SequenceExporter {
                     CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
                     guard let buffer = made else { throw fail(.cannotWrite("no frame to draw into")) }
                     tag(buffer, dynamicRange)
+                    // SDR is written on the same curve footage tagged so is
+                    // read on. The Rec. 709 space by name has another, and
+                    // every export came out lighter than its footage.
+                    let space = dynamicRange.isHDR ? space : CVImageBufferCreateColorSpaceFromAttachments(
+                        CVBufferCopyAttachments(buffer, .shouldPropagate) ?? [:] as CFDictionary)?.takeRetainedValue() ?? space
                     context.render(picture, to: buffer, bounds: frame, colorSpace: space)
                     pictures.frameDrawn()
                     guard adaptor.append(buffer, withPresentationTime: stamp) else {
@@ -315,7 +320,11 @@ final class Pictures {
         frameLength = frame
     }
 
-    func isTwine(_ clip: Clip) -> Bool { media[clip.mediaID]?.kind == .twine }
+    /// For a Twine clip, the media its project shows; nil for any other.
+    func twine(_ clip: Clip) -> Set<UUID>? {
+        guard let file = media[clip.mediaID], file.kind == .twine else { return nil }
+        return project(file.url)?.footage ?? []
+    }
 
     private func project(_ url: URL) -> TwineProject? {
         if let known = projects[url] { return known }

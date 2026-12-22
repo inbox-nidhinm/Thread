@@ -49,7 +49,7 @@ public struct SequenceStill: Sendable {
             let frame = CGRect(x: 0, y: 0, width: max((Double(format.width) * scale).rounded(), 1),
                                height: max((Double(format.height) * scale).rounded(), 1))
             let pictures = Pictures(media: media, frame: format.frameRate.frameDuration, size: frame.size)
-            var (picture, complete) = Compositor.picture(of: sequence, at: content.time, frame: frame, isTwine: pictures.isTwine) { clip, time in
+            var (picture, complete) = Compositor.picture(of: sequence, at: content.time, frame: frame, twine: pictures.twine) { clip, time in
                 pictures.image(for: clip, at: time)
             }
             guard complete else { return nil }

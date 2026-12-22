@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 57
+    static let pushes = 58
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -48,6 +48,9 @@ enum VersionHistory {
             "Every project shows its picture on Home and in a new tab: its first frame, or one you choose. Right-click the playhead (or anywhere on the ruler) and pick Use This Frame as Thumbnail; Use First Frame as Thumbnail puts it back.",
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
             "Twine projects as clips. Import a .twine project as you would a video and put it on the timeline: it plays, trims, changes speed and exports, stays sharp at any size, and where Twine has a transparent background the tracks under it show through. Changes saved in Twine show when you come back to Thread. Its sound is not played yet.",
+            "Add Graphics in Twine, on a clip's right-click menu and in the Clip menu: Twine opens a see-through project of the clip's size and length with the footage in it as a guide, and what you make there shows on the track above the clip. The clip stays as it is.",
+            "Changes made in Twine show in Thread as they are saved, about a second after you make them. Open in Twine, on a Twine clip or in the media library, takes you back to one.",
+            "Footage can become part of its graphics: remove its guide in Twine, and Thread hides the clip under them and dims it in the timeline. Its sound stays.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",
             "Drag a clip above the top video track, or a sound below the last audio track, and hold for half a second: a new track is made for it. Tracks above the first two go when nothing is left on them.",
@@ -80,6 +83,8 @@ enum VersionHistory {
             "Light and dark: match the Mac, or keep to one. The panels can take a fine grain.",
             "Version History, from Settings or the Thread menu.",
         ], fixes: [
+            "Exports are as bright as their footage. SDR exports came out a little lighter, most in the dark parts.",
+            "Twine projects with video in them no longer leave their small pictures empty in the timeline and the media library.",
             "Scrubbing with sound on no longer freezes the app.",
             "The viewer keeps the last whole picture while scrubbing, where it flashed black.",
             "A jump to a new place shows its picture sooner: about 40% in 4K H.264, three times as fast in 4K ProRes.",

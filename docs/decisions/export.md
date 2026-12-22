@@ -31,4 +31,7 @@ Bitrates: H.264 at 0.15 bits a pixel a frame, HEVC at 0.12. ProRes sets its own.
 
 - Exporting at another frame rate, or a size typed as a percentage, as Twine's panel offers.
 - A folder to export straight into, as Twine's Settings has.
-- Taking titles from Twine (they come later, through the Dynamic Link-style tie).
+
+## Brightness
+
+SDR exports were lighter than their footage until 23 December 2026, by up to 16 of 255 in the darks: pictures were written on Core Graphics' own Rec. 709 curve and read back, by Thread and QuickTime alike, on the one the file's tags ask for. They are now written on the tags' curve, so a clip exported untouched keeps its values exactly (`anExportKeepsItsFootagesBrightness`).

@@ -103,16 +103,28 @@ public final class ProjectStore {
         undoManager.removeAllActions()
     }
 
-    /// Applies commands as one undo step, named after the first.
-    public func perform(_ commands: [EditorCommand]) {
+    /// Applies commands as one undo step, named after the first unless given
+    /// a name.
+    public func perform(_ commands: [EditorCommand], named name: String? = nil) {
         guard preview == nil, let first = commands.first else { return }
         var next = project
         for command in commands { command.apply(to: &next) }
         guard next != project else { return }
-        replace(with: next, actionName: first.actionName)
+        replace(with: next, actionName: name ?? first.actionName)
     }
 
     public func perform(_ command: EditorCommand) { perform([command]) }
+
+    /// Takes in facts about files that changed on disk (a Twine project made
+    /// longer), which no one did here and Undo has no part in.
+    public func refreshMedia(_ assets: [MediaAsset]) {
+        guard preview == nil, liveFrom == nil else { return }
+        var next = project
+        EditorCommand.updateMedia(assets).apply(to: &next)
+        guard next != project else { return }
+        project = next
+        didChange?()
+    }
 
     /// The project as a live change (a drag on a number) began.
     @ObservationIgnored private var liveFrom: Project?

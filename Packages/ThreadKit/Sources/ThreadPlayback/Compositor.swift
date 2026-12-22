@@ -9,29 +9,37 @@ import ThreadModel
 public enum Compositor {
     /// The picture at `time`, `frame` large. `image` gives a clip's picture
     /// at a moment (upright, at any size; it is fitted here), or nil while
-    /// it is not read yet, which makes the result incomplete. `isTwine` says
-    /// which clips are Twine's, laid over what is below as Twine would.
-    public static func picture(of sequence: EditSequence, at time: Rational, frame: CGRect, isTwine: (Clip) -> Bool = { _ in false },
+    /// it is not read yet, which makes the result incomplete. `twine` is
+    /// nil but for Twine's clips, which are laid over what is below as Twine
+    /// would; for them it says which media the project shows, whose own
+    /// clips below are not drawn (`Graphics.swift`).
+    public static func picture(of sequence: EditSequence, at time: Rational, frame: CGRect, twine: (Clip) -> Set<UUID>? = { _ in nil },
                                image: (Clip, Rational) -> CIImage?) -> (picture: CIImage, complete: Bool) {
         var picture = CIImage(color: .black).cropped(to: frame)
         var complete = true
         // Transforms are in the sequence's pixels, whatever size is drawn.
         let unit = frame.width / CGFloat(max(sequence.format.width, 1))
-        func shot(_ clip: Clip?) -> CIImage {
-            guard let clip else { return clear(frame) }
+        // What each track shows, and the footage shown by those above it.
+        let showing = sequence.videoTracks.map { $0.isHidden ? [] : clips(on: $0, at: time) }
+        var hidden = Array(repeating: Set<UUID>(), count: showing.count)
+        for i in showing.indices.dropLast().reversed() {
+            hidden[i] = hidden[i + 1].union(showing[i + 1].flatMap { twine($0) ?? [] })
+        }
+        func shot(_ clip: Clip?, _ track: Int) -> CIImage {
+            guard let clip, !hidden[track].contains(clip.mediaID) else { return clear(frame) }
             guard let found = image(clip, time) else {
                 complete = false
                 return clear(frame)
             }
             return placed(found, clip.transform, into: frame, unit: unit).composited(over: clear(frame))
         }
-        for track in sequence.videoTracks where !track.isHidden {
+        for (i, track) in sequence.videoTracks.enumerated() where !track.isHidden {
             if let placed = track.placedTransitions.first(where: { $0.range.contains(time) }) {
-                let mixed = mix(placed.outgoing.map { shot($0) }, placed.incoming.map { shot($0) }, placed.transition,
+                let mixed = mix(placed.outgoing.map { shot($0, i) }, placed.incoming.map { shot($0, i) }, placed.transition,
                                 progress: placed.progress(at: time), frame: frame)
-                picture = lay(mixed, over: picture, asTwine: [placed.outgoing, placed.incoming].contains { $0.map(isTwine) ?? false })
+                picture = lay(mixed, over: picture, asTwine: [placed.outgoing, placed.incoming].contains { $0.flatMap(twine) != nil })
             } else if let clip = track.clips.first(where: { $0.start <= time && time < $0.end }) {
-                picture = lay(shot(clip), over: picture, asTwine: isTwine(clip))
+                picture = lay(shot(clip, i), over: picture, asTwine: twine(clip) != nil)
             }
         }
         return (picture.cropped(to: frame), complete)
@@ -54,15 +62,14 @@ public enum Compositor {
     /// The clips a moment needs pictures of: each track's clip there, and
     /// both clips of a transition there.
     public static func clips(of sequence: EditSequence, at time: Rational) -> [Clip] {
-        var found: [Clip] = []
-        for track in sequence.videoTracks where !track.isHidden {
-            if let placed = track.placedTransitions.first(where: { $0.range.contains(time) }) {
-                found += [placed.outgoing, placed.incoming].compactMap { $0 }
-            } else if let clip = track.clips.first(where: { $0.start <= time && time < $0.end }) {
-                found.append(clip)
-            }
+        sequence.videoTracks.filter { !$0.isHidden }.flatMap { clips(on: $0, at: time) }
+    }
+
+    private static func clips(on track: Track, at time: Rational) -> [Clip] {
+        if let placed = track.placedTransitions.first(where: { $0.range.contains(time) }) {
+            return [placed.outgoing, placed.incoming].compactMap { $0 }
         }
-        return found
+        return track.clips.first { $0.start <= time && time < $0.end }.map { [$0] } ?? []
     }
 
     /// Fitted inside `frame`, centred, as Premiere Pro's Scale to Frame

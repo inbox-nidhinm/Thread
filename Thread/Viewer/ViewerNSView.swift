@@ -46,6 +46,7 @@ final class ViewerNSView: NSView {
     private var drawnRange: DynamicRange?
     private var drawnProxies = 0
     private var drawnTwines = 0
+    private var drawnFootage: [UUID: Set<UUID>] = [:]
     /// The picture on screen has a Twine clip in it that is still being
     /// drawn as asked for.
     private var drawnRough = false
@@ -95,6 +96,7 @@ final class ViewerNSView: NSView {
             _ = editor.playRate
             _ = ProxyLibrary.shared.version
             _ = editor.twineVersion
+            _ = editor.footage
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -102,7 +104,7 @@ final class ViewerNSView: NSView {
                 // moment is drawn again from it.
                 if self.drawnProxies != ProxyLibrary.shared.version { self.drawnTime = nil }
                 // A Twine project saved again.
-                if self.drawnTwines != self.editor.twineVersion { self.drawnTime = nil }
+                if self.drawnTwines != self.editor.twineVersion || self.drawnFootage != self.editor.footage { self.drawnTime = nil }
                 // A picture that could not be read may be there again.
                 if self.drawnMissing != self.editor.missing { self.forgetStills() }
                 // So is an edit, or a file lost or found, at the playhead.
@@ -335,7 +337,7 @@ final class ViewerNSView: NSView {
         drawnSmall = false
         drawnRough = false
         let backwards = editor.isPlaying && editor.playRate < 0
-        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame, isTwine: { editor.asset($0.mediaID)?.kind == .twine }) { clip, time in
+        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame, twine: { editor.asset($0.mediaID)?.kind == .twine ? editor.footage[$0.mediaID] ?? [] : nil }) { clip, time in
             // A missing file shows nothing, and is not waited for.
             guard let (url, kind) = file(of: clip) else { return CIImage.empty() }
             if kind == .image { return still(url) }
@@ -375,6 +377,7 @@ final class ViewerNSView: NSView {
         drawnTime = time
         drawnProxies = ProxyLibrary.shared.version
         drawnTwines = editor.twineVersion
+        drawnFootage = editor.footage
         drawnSequence = sequence
         drawnMedia = editor.project.media
         drawnMissing = editor.missing

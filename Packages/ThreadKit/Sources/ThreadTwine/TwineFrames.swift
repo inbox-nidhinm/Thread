@@ -131,11 +131,17 @@ public final class TwineFrames: @unchecked Sendable {
         for (url, source) in sources where !urls.contains(url) { forget(source) }
     }
 
-    /// These projects changed: they are read again when next shown.
-    public func forget(_ urls: Set<URL>) {
+    /// This project was saved again: once read, `twine` takes the place of
+    /// the one being drawn, whose pictures go. Until then they show, so the
+    /// viewer is never left without one.
+    public func replace(_ url: URL, with twine: TwineProject) {
         lock.lock()
         defer { lock.unlock() }
-        for url in urls { if let source = sources[url] { forget(source) } }
+        guard let old = sources[url] else { return }
+        forget(old)
+        let source = source(url)
+        source.painter = TwinePainter(twine)
+        source.size = source.painter?.size
     }
 
     /// What is kept as counted, and as it is: the same, or pictures are let

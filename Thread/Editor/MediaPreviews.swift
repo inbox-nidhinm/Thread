@@ -38,7 +38,12 @@ final class MediaPreviews {
         let url: URL
         /// Whole seconds into the file.
         let second: Int64
+        /// How often the file has changed since the project was opened: a
+        /// picture still being read as it changes is not taken for the new
+        /// one's.
+        let version: Int
     }
+    @ObservationIgnored private var versions: [URL: Int] = [:]
 
     /// Peaks of a file's sound, `perSecond` a second, each 0 to 1.
     struct Waveform: Sendable {
@@ -49,7 +54,8 @@ final class MediaPreviews {
     /// A picture of the file at `time` (to the second before it), at most
     /// `pictureSide` pixels on its long side.
     func picture(_ url: URL, kind: MediaKind, at time: Rational = .zero) -> CGImage? {
-        let key = PictureKey(url: url, second: kind == .video || kind == .twine ? max(time.whole(Rational(1)), 0) : 0)
+        let key = PictureKey(url: url, second: kind == .video || kind == .twine ? max(time.whole(Rational(1)), 0) : 0,
+                             version: versions[url] ?? 0)
         if let found = pictures[key] { return found }
         guard !reading.contains(key) else { return nil }
         reading.insert(key)
@@ -64,7 +70,7 @@ final class MediaPreviews {
             await MainActor.run { [weak self, image] in
                 guard let self else { return }
                 reading.remove(key)
-                if let image {
+                if let image, key.version == versions[key.url] ?? 0 {
                     if let name { kept.insert(name) }
                     pictures[key] = image
                     generation += 1
@@ -78,6 +84,7 @@ final class MediaPreviews {
     func forget(_ urls: Set<URL>) {
         guard !urls.isEmpty else { return }
         for url in urls {
+            versions[url, default: 0] += 1
             pictures = pictures.filter { $0.key.url != url }
             scrubs[url] = nil
         }
@@ -194,7 +201,7 @@ final class MediaPreviews {
         }
 
         @concurrent func image(at seconds: Double) async -> CGImage? {
-            if TwineProject.isProject(url) { return MediaPreviews.painters.painter(url)?.image(at: seconds, side: Int(MediaPreviews.pictureSide)) }
+            if TwineProject.isProject(url) { return await MediaPreviews.painters.image(url, at: seconds, side: Int(MediaPreviews.pictureSide)) }
             return try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
         }
     }
@@ -208,13 +215,29 @@ final class MediaPreviews {
     nonisolated private static let painters = Painters()
 
     nonisolated private final class Painters: Sendable {
-        private let open = Mutex<[(url: URL, painter: TwinePainter)]>([])
+        private let open = Mutex<[(url: URL, saved: Date?, painter: TwinePainter)]>([])
+        /// Drawn one at a time on a queue of their own, never on the threads
+        /// tasks share: opening a video inside a project waits for one of
+        /// those, and a filmstrip's worth of pictures waiting on every one
+        /// of them stood still for good.
+        private let queue = DispatchQueue(label: "Thread Twine thumbnails", qos: .utility)
 
-        func painter(_ url: URL) -> TwinePainter? {
-            open.withLock { open in
-                if let found = open.first(where: { $0.url == url }) { return found.painter }
+        func image(_ url: URL, at seconds: Double, side: Int) async -> CGImage? {
+            await withCheckedContinuation { done in
+                queue.async { done.resume(returning: self.painter(url)?.image(at: seconds, side: side)) }
+            }
+        }
+
+        /// Of the project as it is on disk now: a picture is kept there under
+        /// the date of the save it shows.
+        private func painter(_ url: URL) -> TwinePainter? {
+            let path = TwineProject.document(in: url).path
+            let saved = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+            return open.withLock { open in
+                if let found = open.first(where: { $0.url == url && $0.saved == saved }) { return found.painter }
                 guard let project = try? TwineProject(url) else { return nil }
-                open.append((url, TwinePainter(project)))
+                open.removeAll { $0.url == url }
+                open.append((url, saved, TwinePainter(project)))
                 if open.count > 3 { open.removeFirst() }
                 return open.last?.painter
             }
@@ -247,7 +270,7 @@ final class MediaPreviews {
             generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 2)
             return try? await generator.image(at: CMTime(value: second, timescale: 1)).image
         case .twine:
-            return painters.painter(url)?.image(at: Double(second), side: Int(pictureSide))
+            return await painters.image(url, at: Double(second), side: Int(pictureSide))
         case .audio:
             return nil
         }
