@@ -34,12 +34,26 @@ final class HomeWindowController: NSWindowController {
         library.refresh()
     }
 
+    /// Raises the ⌘K search card, or with it up, puts it away.
+    @objc func showSearch(_ sender: Any?) {
+        guard library.search == nil else {
+            library.search = nil
+            MainWindow.window.makeFirstResponder(nil)
+            return
+        }
+        menus.dismiss()
+        library.showsVersionHistory = false
+        library.search = library.searchSource()
+    }
+
     func setAside() {
         menus.dismiss()
         library.showsVersionHistory = false
+        library.search = nil
     }
 
     func windowClosing() {
         menus.dismiss()
+        library.search = nil
     }
 }

@@ -69,8 +69,19 @@ struct HomeView: View {
                     .transition(.opacity)
             }
         }
+        .overlay {
+            if let search = library.search {
+                SearchCard(source: search) { [library] in
+                    library.search = nil
+                    MainWindow.window.makeFirstResponder(nil)
+                }
+                .id(search.id)
+                .transition(.opacity)
+            }
+        }
         .overlay { MenuLayer() }
         .overlay { DialogLayer() }
+        .animation(.easeOut(duration: 0.12), value: library.search != nil)
         .animation(.easeOut(duration: 0.14), value: library.showsVersionHistory)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)
