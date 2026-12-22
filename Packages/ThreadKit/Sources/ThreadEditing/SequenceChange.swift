@@ -13,6 +13,8 @@ public enum SequenceChange: Sendable {
     /// Deleting clips and closing the time they leave.
     case rippleDelete(Set<UUID>)
     case closeGap(at: Rational, TrackKind, track: Int)
+    /// A stretch of time cut out of every unlocked track, and closed.
+    case removeRange(Range<Rational>)
     /// `addingTracks`: past the last track, those needed are added.
     case move(Set<UUID>, by: Rational, videoTracks: Int, audioTracks: Int, addingTracks: Bool = false)
     /// A plain trim, held by the neighbours. `alone` leaves linked clips
@@ -69,6 +71,7 @@ public enum SequenceChange: Sendable {
         case .duplicate(let copies): Set(copies.map { $0.clip.linkID ?? $0.clip.id }).count > 1 ? "Duplicate Clips" : "Duplicate Clip"
         case .rippleDelete: "Ripple Delete"
         case .closeGap: "Close Gap"
+        case .removeRange: "Ripple Delete"
         case .move: "Move"
         case .trim: "Trim"
         case .ripple: "Ripple Trim"
@@ -132,6 +135,8 @@ public enum SequenceChange: Sendable {
             sequence.rippleDelete(ids)
         case .closeGap(let time, let kind, let track):
             sequence.closeGap(at: time, kind, track: track)
+        case .removeRange(let range):
+            sequence.removeRange(range)
         case .move(let ids, let offset, let v, let a, let adding):
             sequence.move(ids, by: offset, videoTracks: v, audioTracks: a, addingTracks: adding)
         case .trim(let id, let edge, let offset, let alone):

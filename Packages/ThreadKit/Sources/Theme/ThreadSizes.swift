@@ -94,6 +94,15 @@ extension Theme {
     public static let buttonSmall: CGFloat = 28
     public static let buttonSmallIcon: CGFloat = 14
 
+    // MARK: AI apps, from Twine
+
+    /// The round mark beside a project's name while an AI app is working on
+    /// it, the animated logo inside it, and the logo's own orange, the same
+    /// in light and dark.
+    public static let agentMark: CGFloat = 22
+    public static let agentMarkGlyph: CGFloat = 14
+    public static let claudeMark = pair("#D97757", "#D97757")
+
     // MARK: Trims and markers, approved in Thread DS (22 December 2026)
 
     /// Words on the lime of a trim handle: the delta tag, and a marker's

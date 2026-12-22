@@ -597,8 +597,9 @@ final class EditorModel {
         }
     }
 
-    /// Brings files in, then hands the ids of those added to `then`.
-    func importFiles(_ urls: [URL], then: @escaping ([UUID]) -> Void = { _ in }) {
+    /// Brings files in, then hands the ids of those added to `then`, and all
+    /// that came of it to `told`.
+    func importFiles(_ urls: [URL], then: @escaping ([UUID]) -> Void = { _ in }, told: @escaping (ImportResult) -> Void = { _ in }) {
         guard let placement, work == nil, versions == nil, !urls.isEmpty else { return }
         let mode = project.settings.mediaFiles
         let existing = project.media
@@ -612,6 +613,7 @@ final class EditorModel {
                 selectedMedia = Set(result.added.map(\.id))
             }
             then(result.added.map(\.id))
+            told(result)
             notice = Self.describe(alreadyThere: result.alreadyThere, failed: result.failed.map { "\($0.name): \($0.reason)" })
         }
     }

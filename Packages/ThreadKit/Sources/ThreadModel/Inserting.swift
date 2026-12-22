@@ -47,6 +47,27 @@ extension EditSequence {
         for (start, end) in spans.reversed() { pullBack(from: end, by: end - start) }
     }
 
+    /// Cuts a stretch of time out of every unlocked track and closes it:
+    /// clips across its ends are cut there, what is inside goes, and what
+    /// follows moves earlier by the whole stretch, so picture and sound stay
+    /// in sync. Only what is inside goes, never a clip linked to it outside.
+    public mutating func removeRange(_ range: Range<Rational>) {
+        let start = max(range.lowerBound, .zero), end = range.upperBound
+        guard start < end else { return }
+        for time in [end, start] {
+            let across = clips(at: time)
+            if !across.isEmpty { split(across, at: time) }
+        }
+        for kind in [TrackKind.video, .audio] {
+            withTracks(kind) { tracks in
+                for t in tracks.indices where !tracks[t].isLocked {
+                    tracks[t].clips.removeAll { $0.start >= start && $0.end <= end }
+                }
+            }
+        }
+        pullBack(from: end, by: end - start)
+    }
+
     /// Closes the empty time around `time` on one track: the gap from the
     /// clip before it to the clip after, pulled back on every unlocked
     /// track as far as each allows. Nothing happens when `time` is inside a

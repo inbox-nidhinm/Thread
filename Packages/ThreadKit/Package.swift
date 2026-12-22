@@ -14,6 +14,7 @@ let package = Package(
         .library(name: "ThreadEditing", targets: ["ThreadEditing"]),
         .library(name: "ThreadPlayback", targets: ["ThreadPlayback"]),
         .library(name: "ThreadExport", targets: ["ThreadExport"]),
+        .library(name: "ThreadAgent", targets: ["ThreadAgent"]),
         .library(name: "Theme", targets: ["Theme"]),
     ],
     dependencies: [
@@ -34,6 +35,9 @@ let package = Package(
         // The sequence written to a movie: picture and sound, SDR or HDR,
         // in the background, cancellable.
         .target(name: "ThreadExport", dependencies: ["ThreadModel", "ThreadPlayback"]),
+        // The tools AI apps use (MCP), the protocol they speak, and the socket
+        // and bridge their calls come through, one short connection a call.
+        .target(name: "ThreadAgent", dependencies: ["ThreadModel", "ThreadEditing", "ThreadExport"]),
         // Tokens, type, grain and icons, copied from Twine for now.
         .target(name: "Theme", resources: [.copy("Resources/Textures"), .copy("Resources/Fonts")]),
 
@@ -42,5 +46,6 @@ let package = Package(
         .testTarget(name: "ThreadEditingTests", dependencies: ["ThreadEditing"]),
         .testTarget(name: "ThreadPlaybackTests", dependencies: ["ThreadPlayback"]),
         .testTarget(name: "ThreadExportTests", dependencies: ["ThreadExport", "ThreadPlayback", "ThreadModel"]),
+        .testTarget(name: "ThreadAgentTests", dependencies: ["ThreadAgent"]),
     ]
 )

@@ -114,6 +114,26 @@ public final class ProjectStore {
 
     public func perform(_ command: EditorCommand) { perform([command]) }
 
+    /// Several commands worked out one after another, each from what the one
+    /// before made (an AI app's edit), as one undo step. They are applied
+    /// here once: a split makes new ids every time it is applied, so ones
+    /// read from a copy would not be the project's.
+    public func perform<T>(named name: String, _ steps: (inout Steps) throws -> T) rethrows -> T {
+        var draft = Steps(project: project)
+        let result = try steps(&draft)
+        if preview == nil, draft.project != project { replace(with: draft.project, actionName: name) }
+        return result
+    }
+
+    /// The project as the commands so far have left it.
+    public struct Steps {
+        public private(set) var project: Project
+        public mutating func apply(_ command: EditorCommand) { command.apply(to: &project) }
+    }
+
+    /// A live change (a drag on a number) is under way.
+    public var isLive: Bool { liveFrom != nil }
+
     /// The project as a live change (a drag on a number) began.
     @ObservationIgnored private var liveFrom: Project?
 

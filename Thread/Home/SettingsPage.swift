@@ -24,6 +24,8 @@ struct SettingsPage: View {
     /// The user went to System Settings to allow notifications: Notify when
     /// done goes on when they come back having done so.
     @State private var awaitsNotices = false
+    /// The command for Claude Code was copied a moment ago.
+    @State private var copiedCommand = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -88,7 +90,7 @@ struct SettingsPage: View {
     // MARK: Sections
 
     private enum Section: Hashable {
-        case projects, newProjects, playback, export, appearance
+        case projects, newProjects, playback, export, appearance, agents
     }
 
     /// Which sections stand in which column: three columns when each has
@@ -96,8 +98,8 @@ struct SettingsPage: View {
     /// the shortcuts card's are, so the columns come out about as tall.
     private static func columns(in width: CGFloat, margin: CGFloat) -> [[Section]] {
         width >= (Theme.settingsColumnMin + margin * 2) * 3 + Theme.hairline * 2
-            ? [[.projects, .appearance], [.newProjects, .playback], [.export]]
-            : [[.projects, .newProjects], [.playback, .export, .appearance]]
+            ? [[.projects, .appearance], [.newProjects, .playback], [.export, .agents]]
+            : [[.projects, .newProjects, .agents], [.playback, .export, .appearance]]
     }
 
     @ViewBuilder
@@ -108,6 +110,7 @@ struct SettingsPage: View {
         case .playback: playback
         case .appearance: appearance
         case .export: export
+        case .agents: agents
         }
     }
 
@@ -267,6 +270,25 @@ struct SettingsPage: View {
                 guard await ExportNotice.isAllowed() else { return }
                 awaitsNotices = false
                 settings.notifiesExports = true
+            }
+        }
+    }
+
+    private var agents: some View {
+        section("AI apps") {
+            toggle(.mcp, "Let AI apps use Thread", isOn: settings.allowsAgents,
+                   help: "Claude and other apps that speak MCP can read and edit your projects, look at their frames and export them. Every change they make undoes like your own.") {
+                settings.allowsAgents.toggle()
+            }
+            dashes
+            row(.claude, "Claude Code", help: "Copies the command that adds Thread to Claude Code. Run it once in a terminal.") {
+                PanelButton(title: copiedCommand ? "Copied" : "Copy Command") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(AgentCommand.claude, forType: .string)
+                    copiedCommand = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copiedCommand = false }
+                }
+                .frame(width: Theme.settingsButton)
             }
         }
     }
