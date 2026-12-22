@@ -400,13 +400,7 @@ final class TimelineNSView: NSView {
             color(Theme.borderHairline).setFill()
             NSRect(x: clipsLeft, y: row.rect.maxY - Theme.hairline, width: clipsWidth, height: Theme.hairline).fill()
         }
-        // The line between video and audio.
-        color(Theme.surfaceSunken).setFill()
-        let divider = NSRect(x: 0, y: dividerY, width: bounds.width, height: Theme.trackDivider)
-        divider.fill()
-        color(Theme.borderControl).setFill()
-        NSRect(x: 0, y: divider.minY, width: bounds.width, height: Theme.hairline).fill()
-        NSRect(x: 0, y: divider.maxY - Theme.hairline, width: bounds.width, height: Theme.hairline).fill()
+        drawDivider(from: clipsLeft, width: clipsWidth)
 
         // The clips.
         context.saveGState()
@@ -880,8 +874,20 @@ final class TimelineNSView: NSView {
             color(Theme.borderHairline).setFill()
             NSRect(x: 0, y: row.rect.maxY - Theme.hairline, width: clipsLeft, height: Theme.hairline).fill()
         }
+        drawDivider(from: 0, width: clipsLeft)
         color(Theme.borderHairline).setFill()
         NSRect(x: clipsLeft - Theme.hairline, y: Theme.ruler, width: Theme.hairline, height: bounds.height).fill()
+    }
+
+    /// The double line between video and audio, over the lanes and, once
+    /// their ground is down, the headers.
+    private func drawDivider(from x: CGFloat, width: CGFloat) {
+        let divider = NSRect(x: x, y: dividerY, width: width, height: Theme.trackDivider)
+        color(Theme.surfaceSunken).setFill()
+        divider.fill()
+        color(Theme.borderControl).setFill()
+        NSRect(x: x, y: divider.minY, width: width, height: Theme.hairline).fill()
+        NSRect(x: x, y: divider.maxY - Theme.hairline, width: width, height: Theme.hairline).fill()
     }
 
     /// A track header's switches, right to left: lock, then hide for video
