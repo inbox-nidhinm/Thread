@@ -106,10 +106,37 @@ private struct Section<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: title)
-            VStack(alignment: .leading, spacing: 0) { content() }
-                .padding(.horizontal, Theme.panelPad)
-                .padding(.bottom, Theme.panelPad)
+            SectionRows(gap: 0, content: content)
         }
+    }
+}
+
+/// A section that folds to its name: a click on the name opens or closes it.
+/// Closed until opened (the user, 23 December 2026), it then stays open from
+/// clip to clip while the project is open.
+private struct FoldingSection<Content: View>: View {
+    let editor: EditorModel
+    let fold: EditorModel.Fold
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let isOpen = editor.openFolds.contains(fold)
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: fold.title, isOpen: isOpen) { editor.openFolds.formSymmetricDifference([fold]) }
+                .accessibilityValue(isOpen ? "Open" : "Closed")
+            if isOpen { SectionRows(gap: Theme.space8, content: content) }
+        }
+    }
+}
+
+private struct SectionRows<Content: View>: View {
+    let gap: CGFloat
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: gap) { content() }
+            .padding(.horizontal, Theme.panelPad)
+            .padding(.bottom, Theme.panelPad)
     }
 }
 
@@ -155,7 +182,7 @@ private struct TransformSection: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: Theme.space4) {
+            VStack(alignment: .leading, spacing: Theme.space8) {
                 LabeledRow(label: "Position") {
                     TransformField(editor: editor, clips: clips, path: \.x, name: "Move", unit: "X")
                         .help("How far right of the middle, in the sequence's pixels")
@@ -206,20 +233,15 @@ private struct CropSection: View {
     let clips: [Clip]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HeaderRow(title: "Crop") {}
-            VStack(spacing: Theme.space8) {
-                HStack(spacing: Theme.space8) {
-                    side(.sideLeft, \.cropLeft, against: \.cropRight, "left")
-                    side(.sideRight, \.cropRight, against: \.cropLeft, "right")
-                }
-                HStack(spacing: Theme.space8) {
-                    side(.sideTop, \.cropTop, against: \.cropBottom, "top")
-                    side(.sideBottom, \.cropBottom, against: \.cropTop, "bottom")
-                }
+        FoldingSection(editor: editor, fold: .crop) {
+            HStack(spacing: Theme.space8) {
+                side(.sideLeft, \.cropLeft, against: \.cropRight, "left")
+                side(.sideRight, \.cropRight, against: \.cropLeft, "right")
             }
-            .gridBody()
-            .padding(.bottom, Theme.panelPad)
+            HStack(spacing: Theme.space8) {
+                side(.sideTop, \.cropTop, against: \.cropBottom, "top")
+                side(.sideBottom, \.cropBottom, against: \.cropTop, "bottom")
+            }
         }
     }
 
@@ -276,7 +298,7 @@ private struct SoundSection: View {
     var body: some View {
         let sounds = Set(clips.map(\.id))
         let linked = editor.sequence.hasLinks(ids)
-        Section(title: "Sound") {
+        FoldingSection(editor: editor, fold: .sound) {
             LabeledRow(label: "Volume") {
                 UnitField(value: (clips[0].volume * 100).rounded(), suffix: "%", step: 1,
                           accepts: { $0 >= 0 && $0 <= Clip.loudest * 100 },
@@ -288,11 +310,9 @@ private struct SoundSection: View {
             if linked {
                 PanelButton(title: "Detach Audio") { editor.detachAudio(ids) }
                     .help("Parts the picture from its sound, so each moves on its own (⌃⇧S)")
-                    .padding(.top, Theme.space8)
             } else if !editor.pictureClips(ids).isEmpty, !sounds.isDisjoint(with: ids) {
                 PanelButton(title: "Link") { editor.link(ids) }
                     .help("Joins the selected clips, so they move together")
-                    .padding(.top, Theme.space8)
             }
         }
     }
@@ -313,7 +333,7 @@ private struct SpeedSection: View {
         let ids = Set(clips.map(\.id))
         let speeds = Set(clips.map(\.speed))
         let reversed = clips.allSatisfy(\.isReversed)
-        Section(title: "Speed") {
+        FoldingSection(editor: editor, fold: .speed) {
             LabeledRow(label: "Speed") {
                 HStack(spacing: Theme.space4) {
                     UnitField(value: (clips[0].speed.seconds * 100 * 10).rounded() / 10, decimals: 1, suffix: speeds.count > 1 ? "" : "%", step: 1,

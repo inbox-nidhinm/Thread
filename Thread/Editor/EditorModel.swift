@@ -59,6 +59,21 @@ final class EditorModel {
         didSet { UserDefaults.standard.set(libraryShowsList, forKey: "libraryShowsList") }
     }
 
+    /// The inspector's sections that fold, and the ones that are open. All
+    /// are closed as a project opens (the user, 23 December 2026).
+    enum Fold {
+        case crop, sound, speed
+
+        var title: String {
+            switch self {
+            case .crop: "Crop"
+            case .sound: "Sound"
+            case .speed: "Speed"
+            }
+        }
+    }
+    var openFolds: Set<Fold> = []
+
     // MARK: State
 
     /// Which part of the editor Delete and Select All act on.
