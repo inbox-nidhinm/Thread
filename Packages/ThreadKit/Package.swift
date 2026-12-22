@@ -1,0 +1,33 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+// The layers of Thread that do not need the app to exist, each its own module
+// so the compiler holds every dependency to one direction: the model knows
+// nothing, media reading knows the model, editing knows both, and nothing here
+// knows about views except Theme, which is only tokens and drawing primitives.
+let package = Package(
+    name: "ThreadKit",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "ThreadModel", targets: ["ThreadModel"]),
+        .library(name: "ThreadMedia", targets: ["ThreadMedia"]),
+        .library(name: "ThreadEditing", targets: ["ThreadEditing"]),
+        .library(name: "Theme", targets: ["Theme"]),
+    ],
+    targets: [
+        // The project: plain Codable, Sendable value types. Foundation only.
+        .target(name: "ThreadModel"),
+        // Reading media files: their facts (length, size, rate, colour), their
+        // fingerprints, and where a project keeps them.
+        .target(name: "ThreadMedia", dependencies: ["ThreadModel"]),
+        // Every allowed change as a command, and the store that applies them
+        // with undo.
+        .target(name: "ThreadEditing", dependencies: ["ThreadModel"]),
+        // Tokens, type, grain and icons, copied from Twine for now.
+        .target(name: "Theme", resources: [.copy("Resources/Textures"), .copy("Resources/Fonts")]),
+
+        .testTarget(name: "ThreadModelTests", dependencies: ["ThreadModel"]),
+        .testTarget(name: "ThreadMediaTests", dependencies: ["ThreadMedia"]),
+        .testTarget(name: "ThreadEditingTests", dependencies: ["ThreadEditing"]),
+    ]
+)

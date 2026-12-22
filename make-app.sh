@@ -1,0 +1,28 @@
+#!/bin/bash
+# Builds Thread and puts a double-clickable copy at build/Thread.app.
+#
+#     ./make-app.sh            Release build
+#     ./make-app.sh debug      Debug build
+set -euo pipefail
+cd "$(dirname "$0")"
+
+case "${1:-release}" in
+    debug|Debug) CONFIG=Debug ;;
+    *) CONFIG=Release ;;
+esac
+
+LOG=build/xcodebuild.log
+mkdir -p build
+if ! xcodebuild -project Thread.xcodeproj -scheme Thread -configuration "$CONFIG" \
+        -derivedDataPath build/DerivedData build > "$LOG" 2>&1; then
+    grep -E "error:" "$LOG" | sort -u || true
+    echo "build failed, full log in $LOG"
+    exit 1
+fi
+
+# Warnings are treated as failures of the milestone, so they are always shown.
+grep -E "warning:" "$LOG" | grep -v "appintentsmetadataprocessor" | sort -u || true
+
+rm -rf build/Thread.app
+cp -R "build/DerivedData/Build/Products/$CONFIG/Thread.app" build/Thread.app
+echo "built build/Thread.app ($CONFIG)"

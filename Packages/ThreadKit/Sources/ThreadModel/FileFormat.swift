@@ -1,0 +1,70 @@
+import Foundation
+
+/// How a project is written to disk. A `.thread` file is a folder the Finder
+/// shows as one file (a package):
+///
+///     Name.thread/
+///         project.json    the project, with its formatVersion
+///
+/// Copied media is not inside it: it sits beside it, in the `Media` folder
+/// of the folder the `.thread` file is saved in (see `MediaKind.folderName`).
+public enum ProjectFormat {
+    /// Raised whenever the file's shape changes. Every version this app has
+    /// written must stay readable.
+    public static let currentVersion = 1
+    public static let projectFileName = "project.json"
+    public static let fileExtension = "thread"
+    public static let typeIdentifier = "com.nidhin.thread.project"
+
+    private struct Envelope: Codable {
+        var formatVersion: Int
+        var project: Project
+    }
+
+    private struct VersionOnly: Decodable {
+        var formatVersion: Int
+    }
+
+    /// The same project is always the same bytes: keys sorted, on one line.
+    public static func encode(_ project: Project) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(Envelope(formatVersion: currentVersion, project: project))
+    }
+
+    public static func decode(_ data: Data) throws -> Project {
+        let decoder = JSONDecoder()
+        let version: Int
+        do {
+            version = try decoder.decode(VersionOnly.self, from: data).formatVersion
+        } catch {
+            throw ProjectFileError.unreadable
+        }
+        guard version <= currentVersion else { throw ProjectFileError.newerVersion(version) }
+        guard version >= 1 else { throw ProjectFileError.unreadable }
+        do {
+            return try decoder.decode(Envelope.self, from: data).project
+        } catch {
+            throw ProjectFileError.unreadable
+        }
+    }
+}
+
+public enum ProjectFileError: LocalizedError, Equatable {
+    case unreadable
+    case newerVersion(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unreadable: "This project could not be read."
+        case .newerVersion: "This project was made by a newer Thread."
+        }
+    }
+
+    public var failureReason: String? {
+        switch self {
+        case .unreadable: "Its project file is damaged or is not a Thread project."
+        case .newerVersion(let v): "It uses file format \(v), and this Thread reads up to \(ProjectFormat.currentVersion). Update Thread to open it."
+        }
+    }
+}
