@@ -36,6 +36,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     /// Another tab shows: menus close and playback stops.
     func setAside() {
         menus.dismiss()
+        editor.closeVersions()
         editor.isPlaying = false
     }
 
@@ -45,6 +46,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         editor.isPlaying = false
         editor.player?.close()
         editor.viewerView?.close()
+        editor.closeProxies()
         editor.player = nil
         (document as? ProjectDocument)?.removeWindowController(self)
     }
@@ -70,6 +72,8 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     // MARK: Commands
 
     @objc func importMedia(_ sender: Any?) { editor.chooseFilesToImport() }
+    @objc func saveVersion(_ sender: Any?) { (document as? ProjectDocument)?.keepVersion(asked: true) }
+    @objc func showVersions(_ sender: Any?) { editor.versions == nil ? editor.openVersions() : editor.closeVersions() }
     @objc func closeTab(_ sender: Any?) { OpenProjects.shared.closeActive() }
     @objc func showProjectInFinder(_ sender: Any?) {
         if let url = (document as? ProjectDocument)?.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -113,6 +117,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func toggleSnapping(_ sender: Any?) { editor.snapping.toggle() }
     @objc func exportMovie(_ sender: Any?) { editor.showExport ? editor.export(in: window) : editor.openExport() }
     @objc func toggleScrubSound(_ sender: Any?) { SoundPlayer.scrubs.toggle() }
+    @objc func toggleProxies(_ sender: Any?) { ProxyLibrary.shared.isOn.toggle() }
 
     @objc func togglePlayback(_ sender: Any?) { editor.togglePlay() }
     @objc func playBackwards(_ sender: Any?) { editor.shuttle(forward: false) }
@@ -140,7 +145,11 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let sequence = editor.sequence
         switch item.action {
-        case #selector(importMedia(_:)): return editor.work == nil
+        case #selector(importMedia(_:)): return editor.work == nil && editor.versions == nil
+        case #selector(saveVersion(_:)): return editor.version == nil
+        case #selector(showVersions(_:)):
+            item.state = editor.versions == nil ? .off : .on
+            return editor.work == nil && !editor.showExport
         case #selector(delete(_:)):
             return editor.focus == .timeline
                 ? !editor.selection.isEmpty || editor.selectedMarker != nil || editor.selectedTransition != nil
@@ -175,8 +184,9 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(nextMarker(_:)): return sequence.markers.contains { $0.time > editor.playhead }
         case #selector(previousMarker(_:)): return sequence.markers.contains { $0.time < editor.playhead }
         case #selector(toggleSnapping(_:)): item.state = editor.snapping ? .on : .off
-        case #selector(exportMovie(_:)): return !editor.exports.isExporting && editor.sequenceEnd > .zero
+        case #selector(exportMovie(_:)): return !editor.exports.isExporting && editor.versions == nil && editor.sequenceEnd > .zero
         case #selector(toggleScrubSound(_:)): item.state = SoundPlayer.scrubs ? .on : .off
+        case #selector(toggleProxies(_:)): item.state = ProxyLibrary.shared.isOn ? .on : .off
         case #selector(togglePlayback(_:)):
             item.title = (editor.isPlaying ? "Pause" : "Play") + "    Space"
             return !sequence.isEmpty

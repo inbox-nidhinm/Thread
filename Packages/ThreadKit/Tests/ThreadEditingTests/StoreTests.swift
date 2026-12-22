@@ -69,3 +69,23 @@ import ThreadModel
         #expect(store.project.media.count == 2)
     }
 }
+
+@MainActor @Suite struct PreviewTests {
+    @Test func nothingChangesWhileAVersionShows() {
+        let base = Project()
+        let store = ProjectStore(project: base)
+        let version = Project(settings: ProjectSettings(mediaFiles: .copyIntoProject))
+        store.preview = version
+        #expect(store.shown == version)
+        store.perform(.setMediaFiles(.copyIntoProject))
+        store.performLive([.setMediaFiles(.copyIntoProject)])
+        #expect(store.project == base)
+        // Restoring is one step, and undoing it brings the project back.
+        store.preview = nil
+        store.perform(.restore(version))
+        #expect(store.project == version)
+        #expect(store.undoManager.undoActionName == "Restore Version")
+        store.undoManager.undo()
+        #expect(store.project == base)
+    }
+}

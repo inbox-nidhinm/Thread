@@ -118,11 +118,37 @@ final class EditorModel {
     /// Media whose file cannot be found, worked out after each change.
     private(set) var missing = Set<UUID>()
 
+    /// This open project, to the proxies being made for it.
+    @ObservationIgnored let proxyKey = UUID()
+
     init(store: ProjectStore) {
         self.store = store
     }
 
-    var project: Project { store.project }
+    /// Keeps the proxies being made in step with the project's files and
+    /// with playback, from the moment the project opens until it closes.
+    func followProxies() {
+        guard !isClosed else { return }
+        // Only the project is watched: the library is told outside, or two
+        // open projects would set each other off for ever.
+        let (files, playing) = withObservationTracking {
+            (project.media.filter { $0.kind == .video && !missing.contains($0.id) }, isPlaying)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followProxies() }
+        }
+        ProxyLibrary.shared.want(files.compactMap { asset in url(of: asset).map { (asset, $0) } }, for: proxyKey)
+        ProxyLibrary.shared.hold(playing, for: proxyKey)
+    }
+
+    @ObservationIgnored private var isClosed = false
+
+    func closeProxies() {
+        isClosed = true
+        ProxyLibrary.shared.want([], for: proxyKey)
+    }
+
+    /// The project, or the earlier version being looked at.
+    var project: Project { store.shown }
     var sequence: EditSequence { project.sequences[0] }
     var rate: FrameRate { sequence.format.frameRate }
 
@@ -134,12 +160,172 @@ final class EditorModel {
 
     func url(of asset: MediaAsset) -> URL? { placement?.url(for: asset.storage) }
 
+    /// The file the viewer reads: the proxy when there is one and proxies
+    /// are on, else the original. Exports, sound and the timeline's pictures
+    /// always read the original, through `url(of:)`.
+    func viewerURL(of asset: MediaAsset) -> URL? { ProxyLibrary.shared.url(for: asset) ?? url(of: asset) }
+
     func refreshMissing() {
         guard let placement else { return }
         let media = project.media
         Task.detached {
             let gone = Set(media.filter { placement.url(for: $0.storage) == nil }.map(\.id))
             await MainActor.run { [weak self] in if self?.missing != gone { self?.missing = gone } }
+        }
+    }
+
+    /// Looks again for missing files whenever the project's files change
+    /// (undoing a Locate loses them again).
+    func followMissing() {
+        withObservationTracking { _ = project.media } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isClosed else { return }
+                self.refreshMissing()
+                self.followMissing()
+            }
+        }
+        refreshMissing()
+    }
+
+    // MARK: Versions
+
+    /// The versions kept, newest first, while they are being looked through;
+    /// nil the rest of the time.
+    private(set) var versions: [ProjectVersion]?
+    private var picked: ProjectVersion?
+    /// The one showing; nil shows the project as it is now (an undo goes
+    /// back to it too).
+    var version: ProjectVersion? { store.preview == nil ? nil : picked }
+
+    /// The history opens in the inspector's place.
+    func openVersions() {
+        guard work == nil, !showExport, let document else { return }
+        isPlaying = false
+        showInspector = true
+        versions = document.versions()
+        timelineView.map { _ = $0.window?.makeFirstResponder($0) }
+    }
+
+    func closeVersions() {
+        show(nil)
+        versions = nil
+    }
+
+    func versionsChanged() {
+        if versions != nil { versions = document?.versions() }
+    }
+
+    /// Shows a version in the viewer, the timeline and the library, where
+    /// nothing can be changed; nil goes back to the project as it is.
+    func show(_ version: ProjectVersion?) {
+        isPlaying = false
+        do {
+            let old = try version.map { try document?.read($0) } ?? nil
+            store.preview = old.map(store.project.bringing)
+            picked = version
+        } catch {
+            store.preview = nil
+            notice = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        selection = []
+        selectedMarker = nil
+        selectedTransition = nil
+        selectedMedia = []
+        setPlayhead(playhead)
+    }
+
+    /// The version showing becomes the project, as one undo step. The
+    /// project as it was is kept as a version first.
+    func restoreVersion() {
+        guard let restored = store.preview else { return }
+        closeVersions()
+        document?.keepVersion(asked: false)
+        store.perform(.restore(restored))
+    }
+
+    // MARK: Missing files
+
+    /// The missing file Locate asks for: the first picked in the library,
+    /// or else the project's first.
+    func firstMissing(of ids: Set<UUID>? = nil) -> UUID? {
+        project.media.first { missing.contains($0.id) && ids?.contains($0.id) != false }?.id
+    }
+
+    /// Asks where a missing file is: the file itself (or another to stand in
+    /// for it), or a folder to look in. Others missing are found with it.
+    func locate(_ id: UUID?) {
+        guard work == nil, versions == nil, let placement, let id, let asset = asset(id) else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.message = "Choose \u{201C}\(asset.name)\u{201D}, or a folder to look for it in."
+        panel.prompt = "Locate"
+        // The nearest folder to where it was that is still there.
+        var near = MediaFinder.path(of: asset, placement).deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: near.path), near.pathComponents.count > 1 { near.deleteLastPathComponent() }
+        panel.directoryURL = near
+        panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
+            if response == .OK, let url = panel.url { self?.locate(asset, at: url) }
+        }
+    }
+
+    /// Points a missing file at `url`, or looks for it in that folder.
+    func locate(_ asset: MediaAsset, at url: URL) {
+        guard let placement, work == nil else { return }
+        let gone = project.media.filter { missing.contains($0.id) }, mode = project.settings.mediaFiles
+        var isFolder: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+        notice = nil
+        work = isFolder.boolValue ? "Looking for missing files" : "Reading the file"
+        guard !isFolder.boolValue else {
+            Task {
+                let found = await Task.detached { MediaFinder.find(gone, in: url, mode: mode, placement: placement) }.value
+                work = nil
+                relink(found.updated, failed: found.failed, of: gone.count)
+            }
+            return
+        }
+        Task {
+            let result = await Task.detached { () -> (Result<MediaAsset, Error>, MediaFinder.Found) in
+                do {
+                    let new = try await MediaFinder.replace(asset, with: url, mode: mode, placement: placement)
+                    // Only the file itself says where the others went.
+                    guard new.fingerprint == asset.fingerprint else { return (.success(new), .init()) }
+                    return (.success(new), MediaFinder.findMoved(with: asset, to: url, missing: gone, mode: mode, placement: placement))
+                } catch {
+                    return (.failure(error), .init())
+                }
+            }.value
+            work = nil
+            switch result.0 {
+            case .failure(let error):
+                notice = "\(url.lastPathComponent): \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+            case .success(let new) where new.fingerprint != asset.fingerprint:
+                askToUse(new, for: asset)
+            case .success(let new):
+                relink([new] + result.1.updated, failed: result.1.failed, of: gone.count)
+            }
+        }
+    }
+
+    /// Another file than the one that went missing: used only on a yes.
+    private func askToUse(_ new: MediaAsset, for asset: MediaAsset) {
+        let used = sequence.allClips.filter { $0.mediaID == asset.id }.map(\.sourceEnd).max() ?? .zero
+        let short = new.info.duration.map { $0 < used } ?? false
+        Dialog.ask("Use a different file?", "\u{201C}\(new.name)\u{201D} is not the file that went missing. Its clips keep their places and show the new file."
+                   + (short ? " It is shorter than what they use, so its last frame holds at the end." : ""), [
+            .init(title: "Cancel", isCancel: true) {},
+            .init(title: "Use File", kind: .primary, isDefault: true) { [weak self] in self?.relink([new], failed: [], of: nil) },
+        ])
+    }
+
+    /// `of` is how many were looked for, to say how many are still missing.
+    private func relink(_ media: [MediaAsset], failed: [(name: String, reason: String)], of count: Int?) {
+        if !media.isEmpty { store.perform(.relinkMedia(media)) }
+        if !failed.isEmpty {
+            notice = Self.describe(alreadyThere: [], failed: failed.map { "\($0.name): \($0.reason)" })
+        } else if let count, media.isEmpty {
+            notice = count == 1 ? "The file is not in that folder." : "None of the \(count) missing files are in that folder."
         }
     }
 
@@ -158,7 +344,7 @@ final class EditorModel {
 
     /// Brings files in, then hands the ids of those added to `then`.
     func importFiles(_ urls: [URL], then: @escaping ([UUID]) -> Void = { _ in }) {
-        guard let placement, work == nil, !urls.isEmpty else { return }
+        guard let placement, work == nil, versions == nil, !urls.isEmpty else { return }
         let mode = project.settings.mediaFiles
         let existing = project.media
         work = mode == .copyIntoProject ? "Copying into the project folder" : "Importing"
@@ -178,7 +364,7 @@ final class EditorModel {
     /// Turning copying on copies every file already in the project, then
     /// records both as one undo step. Turning it off changes nothing on disk.
     func setMediaFiles(_ mode: MediaFilesMode) {
-        guard mode != project.settings.mediaFiles, work == nil else { return }
+        guard mode != project.settings.mediaFiles, work == nil, versions == nil else { return }
         guard mode == .copyIntoProject, let placement else {
             store.perform(.setMediaFiles(mode))
             return
@@ -244,7 +430,7 @@ final class EditorModel {
     /// File > Export: the panel over the project, with playback stopped and
     /// nothing behind it taking keys.
     func openExport() {
-        guard !showExport, sequenceEnd > .zero else { return }
+        guard !showExport, versions == nil, sequenceEnd > .zero else { return }
         isPlaying = false
         let window = MainWindow.window
         beforeExport = window.firstResponder

@@ -64,6 +64,9 @@ enum MainMenu {
         menu.addItem(item("Import Media…", #selector(EditorWindowController.importMedia(_:)), "i"))
         menu.addItem(item("Export…", #selector(EditorWindowController.exportMovie(_:)), "e"))
         menu.addItem(.separator())
+        menu.addItem(item("Save Version", #selector(EditorWindowController.saveVersion(_:)), "s"))
+        menu.addItem(item("Version History", #selector(EditorWindowController.showVersions(_:)), "s", [.command, .option]))
+        menu.addItem(.separator())
         menu.addItem(item("Close Tab", #selector(EditorWindowController.closeTab(_:)), "w"))
         menu.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
         menu.addItem(item("Show Project in Finder", #selector(EditorWindowController.showProjectInFinder(_:)), "r", [.command, .option]))
@@ -140,6 +143,7 @@ enum MainMenu {
         menu.addItem(item("Go to End    End", #selector(EditorWindowController.goToEnd(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Scrub Sound    \u{21E7}S", #selector(EditorWindowController.toggleScrubSound(_:))))
+        menu.addItem(item("Use Proxies", #selector(EditorWindowController.toggleProxies(_:))))
         return menu
     }
 
