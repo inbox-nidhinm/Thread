@@ -526,12 +526,18 @@ final class EditorModel {
 
     // MARK: Importing
 
-    func chooseFilesToImport() {
+    /// Files and folders, as many as wanted.
+    static func importPanel() -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.prompt = "Import"
+        return panel
+    }
+
+    func chooseFilesToImport() {
+        let panel = Self.importPanel()
         panel.beginSheetModal(for: MainWindow.window) { [weak self] response in
             if response == .OK { self?.importFiles(panel.urls) }
         }

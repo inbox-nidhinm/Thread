@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 47
+    static let pushes = 48
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -43,7 +43,7 @@ enum VersionHistory {
     static let builds: [Build] = [
         .init(date: "22 December 2026", title: "The first build", features: [
             "Thread, a video editor started from Twine. It opens and saves projects, and imports video, sound and pictures. Files stay where they are in the Finder, or are copied into the project.",
-            "Home lists every project, with folders and a Trash of its own. Each open project is a tab.",
+            "Home lists every project, with folders and a Trash of its own. Each open project is a tab. The plus opens a new tab, where you start a blank project or one from footage, search your projects or pick a recent one.",
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",

@@ -355,7 +355,7 @@ struct HomeView: View {
                     // its chevron opens both ways to start one.
                     CreateButton(create: { library.newProject() }) {
                         [.item("Blank project", shortcut: "⌘N") { library.newProject() },
-                         .item("From footage…") { library.newProject(importing: true) }]
+                         .item("From footage…") { library.newProject(fromFootage: true) }]
                     }
                 }
             }

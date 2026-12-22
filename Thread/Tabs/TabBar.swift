@@ -4,7 +4,7 @@ import Theme
 
 /// The bar along the window's top (8 December 2026): the traffic lights,
 /// Home's tab, a tab for each open project, and the plus button, which
-/// makes a new project and opens it.
+/// opens the New project tab (`NewTab.swift`).
 ///
 /// Home and every project draw one of these at their top, so each tab's
 /// views cover the whole window as before, menus and all: the bars read the
@@ -16,7 +16,7 @@ import Theme
 /// the close button that hovering shows.
 struct TabBar: View {
     @State private var hovered: ObjectIdentifier?
-    @State private var homeHover = false
+    @State private var newTabHover = false
     /// Each tab's width as laid out, for working out where a dragged tab is.
     @State private var widths: [ObjectIdentifier: CGFloat] = [:]
     /// The tab being dragged, where its left edge was when picked up (from
@@ -40,9 +40,10 @@ struct TabBar: View {
                 ForEach(Array(open.tabs.enumerated()), id: \.element.id) { index, document in
                     projectTab(document, at: index)
                 }
-                cell(icon: .plus, help: "New Project (⌘N)") {
-                    (NSDocumentController.shared as? DocumentController)?.createAndOpenProject(in: nil)
+                if open.hasNewTab {
+                    newProjectTab
                 }
+                cell(icon: .plus, help: "New Tab (⌥⌘T)") { open.showNewTab() }
                 divider
             }
         }
@@ -124,6 +125,13 @@ struct TabBar: View {
             }
             divider
         }
+    }
+
+    /// The New project tab, after the last project: never dragged.
+    private var newProjectTab: some View {
+        namedTab("New project", on: open.showsNewTab, over: newTabHover, closes: newTabHover,
+                 show: { open.showNewTab() }, close: { open.closeNewTab() })
+            .onHover { newTabHover = $0 }
     }
 
     private func projectTab(_ document: ProjectDocument, at index: Int) -> some View {

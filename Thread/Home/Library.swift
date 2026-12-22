@@ -653,10 +653,15 @@ final class Library {
         }
     }
 
-    /// Into the folder showing, if one is. From footage, the import panel
-    /// opens over the new project.
-    func newProject(importing: Bool = false) {
-        (NSDocumentController.shared as? DocumentController)?.createAndOpenProject(in: selectedFolder, importing: importing)
+    /// Into the folder showing, if one is. From footage, the files are
+    /// chosen first.
+    func newProject(fromFootage: Bool = false) {
+        let documents = NSDocumentController.shared as? DocumentController
+        if fromFootage {
+            documents?.startFromFootage(in: selectedFolder)
+        } else {
+            documents?.createAndOpenProject(in: selectedFolder)
+        }
     }
 
     /// A project's folder and file are renamed together. An open project
