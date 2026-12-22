@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 63
+    static let pushes = 64
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -108,6 +108,7 @@ enum VersionHistory {
             "Command-comma opens Thread's Settings from inside a project, where it opened Project Settings.",
         ], misc: [
             "The app icon is the designer's artwork.",
+            "Thread's accent is purple. Every other colour is Twine's, the timeline's tracks and the colour picker's card included.",
         ]),
     ]
 }

@@ -561,8 +561,9 @@ final class TimelineNSView: NSView {
         let sequence = self.sequence
         let rows = rows(for: sequence)
 
-        // The lanes, and past the sequence's end shaded.
-        color(Theme.surfaceGround).setFill()
+        // The lanes, on the panels' ground as Twine's tracks are, and past
+        // the sequence's end shaded.
+        color(Theme.surfaceSunken).setFill()
         NSRect(x: clipsLeft, y: Theme.ruler, width: clipsWidth, height: bounds.height).fill()
         let end = x(sequence.duration)
         if end < bounds.maxX {
@@ -626,9 +627,10 @@ final class TimelineNSView: NSView {
         drawTransitionDelta(rows: rows, sequence: sequence)
         drawMarkerLines()
         if let marquee {
-            color(Theme.fillHighlight).setFill()
+            // Twine's: the accent, a tenth of it inside.
+            color(Theme.inkAccent).withAlphaComponent(0.1).setFill()
             marquee.fill()
-            color(Theme.borderFocus).setStroke()
+            color(Theme.inkAccent).setStroke()
             let path = NSBezierPath(rect: marquee.insetBy(dx: Theme.hairline / 2, dy: Theme.hairline / 2))
             path.lineWidth = Theme.hairline
             path.stroke()
@@ -652,7 +654,7 @@ final class TimelineNSView: NSView {
 
     // MARK: Trim tags and markers
 
-    /// A tag in the lime of the handles, with dark words: the delta while
+    /// A tag in the pale purple of the handles, with dark words: the delta while
     /// trimming, a marker's name.
     private func drawTag(_ text: String, at origin: NSPoint, centred: Bool, fill: Color) {
         let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.clipName, .foregroundColor: color(Theme.inkOnHandle)]
@@ -893,8 +895,8 @@ final class TimelineNSView: NSView {
 
     /// A transition (Thread DS, Thread / Transition 245:98): a dark bar
     /// with a cross, both diagonals between clips, one on a fade. Under the
-    /// pointer, its name and lime handles on the ends that drag; selected,
-    /// a lime line inside.
+    /// pointer, its name and pale purple handles on the ends that drag; selected,
+    /// a purple line inside.
     private func drawTransition(_ placed: PlacedTransition, in row: Row, dimmed: Bool, context: CGContext) {
         let r = rect(of: placed, in: row)
         let id = placed.transition.id

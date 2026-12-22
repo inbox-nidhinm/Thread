@@ -109,7 +109,8 @@ struct PopupCard<Accessory: View, Content: View>: View {
 }
 
 /// A raised card's parts: a header row over a ruled line, then its content,
-/// on a floating panel. `PopupCard` puts a title in the header; a card with
+/// on a floating panel in the panels' own ground, as Twine's, so a card
+/// raised from the inspector reads as a piece of it. `PopupCard` puts a title in the header; a card with
 /// pages puts `CardTab`s there instead, as Figma's type settings do.
 struct CardChrome<Header: View, Content: View>: View {
     var width: CGFloat = Theme.panelWidth
@@ -142,7 +143,7 @@ struct CardChrome<Header: View, Content: View>: View {
                 .padding(.bottom, Theme.popupFoot)
         }
         .frame(width: width)
-        .floatingPanel()
+        .floatingPanel(fill: Theme.surfaceSunken)
     }
 }
 

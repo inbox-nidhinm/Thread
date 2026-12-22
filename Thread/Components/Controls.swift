@@ -127,7 +127,7 @@ extension SliderRow where Accessory == EmptyView {
     }
 }
 
-/// The switch (the re-DS page's Twine / Switch): a 32 by 20 pill, olive when
+/// The switch (the re-DS page's Twine / Switch): a 32 by 20 pill, purple when
 /// on and grey when off, its white knob 2 in from the end it rests at.
 struct PillToggle: View {
     let isOn: Bool
@@ -1073,7 +1073,7 @@ extension View {
         modifier(FieldGround(corner: corner))
     }
 
-    /// A line in the olive accent round a field while it has the keyboard,
+    /// A line in the accent round a field while it has the keyboard,
     /// so it is plain which one is being typed in.
     func focusRing(_ isFocused: Bool, corner: CGFloat = Theme.radiusControl) -> some View {
         overlay(RoundedRectangle(cornerRadius: corner)

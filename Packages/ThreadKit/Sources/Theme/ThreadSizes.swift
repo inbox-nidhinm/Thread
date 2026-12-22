@@ -23,12 +23,16 @@ extension Theme {
     public static let fillClipVideoSelected = pair("#4B7FA7", "#2F6790")
     public static let fillClipAudio = pair("#2D7468", "#245A51")
     public static let fillClipAudioSelected = pair("#3E8C7E", "#2D7468")
-    /// A clip's trim handles, shown at both ends under the pointer.
-    public static let fillClipHandle = pair("#D8E66C", "#D8E66C")
+    /// A clip's trim handles, shown at both ends under the pointer: a pale
+    /// purple (lime while the accent was olive), as clear of the blue and
+    /// teal clips as the lime was.
+    public static let fillClipHandle = pair("#decbfe", "#decbfe")
     public static let inkOnClip = pair("#FCFCF8", "#FCFCF8")
     public static let inkWaveform = pair("#A9DCCD", "#8CC4B4")
     public static let borderClipEdge = pair("#00000040", "#00000073")
-    public static let borderClipSelected = pair("#D8E66C", "#D8E66C")
+    /// A selected clip's line: deep in light, where the handles' pale purple
+    /// was lost against the lane, and pale in dark.
+    public static let borderClipSelected = pair("#8d53d3", "#decbfe")
     /// fill/transition (page "Transitions and speed", approved 22 December
     /// 2026): a transition's bar and its name tag.
     public static let fillTransition = pair("#3B3B3B", "#4D4D4D")
@@ -46,7 +50,7 @@ extension Theme {
     /// A wipe's four direction buttons, stacked under their label.
     public static let directionSegments: CGFloat = 154
     /// A selected tile, and a track switch that is on.
-    public static let fillAccentHighlight = pair("#E9EDD3", "#B2C24826")
+    public static let fillAccentHighlight = pair("#eee7fd", "#cbabfe26")
 
     /// size/track-video, size/track-audio.
     public static let videoTrack: CGFloat = 48
@@ -105,7 +109,7 @@ extension Theme {
 
     // MARK: Trims and markers, approved in Thread DS (22 December 2026)
 
-    /// Words on the lime of a trim handle: the delta tag, and a marker's
+    /// Words on the pale purple of a trim handle: the delta tag, and a marker's
     /// name tag (Thread DS's control/text-on-fill, the same in both modes).
     public static let inkOnHandle = pair("#525252", "#525252")
     /// Thread DS's fill/marker (amber/40, amber/30) and fill/marker-selected
@@ -123,7 +127,7 @@ extension Theme {
     // MARK: Comments, Twine's (23 December 2026)
 
     /// The brush lines on the picture, in an accent of their own, apart from
-    /// the olive selection. Over footage, so one colour in both appearances.
+    /// the purple selection. Over footage, so one colour in both appearances.
     public static let comment = Color(red: 0xEE / 255, green: 0x84 / 255, blue: 0x2B / 255)
     /// A comment's pin: a bubble round at its top-left and its right end,
     /// with a small corner at its bottom-left, which points at the spot, and
@@ -144,11 +148,11 @@ extension Theme {
     /// The card a pin opens.
     public static let commentCardWidth: CGFloat = 258
     /// A comment's dot on the ruler, and its size under the pointer, in a
-    /// shade of the olive accent. Its middle sits `commentDotRise` above the
+    /// shade of the accent. Its middle sits `commentDotRise` above the
     /// ruler's foot, or as far below its head where a marker's pin stands.
     public static let commentDot: CGFloat = 7
     public static let commentDotHover: CGFloat = 10
-    public static let commentDotColor = pair("#6b7f0a", "#8fa22c")
+    public static let commentDotColor = pair("#915ad8", "#b482f8")
     public static let commentDotRise: CGFloat = 9
     /// A comment's pin growing into its card, and back.
     public static let commentGrowLength: Double = 0.3

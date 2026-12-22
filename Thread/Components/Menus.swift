@@ -503,8 +503,8 @@ private struct MenuItemRow: View {
     }
 }
 
-/// One key, or a word for what the mouse does, on a small raised cap: the
-/// Keyboard Shortcuts card's keys, and the shape menu's.
+/// One key, or a word for what the mouse does. A key sits on a muted cap, the
+/// soft highlight with a hairline round it, in the strong grey, as Twine's.
 struct KeyCap: View {
     let key: String
     init(_ key: String) { self.key = key }
@@ -515,11 +515,13 @@ struct KeyCap: View {
     var body: some View {
         Text(key)
             .font(isGesture ? ThemeFont.caption : ThemeFont.label)
-            .foregroundStyle(isGesture ? Theme.inkTertiary : Theme.inkPrimary)
+            .foregroundStyle(isGesture ? Theme.inkTertiary : Theme.inkSecondaryStrong)
             .padding(.horizontal, isGesture ? 0 : 5)
             .frame(minWidth: isGesture ? 0 : 20, minHeight: 20)
             .background(RoundedRectangle(cornerRadius: Theme.radiusControl)
-                .fill(isGesture ? .clear : Theme.fillHighlightStrong))
+                .fill(isGesture ? .clear : Theme.fillHighlight))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusControl)
+                .strokeBorder(isGesture ? .clear : Theme.borderHairline, lineWidth: Theme.hairline))
     }
 }
 

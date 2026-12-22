@@ -78,7 +78,7 @@ enum PillKind {
     case soft
     /// Words alone, grey until the pointer comes.
     case ghost
-    /// Olive, for what turns something on.
+    /// Purple, for what turns something on.
     case accent
     /// What cannot be undone (Delete for Good).
     case danger

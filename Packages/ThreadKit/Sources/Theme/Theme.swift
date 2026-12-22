@@ -66,9 +66,12 @@ public enum Theme {
     public static let inkTertiary = pair("#acada8", "#818179")
     /// Words on the primary button.
     public static let inkPrimaryInverse = pair("#fcfcf8", "#292929")
-    /// The accent as a line or a word: the playhead's line, the chosen
-    /// easing, the canvas's selection.
-    public static let inkAccent = pair("#788c15", "#b2c248")
+    /// The accent as a line or a word: the playhead's line, a focused
+    /// field, a marquee. Thread's accent is purple where Twine's is olive
+    /// (the user, 23 December 2026): each token named for the accent has
+    /// its `purple/...` variable on the Colours page of the Figma file
+    /// `52APW41jucO8Thka27x6E8`. Every other colour is Twine's.
+    public static let inkAccent = pair("#8d53d3", "#cbabfe")
     /// Words on the accent and on tooltips.
     public static let inkOnAccent = pair("#fcfcf8", "#fcfcf8")
     /// Destructive items and errors.
@@ -85,9 +88,9 @@ public enum Theme {
     public static let fillPrimary = pair("#292929", "#eaebe5")
     /// The divider inside the primary button.
     public static let fillHighlightStrongInverse = pair("#ffffff26", "#56512e1f")
-    /// Olive: a switch that is on, the playhead, a checkbox, the accent
+    /// Purple: a switch that is on, the playhead, a checkbox, the accent
     /// button.
-    public static let fillAccent = pair("#5b6f00", "#5b6f00")
+    public static let fillAccent = pair("#a770f0", "#a770f0")
     /// Switch and slider knobs.
     public static let fillKnob = pair("#ffffff", "#fcfcf8")
     /// A switch that is off.
@@ -106,10 +109,9 @@ public enum Theme {
     /// Input fields, fainter than the hairline.
     public static let borderField = pair("#47432a1f", "#ffffff12")
 
-    /// The ring round a focused control and a focused field (Thread DS
-    /// WIP, 15 December 2026: `ink/accent` was too dark in light and too
-    /// bright in dark).
-    public static let borderFocus = pair("#879543", "#96A35B")
+    /// The ring round a focused control, quieter than `inkAccent` in both
+    /// appearances (Thread DS WIP, 15 December 2026, in olive there).
+    public static let borderFocus = pair("#9b72d6", "#b08be7")
     public static let borderFocusDanger = pair("#C4705D", "#CF8876")
     /// A field's own fill, and a field with a problem.
     public static let fillField = pair("#47432A08", "#FFFFFF08")
@@ -119,9 +121,10 @@ public enum Theme {
 
     /// The pressed or hovered step of a fill that has no state of its own
     /// in the collection: a primary button under the pointer, and so on,
-    /// a little toward the ground.
+    /// a little toward the ground. The accent's goes darker, as the
+    /// danger's does, so white words on it never get harder to read.
     public static let fillPrimaryHover = pair("#3f3f3e", "#d6d7d0")
-    public static let fillAccentHover = pair("#6c8205", "#6c8205")
+    public static let fillAccentHover = pair("#9860df", "#9860df")
     public static let fillDangerHover = pair("#d8522f", "#a8412a")
     /// A hairline over colour the theme does not control: a swatch, a well, a
     /// thumbnail. Translucent so it reads on anything.
@@ -132,31 +135,23 @@ public enum Theme {
     /// The stand-in shape that plays each preset in the preset picker, on
     /// its tile.
     public static let previewShape = pair("#acada8", "#dcdcd8")
-    /// The selection on the canvas: outlines, handles, the marquee, the
-    /// caret, a path's points (the user's choice, 11 December 2026: olive,
-    /// not blue). It sits over artwork, which does not change with the
-    /// appearance, so it is one colour in both: `inkAccent`'s light value,
-    /// which reads on white and on black (`inkAccent`'s dark value, a pale
-    /// olive, would vanish on white artwork).
-    public static let canvasAccent = Color(red: 0x78 / 255, green: 0x8C / 255, blue: 0x15 / 255)
+    /// The selection over a picture. A picture does not change with the
+    /// appearance, so it is one colour in both, which reads on white and on
+    /// black (`inkAccent`'s dark value, a pale purple, would vanish on white).
+    public static let canvasAccent = Color(red: 0xA7 / 255, green: 0x70 / 255, blue: 0xF0 / 255)
     /// Smart guides and equal-spacing marks while something snaps.
     public static let guide = Color(red: 0xF2 / 255, green: 0x4E / 255, blue: 0x6B / 255)
     /// A timeline bar that is not selected: a little lighter than the
     /// strong highlight it was (the user's request, 11 December 2026),
     /// paler in light and brighter in dark.
     public static let timelineBar = pair("#56512e14", "#ffffff33")
-    /// A selected timeline bar: the accent, lighter (the user's request,
-    /// 11 December 2026): about halfway to the ground in light, where the
-    /// deep olive was heavy, and a fifth of the way to the light olive in
-    /// dark.
-    public static let timelineBarSelected = pair("#a3ae6e", "#6c800e")
-    /// A timeline row whose action is selected, as main's blue was in olive
-    /// (the user's request, 11 December 2026): the dark shade under its
-    /// label, the faint one across its track. The accent mixed into the
-    /// sunken ground, at about a fifth in light and a third in dark for the
-    /// dark shade, and two fifths of that for the faint one.
-    public static let timelineRowSelected = pair("#d4d8bd", "#353c15")
-    public static let timelineRowSelectedFaint = pair("#e6e7d9", "#292c1c")
+    /// A selected timeline bar: the accent, paler in light and deeper in
+    /// dark, standing off the ground as much as Twine's olive one does.
+    public static let timelineBarSelected = pair("#b999eb", "#8153bc")
+    /// A selected row: the accent mixed into the sunken ground, the strong
+    /// shade and a faint one, as far from the ground as Twine's.
+    public static let timelineRowSelected = pair("#dad2e9", "#3f3352")
+    public static let timelineRowSelectedFaint = pair("#e8e4f0", "#2d2835")
     /// A timeline scene's own colour: its span bar and the line down its
     /// rows, apart from the action bars' highlight.
     public static let timelineScene = pair("#acada8", "#5d5d58")
