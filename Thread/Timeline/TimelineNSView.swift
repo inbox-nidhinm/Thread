@@ -68,6 +68,14 @@ final class TimelineNSView: NSView {
     private var drag: Drag?
     /// The sequence as the drag would leave it; the viewer shows it too.
     private var preview: EditSequence? { didSet { showDraft() } }
+    /// Copies of the clips being moved, made the first time Option is held in
+    /// a drag, and where they would land: empty without Option.
+    private var copies: [ClipCopy] = []
+    private var landing: [ClipCopy] = [] { didSet { landingIDs = Set(landing.map(\.clip.id)) } }
+    private var landingIDs = Set<UUID>()
+    /// Where the pointer was last in a drag, for Option pressed or let go
+    /// with the pointer still.
+    private var dragPoint: NSPoint?
     /// The edge a drag snapped to, drawn as a line.
     private var snappedAt: Rational?
     private var marquee: NSRect?
@@ -325,8 +333,10 @@ final class TimelineNSView: NSView {
 
     /// The nearest track of `kind` to a point's height: above the video
     /// tracks is the highest, below V1 is V1, and the same for audio.
+    /// Worked out on the tracks as they were before a drag, as copies being
+    /// dragged can add one and move the rest.
     private func track(_ kind: TrackKind, nearestTo y: CGFloat) -> Int {
-        let candidates = rows().filter { $0.kind == kind }
+        let candidates = rows(for: editor.sequence).filter { $0.kind == kind }
         guard let first = candidates.first else { return 0 }
         if let hit = candidates.first(where: { $0.rect.minY <= y && y < $0.rect.maxY }) { return hit.index }
         let top = candidates.map(\.rect.minY).min() ?? 0
@@ -687,7 +697,8 @@ final class TimelineNSView: NSView {
 
     private func drawClip(_ clip: Clip, in row: Row, track: Track, lit: Set<ClipEdge>, look: Look, context: CGContext) {
         let r = rect(of: clip, in: row)
-        let selected = editor.selection.contains(clip.id)
+        // Copies being dragged are lit in place of the clips they are of.
+        let selected = (landingIDs.isEmpty ? editor.selection : landingIDs).contains(clip.id)
         let missing = editor.missing.contains(clip.mediaID)
         if look.files[clip.mediaID] == nil {
             let asset = editor.asset(clip.mediaID)
@@ -1137,12 +1148,17 @@ final class TimelineNSView: NSView {
         }
     }
 
-    /// Option changes what the Trim tool would do, and the pointer.
+    /// Option changes what the Trim tool would do, and the pointer; while
+    /// clips are dragged it makes copies of them.
     override func flagsChanged(with event: NSEvent) {
         let now = event.modifierFlags.contains(.option)
         if now != optionDown {
             optionDown = now
-            if let hoverPoint { setCursor(at: hoverPoint) }
+            if case .move = drag {
+                if let dragPoint { dragClips(to: dragPoint, copying: now) }
+            } else if let hoverPoint {
+                setCursor(at: hoverPoint)
+            }
             needsDisplay = true
         }
         super.flagsChanged(with: event)
@@ -1282,20 +1298,8 @@ final class TimelineNSView: NSView {
         case .scrub(let grip):
             editor.setPlayhead(time(atX: p.x + grip))
             Cursors.handGrabbed.set()
-        case .move(_, let kind, let track, let ids, let start, _):
-            var offset = frames(Double((p.x - start.x) / pps))
-            // Snap the moving clips' edges to the others' and the playhead.
-            let moving = editor.sequence.withLinked(ids)
-            let edges = editor.sequence.allClips.filter { moving.contains($0.id) }.flatMap { [$0.start, $0.end] }
-            snappedAt = nil
-            if let snap = snap(edges.map { $0 + offset }, excluding: moving) {
-                offset = offset + snap.shift
-                snappedAt = snap.at
-            }
-            let shift = self.track(kind, nearestTo: p.y) - track
-            var s = editor.sequence
-            s.move(ids, by: offset, videoTracks: kind == .video ? shift : 0, audioTracks: kind == .audio ? shift : 0)
-            preview = s
+        case .move:
+            dragClips(to: p, copying: event.modifierFlags.contains(.option))
         case .trim(let id, let edge, let start, let alone), .ripple(let id, let edge, let start, let alone):
             guard let clip = editor.sequence.clip(id) else { return }
             var offset = frames(Double((p.x - start.x) / pps))
@@ -1382,9 +1386,43 @@ final class TimelineNSView: NSView {
         needsDisplay = true
     }
 
+    /// The clips being dragged with the pointer at `p`: moved, or with Option
+    /// left where they are and copies of them dropped there (the user, 23
+    /// December 2026). Option counts at any point in the drag.
+    private func dragClips(to p: NSPoint, copying: Bool) {
+        guard case .move(_, let kind, let track, let ids, let start, _) = drag else { return }
+        dragPoint = p
+        optionDown = copying
+        var offset = frames(Double((p.x - start.x) / pps))
+        // Snap the moving clips' edges to the others' and the playhead; a
+        // copy's to its original's too.
+        let moving = editor.sequence.withLinked(ids)
+        let edges = editor.sequence.clips(moving).flatMap { [$0.start, $0.end] }
+        snappedAt = nil
+        if let snap = snap(edges.map { $0 + offset }, excluding: copying ? [] : moving) {
+            offset = offset + snap.shift
+            snappedAt = snap.at
+        }
+        let shift = self.track(kind, nearestTo: p.y) - track
+        var s = editor.sequence
+        if copying {
+            if copies.isEmpty { copies = s.copies(of: ids) }
+            landing = s.dropped(copies, by: offset, kind, tracks: shift)
+            s.add(landing)
+        } else {
+            landing = []
+            s.move(ids, by: offset, videoTracks: kind == .video ? shift : 0, audioTracks: kind == .audio ? shift : 0)
+        }
+        preview = s
+        (copying ? NSCursor.dragCopy : Cursors.arrow).set()
+    }
+
     override func mouseUp(with event: NSEvent) {
         defer {
             drag = nil
+            copies = []
+            landing = []
+            dragPoint = nil
             hoverPoint = convert(event.locationInWindow, from: nil)
             preview = nil
             snappedAt = nil
@@ -1397,6 +1435,11 @@ final class TimelineNSView: NSView {
         guard let drag else { return }
         switch drag {
         case .move(let grabbed, let kind, let track, let ids, _, _):
+            if !landing.isEmpty {
+                editor.duplicate(landing)
+                Cursors.arrow.set()
+                return
+            }
             guard let preview, let before = editor.sequence.clip(grabbed), let after = preview.clip(grabbed),
                   let afterPlace = preview.place(of: grabbed) else { return }
             let shift = afterPlace.track - track
@@ -1536,6 +1579,7 @@ final class TimelineNSView: NSView {
                 .item("Split at Playhead", disabled: !clips.contains {
                     $0.start < editor.playhead && editor.playhead < $0.end
                 }) { [editor] in editor.split(at: editor.playhead, clips: selection) },
+                .item("Duplicate") { [editor] in editor.duplicateSelection() },
                 .separator,
                 .item("Detach Audio", disabled: !linked) { [editor] in editor.detachAudio(selection) },
                 .item("Link", disabled: linked || !both) { [editor] in editor.link(selection) },

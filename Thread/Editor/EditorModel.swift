@@ -769,6 +769,20 @@ final class EditorModel {
         if let end = sequence.clips(selection).map(\.end).max() { playhead = end }
     }
 
+    /// Command-D: copies of the selected clips right after them, on the next
+    /// track with room where theirs has none.
+    func duplicateSelection() {
+        guard !selection.isEmpty else { return }
+        duplicate(sequence.besideOriginals(sequence.copies(of: selection)))
+    }
+
+    /// Adds copies where they have been placed, and selects them.
+    func duplicate(_ copies: [ClipCopy]) {
+        guard version == nil, !copies.isEmpty else { return }
+        change(.duplicate(copies))
+        selection = Set(copies.map(\.clip.id))
+    }
+
     /// Shift-Delete: the selected clips go and the time they leave closes.
     func rippleDeleteSelection() {
         guard !selection.isEmpty else { return }

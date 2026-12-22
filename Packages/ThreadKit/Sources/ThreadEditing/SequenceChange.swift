@@ -8,6 +8,8 @@ public enum SequenceChange: Sendable {
     /// Clips placed as an insert: everything from their start on moves
     /// later to make room.
     case insert([PlacedClip])
+    /// Copies of clips, already placed (`besideOriginals`, `dropped`).
+    case duplicate([ClipCopy])
     /// Deleting clips and closing the time they leave.
     case rippleDelete(Set<UUID>)
     case closeGap(at: Rational, TrackKind, track: Int)
@@ -55,6 +57,8 @@ public enum SequenceChange: Sendable {
         switch self {
         case .place(let clips): clips.count > 1 && Set(clips.map(\.clip.mediaID)).count > 1 ? "Add Clips" : "Add Clip"
         case .insert(let clips): clips.count > 1 && Set(clips.map(\.clip.mediaID)).count > 1 ? "Insert Clips" : "Insert Clip"
+        // A picture and its sound count as one.
+        case .duplicate(let copies): Set(copies.map { $0.clip.linkID ?? $0.clip.id }).count > 1 ? "Duplicate Clips" : "Duplicate Clip"
         case .rippleDelete: "Ripple Delete"
         case .closeGap: "Close Gap"
         case .move: "Move"
@@ -108,6 +112,8 @@ public enum SequenceChange: Sendable {
             }
         case .insert(let placed):
             sequence.insert(placed.map { ($0.clip, $0.kind, $0.track) })
+        case .duplicate(let copies):
+            sequence.add(copies)
         case .rippleDelete(let ids):
             sequence.rippleDelete(ids)
         case .closeGap(let time, let kind, let track):

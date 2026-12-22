@@ -101,6 +101,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func appendToTimeline(_ sender: Any?) { editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains)) }
     @objc func insertAtPlayhead(_ sender: Any?) { editor.placeAtPlayhead(insert: true) }
     @objc func overwriteAtPlayhead(_ sender: Any?) { editor.placeAtPlayhead(insert: false) }
+    @objc func duplicateClips(_ sender: Any?) { editor.duplicateSelection() }
     @objc func rippleDelete(_ sender: Any?) { editor.rippleDeleteSelection() }
     @objc func addTransition(_ sender: Any?) { editor.addTransitions() }
     @objc func setSpeedFromMenu(_ sender: NSMenuItem) { editor.setSpeed(editor.selection, Rational(Int64(sender.tag), 100)) }
@@ -167,6 +168,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(appendToTimeline(_:)):
             return !editor.selectedMedia.isEmpty
         case #selector(insertAtPlayhead(_:)), #selector(overwriteAtPlayhead(_:)): return !editor.selectedMedia.isEmpty
+        case #selector(duplicateClips(_:)): return editor.focus == .timeline && !editor.selection.isEmpty && editor.version == nil
         case #selector(rippleDelete(_:)): return !editor.selection.isEmpty
         case #selector(addTransition(_:)):
             return !sequence.clips(editor.selection, .video).isEmpty

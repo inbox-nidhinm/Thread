@@ -87,6 +87,7 @@ enum MainMenu {
         menu.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
         menu.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
         menu.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
+        menu.addItem(item("Duplicate", #selector(EditorWindowController.duplicateClips(_:)), "d"))
         menu.addItem(item("Delete", #selector(NSText.delete(_:))))
         menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(item("Deselect All", #selector(EditorWindowController.deselectAll(_:)), "a", [.command, .shift]))

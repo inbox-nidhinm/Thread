@@ -126,7 +126,8 @@ public struct Track: Codable, Sendable, Equatable, Identifiable {
 /// a freeze frame), and reversed it runs from the end of that footage back
 /// (`ClipFootage.swift`).
 public struct Clip: Codable, Sendable, Equatable, Identifiable {
-    public let id: UUID
+    /// Set anew only on a copy (`Duplicating.swift`).
+    public internal(set) var id: UUID
     public var mediaID: UUID
     public var start: Rational
     public var sourceStart: Rational
