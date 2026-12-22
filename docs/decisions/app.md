@@ -11,3 +11,15 @@
 - **The design system** is Thread DS. Its token names match Twine's `Theme`, so the code keeps that copy and takes Thread DS's values; `borderFocus`, `borderFocusDanger`, `fillField` and `fillFieldDanger` came from the WIP file on 22 December 2026. The WIP file has since dropped every app-specific token (timeline, canvas, Home sizes); the code keeps the earlier values for those until the file has them again.
 - **Clips, track headers and media tiles** come from the page "Video editing, proposed" in the Thread DS - WIP file, drawn as proposals because Thread DS had none, reviewed by the user and approved on 22 December 2026 (boards 197:65, 198:719, 198:1811, 199:1472). Their variables are in `ThreadSizes.swift`, named as in the file (`fillClipVideo` is fill/clip-video): blue video and teal audio clips, lime trim handles and selection line, 48 and 40 point tracks, a 120 point header column, 168 point tiles two to a row. Still not in the file: the ruler, the playhead, the line between video and audio, the timeline's bar, a collapsed track header and the right-click menu. The Blade icon is a Hugeicons stand-in (`Icons/STAND-INS.md`).
 - **The app icon** is the user's artwork, `Artwork/AppIcon.png` (22 December 2026), set into the macOS icon grid by `swift Tools/make-app-icon.swift Artwork/AppIcon.png Thread/Resources/AppIcon.icns` (Twine's tool).
+
+## Version history
+
+Built 22 December 2026 on the branch `proxies`, the last part of milestone 9.
+
+- **Where**: in the project's own package, `Versions/`, one small compressed file each (`ProjectVersion`), so they travel with it. They hold the edit, never the media.
+- **When**: every ten minutes of changes at most, the project as it was before a save is kept, the first save after opening included, so how a project was left last time can always be gone back to. File > Save Version (Command-S) keeps one at once, marked Saved. A blank project is not kept.
+- **Letting go**: of those kept without being asked, all of the last day stay, then the newest of each day for a month, then the newest of each week. Saved ones are never let go.
+- **Looking**: File > Version History (Option-Command-S) opens the list in the inspector's place. A click shows a version in the viewer, the timeline and the library, where nothing can be changed (`ProjectStore.preview`; the store refuses every command meanwhile). Escape, the close button or another tab goes back to the project.
+- **Restore** is one undo step, and keeps the project as it was as a version first. A file both have is used where the project has it now, so a version from before a file moved, was copied in or was located still finds it.
+- **Naming a `FileWrapper` read from disk throws**, even to the name it has, while it is still in the package it came from. The save did that to every other file in the package, which would have stopped any project with one from saving; it does not now. Only new wrappers are named.
+- **Not yet**: names for versions, and media only an old version uses count for nothing: a file deleted from the Finder is missing when the version is restored.

@@ -1444,6 +1444,7 @@ final class TimelineNSView: NSView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (event.keyCode, flags) {
+        case (53, []) where editor.versions != nil: editor.closeVersions()
         case (49, []): editor.togglePlay()
         case (123, []): editor.step(-1)
         case (124, []): editor.step(1)

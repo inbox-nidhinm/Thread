@@ -10,6 +10,10 @@ struct InspectorPanel: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
+        if editor.versions != nil { VersionsPanel(editor: editor) } else { selected }
+    }
+
+    private var selected: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 switch shown {

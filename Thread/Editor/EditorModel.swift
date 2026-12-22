@@ -147,7 +147,8 @@ final class EditorModel {
         ProxyLibrary.shared.want([], for: proxyKey)
     }
 
-    var project: Project { store.project }
+    /// The project, or the earlier version being looked at.
+    var project: Project { store.shown }
     var sequence: EditSequence { project.sequences[0] }
     var rate: FrameRate { sequence.format.frameRate }
 
@@ -186,6 +187,62 @@ final class EditorModel {
         refreshMissing()
     }
 
+    // MARK: Versions
+
+    /// The versions kept, newest first, while they are being looked through;
+    /// nil the rest of the time.
+    private(set) var versions: [ProjectVersion]?
+    private var picked: ProjectVersion?
+    /// The one showing; nil shows the project as it is now (an undo goes
+    /// back to it too).
+    var version: ProjectVersion? { store.preview == nil ? nil : picked }
+
+    /// The history opens in the inspector's place.
+    func openVersions() {
+        guard work == nil, !showExport, let document else { return }
+        isPlaying = false
+        showInspector = true
+        versions = document.versions()
+        timelineView.map { _ = $0.window?.makeFirstResponder($0) }
+    }
+
+    func closeVersions() {
+        show(nil)
+        versions = nil
+    }
+
+    func versionsChanged() {
+        if versions != nil { versions = document?.versions() }
+    }
+
+    /// Shows a version in the viewer, the timeline and the library, where
+    /// nothing can be changed; nil goes back to the project as it is.
+    func show(_ version: ProjectVersion?) {
+        isPlaying = false
+        do {
+            let old = try version.map { try document?.read($0) } ?? nil
+            store.preview = old.map(store.project.bringing)
+            picked = version
+        } catch {
+            store.preview = nil
+            notice = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        selection = []
+        selectedMarker = nil
+        selectedTransition = nil
+        selectedMedia = []
+        setPlayhead(playhead)
+    }
+
+    /// The version showing becomes the project, as one undo step. The
+    /// project as it was is kept as a version first.
+    func restoreVersion() {
+        guard let restored = store.preview else { return }
+        closeVersions()
+        document?.keepVersion(asked: false)
+        store.perform(.restore(restored))
+    }
+
     // MARK: Missing files
 
     /// The missing file Locate asks for: the first picked in the library,
@@ -197,7 +254,7 @@ final class EditorModel {
     /// Asks where a missing file is: the file itself (or another to stand in
     /// for it), or a folder to look in. Others missing are found with it.
     func locate(_ id: UUID?) {
-        guard work == nil, let placement, let id, let asset = asset(id) else { return }
+        guard work == nil, versions == nil, let placement, let id, let asset = asset(id) else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
@@ -287,7 +344,7 @@ final class EditorModel {
 
     /// Brings files in, then hands the ids of those added to `then`.
     func importFiles(_ urls: [URL], then: @escaping ([UUID]) -> Void = { _ in }) {
-        guard let placement, work == nil, !urls.isEmpty else { return }
+        guard let placement, work == nil, versions == nil, !urls.isEmpty else { return }
         let mode = project.settings.mediaFiles
         let existing = project.media
         work = mode == .copyIntoProject ? "Copying into the project folder" : "Importing"
@@ -307,7 +364,7 @@ final class EditorModel {
     /// Turning copying on copies every file already in the project, then
     /// records both as one undo step. Turning it off changes nothing on disk.
     func setMediaFiles(_ mode: MediaFilesMode) {
-        guard mode != project.settings.mediaFiles, work == nil else { return }
+        guard mode != project.settings.mediaFiles, work == nil, versions == nil else { return }
         guard mode == .copyIntoProject, let placement else {
             store.perform(.setMediaFiles(mode))
             return
@@ -373,7 +430,7 @@ final class EditorModel {
     /// File > Export: the panel over the project, with playback stopped and
     /// nothing behind it taking keys.
     func openExport() {
-        guard !showExport, sequenceEnd > .zero else { return }
+        guard !showExport, versions == nil, sequenceEnd > .zero else { return }
         isPlaying = false
         let window = MainWindow.window
         beforeExport = window.firstResponder

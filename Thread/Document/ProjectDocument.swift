@@ -88,18 +88,90 @@ final class ProjectDocument: NSDocument {
         let (project, url) = MainActor.assumeIsolated { (store.project, fileURL) }
         let data = try ProjectFormat.encode(project)
         // Keep whatever else is in the package as it is, replacing only the
-        // project file.
+        // project file and the versions.
         let package = FileWrapper(directoryWithFileWrappers: [:])
+        var versions: [ProjectVersion: FileWrapper] = [:]
+        var before: FileWrapper?
         if let url, let existing = try? FileWrapper(url: url, options: .immediate), let children = existing.fileWrappers {
-            for (name, child) in children where name != ProjectFormat.projectFileName {
-                child.preferredFilename = name
+            before = children[ProjectFormat.projectFileName]
+            for (name, child) in children[ProjectVersion.folderName]?.fileWrappers ?? [:] {
+                if let version = ProjectVersion(fileName: name) { versions[version] = child }
+            }
+            // Read from disk they have their names; naming one again, while it
+            // is still in the package it was read from, throws.
+            for (name, child) in children where name != ProjectFormat.projectFileName && name != ProjectVersion.folderName {
                 package.addFileWrapper(child)
             }
         }
         let file = FileWrapper(regularFileWithContents: data)
         file.preferredFilename = ProjectFormat.projectFileName
         package.addFileWrapper(file)
+        let had = Set(versions.keys), newest = versions.max { $0.key.date < $1.key.date }?.value.regularFileContents
+        let old = before?.regularFileContents
+        let oldDate = before?.fileAttributes[FileAttributeKey.modificationDate.rawValue] as? Date
+        let (added, gone) = MainActor.assumeIsolated { versionChanges(had: had, newest: newest, before: old, on: oldDate, saving: data) }
+        for (version, packed) in added {
+            let file = FileWrapper(regularFileWithContents: packed)
+            file.preferredFilename = version.fileName
+            versions[version] = file
+        }
+        for version in gone { versions[version] = nil }
+        if !versions.isEmpty {
+            let folder = FileWrapper(directoryWithFileWrappers: [:])
+            folder.preferredFilename = ProjectVersion.folderName
+            for child in versions.values { folder.addFileWrapper(child) }
+            package.addFileWrapper(folder)
+        }
         return package
+    }
+
+    // MARK: Versions
+
+    /// Versions to go into the package with the next save. Each stays here
+    /// until a save finds it there, so a failed save loses none.
+    private var toKeep: [ProjectVersion: Data] = [:]
+    /// When one was last kept without being asked for.
+    private var lastKept: Date?
+
+    /// What a save adds to the package's versions, and the old ones it lets
+    /// go. Every ten minutes at most, the project as it was before this save
+    /// is kept: the first save after opening keeps it as it was left.
+    private func versionChanges(had: Set<ProjectVersion>, newest: Data?, before: Data?, on date: Date?,
+                                saving data: Data) -> (added: [ProjectVersion: Data], gone: Set<ProjectVersion>) {
+        let now = Date()
+        toKeep = toKeep.filter { !had.contains($0.key) }
+        if lastKept.map({ now.timeIntervalSince($0) >= ProjectVersion.interval }) ?? true,
+           let before, before != data, (try? ProjectFormat.decode(before))?.isBlank == false,
+           let packed = try? ProjectVersion.pack(before) {
+            if newest != packed { toKeep[ProjectVersion(date: date ?? now, isKept: false)] = packed }
+            lastKept = now
+        }
+        return (toKeep, ProjectVersion.thinned(Array(had.union(toKeep.keys)), now: now))
+    }
+
+    /// Keeps the project as it is now, and saves.
+    func keepVersion(asked: Bool) {
+        guard let packed = try? ProjectVersion.pack(ProjectFormat.encode(store.project)) else { return }
+        toKeep[ProjectVersion(date: Date(), isKept: asked)] = packed
+        updateChangeCount(.changeDone)
+        autosave(withImplicitCancellability: false) { [weak self] error in
+            guard let self else { return }
+            if let error { _ = self.presentError(error) } else { self.editor.versionsChanged() }
+        }
+    }
+
+    private var versionsFolder: URL? { fileURL?.appending(path: ProjectVersion.folderName, directoryHint: .isDirectory) }
+
+    /// The versions kept, newest first.
+    func versions() -> [ProjectVersion] {
+        guard let versionsFolder else { return [] }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: versionsFolder.path)) ?? []
+        return names.compactMap(ProjectVersion.init(fileName:)).sorted { $0.date > $1.date }
+    }
+
+    func read(_ version: ProjectVersion) throws -> Project {
+        guard let versionsFolder else { throw ProjectFileError.unreadable }
+        return try ProjectFormat.decode(ProjectVersion.unpack(Data(contentsOf: versionsFolder.appending(path: version.fileName))))
     }
 
     /// Errors show as sheets on the one window, where captures see them.

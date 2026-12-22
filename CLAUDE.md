@@ -21,7 +21,7 @@ These are Twine's, carried over.
 
 | Where | What | May import |
 |---|---|---|
-| `Packages/ThreadKit/Sources/ThreadModel` | The project: plain `Codable`, `Sendable` values. `Rational` (exact times), `FrameRate`, `Timecode`, `MediaAsset` and where it is kept, `EditSequence`, `Track`, `Clip`, the file format, and `SequenceEditing` (the timeline's rules: overwrite, linked moves, trims, the blade, detach) | Foundation |
+| `Packages/ThreadKit/Sources/ThreadModel` | The project: plain `Codable`, `Sendable` values. `Rational` (exact times), `FrameRate`, `Timecode`, `MediaAsset` and where it is kept, `EditSequence`, `Track`, `Clip`, the file format, `ProjectVersion` (earlier versions), and `SequenceEditing` (the timeline's rules: overwrite, linked moves, trims, the blade, detach) | Foundation |
 | `Packages/ThreadKit/Sources/ThreadMedia` | `MediaProbe` (what a file is), `Fingerprint`, `MediaPlacement` (linking, copying into `Media/<Kind>`, finding a file again), `MediaImporter`, `MediaFinder` (missing files found by fingerprint), `Proxy` and `ProxyJob` (small copies for the viewer) | Foundation, AVFoundation, ImageIO, CryptoKit, UniformTypeIdentifiers, ThreadModel |
 | `Packages/ThreadKit/Sources/ThreadEditing` | `EditorCommand` (every allowed change), `SequenceChange` and `Placement` (a library file into clips), `ProjectStore` (applies them, snapshot undo) | Foundation, Observation, ThreadModel |
 | `Packages/ThreadKit/Sources/ThreadPlayback` | `FrameCache`: decoded frames a second at a time, in the background, kept within a memory budget, for the viewer. `Compositor`: the tracks and transitions into one picture, for the viewer and export alike. `MixReader`: the sequence's sound a piece at a time, each clip at its volume and speed (pitch kept), reversed and faded as asked, through Twine's limiter | Foundation, AVFoundation, CoreImage, CoreVideo, MotionSound |
@@ -37,7 +37,7 @@ One file a topic in `docs/decisions/`. Read the file before working in its area,
 | File | What is in it |
 |---|---|
 | `docs/decisions/media.md` | Where files live (linked or copied into `Media/Video`, `Audio`, `Images`), names, the same file twice, what is read on import, missing files and Locate, proxies |
-| `docs/decisions/app.md` | One window with tabs and Home, the projects folder, new projects saved at once, the package, saving, undo steps, the document class name, the design system and its stand-ins |
+| `docs/decisions/app.md` | One window with tabs and Home, the projects folder, new projects saved at once, the package, saving, undo steps, the document class name, the design system and its stand-ins, version history |
 | `docs/decisions/viewer.md` | The viewer: frames kept in memory, drawing with Metal, HDR, the clock, J K L, the source viewer left out |
 | `docs/decisions/sound.md` | The mixer, volume as a percentage, mute and solo, scrubbing sound, no decibels, pan or meter |
 | `docs/decisions/export.md` | Twine's export panel and card, the formats, sizes, the range, HDR tags and tone mapping, how frames and sound are fed |

@@ -13,6 +13,8 @@ public enum EditorCommand: Sendable {
     /// Points media at files found again, or at others chosen for them.
     case relinkMedia([MediaAsset])
     case setMediaFiles(MediaFilesMode)
+    /// The whole project as it was in an earlier version.
+    case restore(Project)
     /// A change to the sequence with this id.
     case sequence(UUID, SequenceChange)
 
@@ -24,6 +26,7 @@ public enum EditorCommand: Sendable {
         case .updateMedia: "Copy Media into Project"
         case .relinkMedia(let assets): assets.count == 1 ? "Locate File" : "Locate \(assets.count) Files"
         case .setMediaFiles: "Change Media Files Setting"
+        case .restore: "Restore Version"
         case .sequence(_, let change): change.actionName
         }
     }
@@ -47,6 +50,8 @@ public enum EditorCommand: Sendable {
             }
         case .setMediaFiles(let mode):
             project.settings.mediaFiles = mode
+        case .restore(let version):
+            project = version
         case .sequence(let id, let change):
             guard let i = project.sequences.firstIndex(where: { $0.id == id }) else { return }
             let media = project.media
@@ -62,6 +67,11 @@ public enum EditorCommand: Sendable {
 @Observable
 public final class ProjectStore {
     public private(set) var project: Project
+    /// An earlier version being looked at, shown in place of the project.
+    /// Nothing changes the project meanwhile but undo, which ends it.
+    public var preview: Project?
+    /// What the app shows.
+    public var shown: Project { preview ?? project }
     @ObservationIgnored public let undoManager: UndoManager
     /// Called after every change, undo and redo included, so the document
     /// can save.
@@ -80,7 +90,7 @@ public final class ProjectStore {
 
     /// Applies commands as one undo step, named after the first.
     public func perform(_ commands: [EditorCommand]) {
-        guard let first = commands.first else { return }
+        guard preview == nil, let first = commands.first else { return }
         var next = project
         for command in commands { command.apply(to: &next) }
         guard next != project else { return }
@@ -95,6 +105,7 @@ public final class ProjectStore {
     /// Applies a step of a live change at once, with no undo step of its
     /// own: `endLive` makes the whole change one.
     public func performLive(_ commands: [EditorCommand]) {
+        guard preview == nil else { return }
         if liveFrom == nil { liveFrom = project }
         var next = project
         for command in commands { command.apply(to: &next) }
@@ -115,6 +126,7 @@ public final class ProjectStore {
 
     private func replace(with next: Project, actionName: String) {
         let before = project
+        preview = nil
         project = next
         // Inside an event (a click, a key) the undo manager has a group open
         // that closes as the event ends, and this joins it. Outside one (an
