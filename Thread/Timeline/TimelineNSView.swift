@@ -1233,6 +1233,7 @@ final class TimelineNSView: NSView {
         case (119, []): editor.setPlayhead(editor.sequenceEnd)
         case (51, []), (117, []): editor.deleteSelection()
         case (51, [.shift]), (117, [.shift]): editor.rippleDeleteSelection()
+        case (1, [.shift]): SoundPlayer.scrubs.toggle()
         case (6, [.shift]): zoomToFit()
         case (46, [.shift]): editor.jumpToMarker(forward: true)
         default:

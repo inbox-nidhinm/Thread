@@ -97,7 +97,8 @@ enum MainMenu {
         menu.addItem(item("Append to Timeline    E", #selector(EditorWindowController.appendToTimeline(_:))))
         menu.addItem(item("Split at Playhead", #selector(EditorWindowController.splitAtPlayhead(_:)), "b"))
         menu.addItem(.separator())
-        menu.addItem(item("Ripple Delete", #selector(EditorWindowController.rippleDelete(_:)), "\u{8}", [.shift]))
+        // Shift-Delete is the timeline's own key, so it never reaches past a text field.
+        menu.addItem(item("Ripple Delete    \u{21E7}\u{232B}", #selector(EditorWindowController.rippleDelete(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Detach Audio", #selector(EditorWindowController.detachAudio(_:)), "s", [.control, .shift]))
         menu.addItem(item("Link", #selector(EditorWindowController.linkClips(_:)), "l"))
@@ -122,6 +123,8 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item("Go to Start    Home", #selector(EditorWindowController.goToStart(_:))))
         menu.addItem(item("Go to End    End", #selector(EditorWindowController.goToEnd(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("Scrub Sound    \u{21E7}S", #selector(EditorWindowController.toggleScrubSound(_:))))
         return menu
     }
 

@@ -11,7 +11,10 @@ struct TimelinePanel: View {
         VStack(spacing: 0) {
             bar
             PanelDivider()
-            TimelineCanvas(editor: editor)
+            HStack(spacing: 0) {
+                TimelineCanvas(editor: editor)
+                AudioMeter(editor: editor)
+            }
         }
     }
 

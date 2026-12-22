@@ -34,6 +34,17 @@ extension EditSequence {
 
     public var allClips: [Clip] { (videoTracks + audioTracks).flatMap(\.clips) }
 
+    /// Changes the clips with these ids where they are.
+    public mutating func updateClips(_ ids: Set<UUID>, _ change: (inout Clip) -> Void) {
+        for kind in [TrackKind.video, .audio] {
+            withTracks(kind) { tracks in
+                for t in tracks.indices {
+                    for c in tracks[t].clips.indices where ids.contains(tracks[t].clips[c].id) { change(&tracks[t].clips[c]) }
+                }
+            }
+        }
+    }
+
     public func place(of id: UUID) -> ClipPlace? {
         for kind in [TrackKind.video, .audio] {
             for (t, track) in tracks(kind).enumerated() {
@@ -92,7 +103,7 @@ extension EditSequence {
                         // The second half of a clip cut in two is a clip of
                         // its own, no longer linked.
                         right = Clip(mediaID: clip.mediaID, start: clip.start, sourceStart: clip.sourceStart,
-                                     duration: clip.duration, linkID: nil)
+                                     duration: clip.duration, linkID: nil, volume: clip.volume, pan: clip.pan)
                     }
                     let cut = end - clip.start
                     right.start = end
@@ -249,7 +260,7 @@ extension EditSequence {
                             return new
                         }
                         let right = Clip(mediaID: clip.mediaID, start: time, sourceStart: clip.sourceStart + left.duration,
-                                         duration: clip.duration - left.duration, linkID: link)
+                                         duration: clip.duration - left.duration, linkID: link, volume: clip.volume, pan: clip.pan)
                         made.insert(right.id)
                         clips.append(left)
                         clips.append(right)

@@ -1,50 +1,82 @@
 import AVFoundation
 import Observation
+import QuartzCore
+import Synchronization
 import ThreadMedia
 import ThreadModel
+import ThreadPlayback
 
-/// Plays the sequence's sound: the audio tracks built into an
-/// `AVMutableComposition` (muted tracks left out, or all but the soloed
-/// ones). The picture is the viewer's own (`ViewerNSView`), drawn from
-/// decoded frames; while this plays at speed, its time is the clock the
+/// Plays the sequence's sound: every heard clip (muted tracks left out, or
+/// all but the soloed ones) at its volume and pan, mixed and kept under the
+/// ceiling by Twine's limiter (`MixReader`). The picture is the viewer's own
+/// (`ViewerNSView`); while this plays at speed its time is the clock the
 /// picture follows, so the two stay together. At other speeds and
-/// backwards it is silent and the viewer keeps its own time.
+/// backwards it is silent. While the playhead moves without playing (a
+/// scrub, a step, a click on the ruler) it plays a short snippet from there,
+/// as Final Cut Pro's audio skimming does, unless that is turned off.
 ///
-/// Built again a moment after any change to the sequence or the media.
+/// Nothing that reads files runs on the main thread: reading and handing
+/// the sound over happen on `queue`, and the renderer plays it on the
+/// synchronizer's clock, the host clock.
 @MainActor
 final class SoundPlayer {
-    let player = AVPlayer()
     private weak var editor: EditorModel?
-    /// Each file opened once, by its path.
-    private var assets: [URL: AVURLAsset] = [:]
-    private var building: Task<Void, Never>?
-    /// What the composition was last built from, to skip building the same.
-    private var builtFrom: (EditSequence, [MediaAsset])?
-    private var hasSound = false
+    private let synchronizer = AVSampleBufferRenderSynchronizer()
+    private let renderer = AVSampleBufferAudioRenderer()
+    private let queue = DispatchQueue(label: "Thread.sound", qos: .userInteractive)
+    private let feed: SoundFeed
+    private var sources: [SoundSource] = []
+    /// Where the heard sound ends, in seconds.
+    private var soundEnd = 0.0
+    /// What `sources` was last made from.
+    private var madeFrom: (EditSequence, [MediaAsset], Set<UUID>)?
+    private var isPlaying = false
+    /// When, on the host clock, the sound set going is first heard.
+    private var heardFrom = 0.0
+
+    /// How far ahead sound is set going, for the reading to be ready.
+    private static let lead = 0.08
+    /// How long a scrub's snippet is.
+    private static let snippet = 0.08
+
+    static let scrubsKey = "ScrubSound"
+    /// Whether moving the playhead plays a snippet (Shift-S).
+    static var scrubs: Bool {
+        get { UserDefaults.standard.object(forKey: scrubsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: scrubsKey) }
+    }
 
     init(editor: EditorModel) {
         self.editor = editor
-        player.actionAtItemEnd = .pause
+        feed = SoundFeed(renderer: renderer, queue: queue)
+        synchronizer.addRenderer(renderer)
         follow()
+        followPlaying()
+        followPlayhead()
     }
 
     /// The sound's time while it plays and has started, for the picture to
-    /// follow; nil when silent.
+    /// follow; nil when silent or past where the sound ends.
     var clock: Rational? {
-        guard hasSound, player.timeControlStatus == .playing else { return nil }
-        let time = player.currentTime()
-        guard time.isNumeric else { return nil }
-        return Rational(time.value, Int64(time.timescale))
+        guard isPlaying, CACurrentMediaTime() >= heardFrom else { return nil }
+        let time = CMTimebaseGetTime(synchronizer.timebase)
+        guard time.isNumeric, time.seconds < soundEnd else { return nil }
+        return Rational(seconds: time.seconds, denominator: 48000)
     }
 
     /// Asked to play but not yet heard: the picture waits for it, so the
     /// two start together.
-    var isStarting: Bool {
-        hasSound && player.rate != 0 && player.timeControlStatus != .playing
-            && player.currentTime() < (player.currentItem?.duration ?? .zero)
+    var isStarting: Bool { isPlaying && CACurrentMediaTime() < heardFrom }
+
+    /// How loud the sound is now on each side, 0 to 1, as heard, and
+    /// whether it went over the ceiling, for the meters.
+    func level() -> (left: Float, right: Float, over: Bool) {
+        let time = CMTimebaseGetTime(synchronizer.timebase)
+        guard synchronizer.rate != 0, time.isNumeric else { return (0, 0, false) }
+        return feed.level(at: time.seconds)
     }
 
-    // MARK: Following the project
+    // MARK: Following the editor
 
     private func follow() {
         guard let editor else { return }
@@ -54,12 +86,11 @@ final class SoundPlayer {
             _ = editor.missing
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.scheduleBuild()
+                self?.remake()
                 self?.follow()
             }
         }
-        followPlaying()
-        scheduleBuild()
+        remake()
     }
 
     private func followPlaying() {
@@ -75,79 +106,151 @@ final class SoundPlayer {
         }
     }
 
+    private func followPlayhead() {
+        guard let editor else { return }
+        withObservationTracking {
+            _ = editor.playhead
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.scrubbed()
+                self?.followPlayhead()
+            }
+        }
+    }
+
     /// Sound only at speed, forwards.
     private func playingChanged() {
         guard let editor else { return }
-        if editor.isPlaying, editor.playRate == 1, hasSound {
-            player.seek(to: editor.playhead.cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
-            player.play()
-        } else {
-            player.pause()
+        if editor.isPlaying, editor.playRate == 1 {
+            start(at: editor.playhead.seconds)
+        } else if isPlaying {
+            stop()
+        }
+    }
+
+    /// The playhead moved while not playing: a snippet from there.
+    private func scrubbed() {
+        guard let editor, !editor.isPlaying, Self.scrubs, !sources.isEmpty else { return }
+        let time = editor.playhead.seconds
+        guard time < soundEnd else { return }
+        feed.begin(sources, from: time, length: Self.snippet)
+        setGoing(at: time, lead: 0.02)
+    }
+
+    private func start(at time: Double) {
+        guard !sources.isEmpty, time < soundEnd else {
+            if isPlaying { stop() }
+            return
+        }
+        feed.begin(sources, from: time, length: nil)
+        setGoing(at: time, lead: Self.lead)
+        isPlaying = true
+    }
+
+    /// The synchronizer reaches `time` `lead` seconds from now.
+    private func setGoing(at time: Double, lead: Double) {
+        let host = CMClockGetTime(CMClockGetHostTimeClock())
+        let at = CMTimeAdd(host, CMTime(seconds: lead, preferredTimescale: 1_000_000_000))
+        synchronizer.setRate(1, time: CMTime(seconds: time, preferredTimescale: 48000), atHostTime: at)
+        heardFrom = CACurrentMediaTime() + lead
+    }
+
+    private func stop() {
+        isPlaying = false
+        synchronizer.rate = 0
+        feed.stop()
+    }
+
+    func close() {
+        stop()
+    }
+
+    // MARK: What is heard
+
+    private func remake() {
+        guard let editor else { return }
+        let sequence = editor.sequence, media = editor.project.media, missing = editor.missing
+        if let made = madeFrom, made.0 == sequence, made.1 == media, made.2 == missing { return }
+        madeFrom = (sequence, media, missing)
+        var made: [SoundSource] = []
+        let soloing = sequence.audioTracks.contains(where: \.isSolo)
+        for track in sequence.audioTracks where !track.isMuted && (!soloing || track.isSolo) {
+            for clip in track.clips where !missing.contains(clip.mediaID) {
+                guard let asset = media.first(where: { $0.id == clip.mediaID }), let url = editor.url(of: asset) else { continue }
+                made.append(SoundSource(url: url, start: clip.start.seconds, sourceStart: clip.sourceStart.seconds,
+                                        duration: clip.duration.seconds, gain: Float(clip.gain), pan: Float(clip.pan)))
+            }
+        }
+        guard made != sources else { return }
+        sources = made
+        soundEnd = made.map { $0.start + $0.duration }.max() ?? 0
+        // Playing on from where the sound is, with the change heard.
+        if isPlaying, let editor = self.editor {
+            let now = clock?.seconds ?? editor.playhead.seconds
+            start(at: now)
+        }
+    }
+}
+
+/// Reads the mix and hands it to the renderer as it asks, all on `queue`,
+/// noting each piece's loudness for the meters.
+nonisolated private final class SoundFeed: @unchecked Sendable {
+    private let renderer: AVSampleBufferAudioRenderer
+    private let queue: DispatchQueue
+    /// The reading under way; touched only on `queue`.
+    private var reading: MixReader?
+    /// The loudness of pieces handed over: where each starts and ends, its
+    /// peaks and whether it went over. Kept for the last few seconds.
+    private let levels = Mutex<[(start: Double, end: Double, left: Float, right: Float, over: Bool)]>([])
+
+    init(renderer: AVSampleBufferAudioRenderer, queue: DispatchQueue) {
+        self.renderer = renderer
+        self.queue = queue
+    }
+
+    /// Drops what was handed over and reads from `from` instead.
+    func begin(_ sources: [SoundSource], from: Double, length: Double?) {
+        queue.async { [self] in
+            halt()
+            guard let next = MixReader(sources, from: from, length: length) else { return }
+            reading = next
+            renderer.requestMediaDataWhenReady(on: queue) { [weak self] in
+                guard let self else { return }
+                while renderer.isReadyForMoreMediaData {
+                    guard reading === next, let piece = next.next() else {
+                        renderer.stopRequestingMediaData()
+                        return
+                    }
+                    renderer.enqueue(piece.buffer)
+                    levels.withLock { list in
+                        list.removeAll { $0.end < piece.time - 3 || $0.start >= piece.time }
+                        list.append((piece.time, piece.time + piece.duration, piece.peaks.left, piece.peaks.right, piece.over))
+                    }
+                }
+            }
         }
     }
 
     func stop() {
-        player.pause()
+        queue.async { [self] in halt() }
     }
 
-    // MARK: Building
-
-    private func scheduleBuild() {
-        building?.cancel()
-        building = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled else { return }
-            await self?.build()
-        }
-    }
-
-    private func build() async {
-        guard let editor else { return }
-        let sequence = editor.sequence
-        let media = editor.project.media
-        if let built = builtFrom, built.0 == sequence, built.1 == media { return }
-        let composition = AVMutableComposition()
-
-        // Every track heard unless muted, or only the soloed ones.
-        let soloing = sequence.audioTracks.contains(where: \.isSolo)
-        for track in sequence.audioTracks where !track.isMuted && (!soloing || track.isSolo) {
-            guard let target = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-            else { continue }
-            var any = false
-            for clip in track.clips {
-                guard let source = await soundTrack(for: clip, media: media) else { continue }
-                if Task.isCancelled { return }
-                let range = CMTimeRange(start: clip.sourceStart.cmTime, duration: clip.duration.cmTime)
-                if (try? target.insertTimeRange(range, of: source, at: clip.start.cmTime)) != nil { any = true }
+    /// The loudest of what is heard around `time`.
+    func level(at time: Double) -> (left: Float, right: Float, over: Bool) {
+        levels.withLock { list in
+            var out: (left: Float, right: Float, over: Bool) = (0, 0, false)
+            for l in list where l.end > time - 0.05 && l.start <= time {
+                out = (max(out.left, l.left), max(out.right, l.right), out.over || l.over)
             }
-            if !any { composition.removeTrack(target) }
+            return out
         }
-        if Task.isCancelled { return }
-
-        builtFrom = (sequence, media)
-        hasSound = composition.duration > .zero
-        player.replaceCurrentItem(with: hasSound ? AVPlayerItem(asset: composition) : nil)
-        playingChanged()
     }
 
-    private func soundTrack(for clip: Clip, media: [MediaAsset]) async -> AVAssetTrack? {
-        guard let editor, let asset = media.first(where: { $0.id == clip.mediaID }), let url = editor.url(of: asset) else { return nil }
-        let file = assets[url] ?? AVURLAsset(url: url)
-        assets[url] = file
-        return try? await file.loadTracks(withMediaType: .audio).first
-    }
-
-    func close() {
-        building?.cancel()
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-    }
-}
-
-extension Rational {
-    /// As Core Media counts time, exactly.
-    var cmTime: CMTime {
-        guard denominator <= Int64(Int32.max) else { return CMTime(seconds: seconds, preferredTimescale: 600 * 1001) }
-        return CMTime(value: numerator, timescale: Int32(denominator))
+    private func halt() {
+        renderer.stopRequestingMediaData()
+        reading?.cancel()
+        reading = nil
+        renderer.flush()
+        levels.withLock { $0.removeAll() }
     }
 }

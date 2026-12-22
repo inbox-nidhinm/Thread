@@ -15,6 +15,9 @@ let package = Package(
         .library(name: "ThreadPlayback", targets: ["ThreadPlayback"]),
         .library(name: "Theme", targets: ["Theme"]),
     ],
+    dependencies: [
+        .package(path: "../../Vendor/Twine/Packages/MotionSound"),
+    ],
     targets: [
         // The project: plain Codable, Sendable value types. Foundation only.
         .target(name: "ThreadModel"),
@@ -26,7 +29,7 @@ let package = Package(
         .target(name: "ThreadEditing", dependencies: ["ThreadModel"]),
         // Decoded frames kept in memory for the viewer, read a second at a
         // time in the background.
-        .target(name: "ThreadPlayback"),
+        .target(name: "ThreadPlayback", dependencies: [.product(name: "MotionSound", package: "MotionSound")]),
         // Tokens, type, grain and icons, copied from Twine for now.
         .target(name: "Theme", resources: [.copy("Resources/Textures"), .copy("Resources/Fonts")]),
 

@@ -29,6 +29,8 @@ public enum SequenceChange: Sendable {
     case detach(Set<UUID>)
     case link(Set<UUID>)
     case setFormat(SequenceFormat)
+    /// The clips' volume (decibels) and pan, each left as it is when nil.
+    case setSound(Set<UUID>, volume: Double?, pan: Double?)
     case setTrack(TrackKind, Int, TrackSwitch, Bool)
     case addTrack(TrackKind)
 
@@ -49,6 +51,7 @@ public enum SequenceChange: Sendable {
         case .renameMarker: "Rename Marker"
         case .removeMarkers(let ids): ids.count == 1 ? "Delete Marker" : "Delete Markers"
         case .split: "Split"
+        case .setSound(_, let volume, _): volume != nil ? "Change Volume" : "Change Pan"
         case .remove(let ids): ids.count == 1 ? "Delete Clip" : "Delete Clips"
         case .detach: "Detach Audio"
         case .link: "Link"
@@ -113,6 +116,11 @@ public enum SequenceChange: Sendable {
             sequence.link(ids)
         case .setFormat(let format):
             sequence.format = format
+        case .setSound(let ids, let volume, let pan):
+            sequence.updateClips(ids) { clip in
+                if let volume { clip.volume = min(max(volume, Clip.silent), Clip.loudest) }
+                if let pan { clip.pan = min(max(pan, -1), 1) }
+            }
         case .setTrack(let kind, let index, let what, let on):
             sequence.withTracks(kind) { tracks in
                 guard tracks.indices.contains(index) else { return }

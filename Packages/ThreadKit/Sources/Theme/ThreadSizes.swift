@@ -79,6 +79,28 @@ extension Theme {
     public static let rollReach: CGFloat = 3
     public static let rippleReach: CGFloat = 10
 
+    // MARK: Sound, proposed in Thread DS (page 232:2, 22 December 2026)
+
+    /// The meter's levels: up to -12 dB, -12 to -3, and above -3 with a lit
+    /// clip light (fill/meter-low, -mid, -high: olive, amber and red steps).
+    public static let fillMeterLow = pair("#728630", "#8A9E50")
+    public static let fillMeterMid = pair("#BF9150", "#D4A96F")
+    public static let fillMeterHigh = pair("#D1644B", "#E57E66")
+    /// The stereo meter beside the tracks: 28 across, two bars of 4 with 2
+    /// between, then the scale's column of 13.
+    public static let meterWidth: CGFloat = 28
+    public static let meterBar: CGFloat = 4
+    public static let meterBarGap: CGFloat = 2
+    public static let meterLead: CGFloat = 2
+    public static let meterScale: CGFloat = 13
+    /// The bars start this far below the track area's top (the clip lights
+    /// sit above them) and end this far above its bottom.
+    public static let meterTop: CGFloat = 10
+    public static let meterBottom: CGFloat = 4
+    public static let meterClipLight: CGFloat = 4
+    public static let meterClipRadius: CGFloat = 1
+    public static let meterPeakLine: CGFloat = 1
+
     // MARK: Timeline, not in Thread DS yet
 
     /// The ruler above the tracks.

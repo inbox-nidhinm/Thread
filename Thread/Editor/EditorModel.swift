@@ -206,6 +206,39 @@ final class EditorModel {
         store.perform(.sequence(sequence.id, change))
     }
 
+    // MARK: Sound
+
+    /// The sound clips a selection reaches: sound clips selected, and the
+    /// sound linked to selected pictures.
+    func soundClips(_ ids: Set<UUID>) -> [Clip] {
+        let links = Set(ids.compactMap { sequence.clip($0)?.linkID })
+        return sequence.audioTracks.flatMap(\.clips).filter { ids.contains($0.id) || $0.linkID.map(links.contains) == true }
+    }
+
+    /// The name of the live change under way (a drag on a number), which
+    /// undoes as one step when it ends.
+    @ObservationIgnored private var liveName: String?
+    @ObservationIgnored private var isLive = false
+
+    func beginLive() { isLive = true }
+
+    func endLive() {
+        if let liveName { store.endLive(actionName: liveName) }
+        isLive = false
+        liveName = nil
+    }
+
+    /// The clips' volume in decibels, or their pan, -1 to 1.
+    func setSound(_ ids: Set<UUID>, volume: Double? = nil, pan: Double? = nil) {
+        let change = SequenceChange.setSound(ids, volume: volume, pan: pan)
+        if isLive {
+            liveName = change.actionName
+            store.performLive([.sequence(sequence.id, change)])
+        } else {
+            self.change(change)
+        }
+    }
+
     /// Places files from the library at `time` on the given tracks: a video
     /// with sound as a linked picture and sound, a picture as a still. The
     /// first video placed into an empty sequence sets its size, rate and SDR

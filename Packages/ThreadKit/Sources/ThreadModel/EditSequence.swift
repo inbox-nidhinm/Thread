@@ -124,15 +124,58 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// Clips that move and trim together, such as a video's picture and its
     /// sound on an audio track. Nil when the clip stands alone.
     public var linkID: UUID?
+    /// The sound's level in decibels, 0 as the file has it, from
+    /// `Clip.silent` (heard as nothing) to `Clip.loudest`. Only sound uses it.
+    public var volume: Double = 0
+    /// Where the sound sits between the speakers, from -1 (left) through 0
+    /// (centre) to 1 (right).
+    public var pan: Double = 0
 
-    public init(id: UUID = UUID(), mediaID: UUID, start: Rational, sourceStart: Rational = .zero, duration: Rational, linkID: UUID? = nil) {
+    public static let silent = -60.0
+    public static let loudest = 12.0
+
+    public init(id: UUID = UUID(), mediaID: UUID, start: Rational, sourceStart: Rational = .zero, duration: Rational, linkID: UUID? = nil,
+                volume: Double = 0, pan: Double = 0) {
         self.id = id
         self.mediaID = mediaID
         self.start = start
         self.sourceStart = sourceStart
         self.duration = duration
         self.linkID = linkID
+        self.volume = volume
+        self.pan = pan
     }
 
     public var end: Rational { start + duration }
+
+    /// The level as a factor of the file's: 1 at 0 dB, 0 at `silent`.
+    public var gain: Double { volume <= Self.silent ? 0 : pow(10, volume / 20) }
+
+    private enum CodingKeys: String, CodingKey { case id, mediaID, start, sourceStart, duration, linkID, volume, pan }
+
+    // Volume and pan are written only when changed, and read as 0 from files
+    // made before they existed.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        mediaID = try c.decode(UUID.self, forKey: .mediaID)
+        start = try c.decode(Rational.self, forKey: .start)
+        sourceStart = try c.decode(Rational.self, forKey: .sourceStart)
+        duration = try c.decode(Rational.self, forKey: .duration)
+        linkID = try c.decodeIfPresent(UUID.self, forKey: .linkID)
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 0
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? 0
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(mediaID, forKey: .mediaID)
+        try c.encode(start, forKey: .start)
+        try c.encode(sourceStart, forKey: .sourceStart)
+        try c.encode(duration, forKey: .duration)
+        try c.encodeIfPresent(linkID, forKey: .linkID)
+        if volume != 0 { try c.encode(volume, forKey: .volume) }
+        if pan != 0 { try c.encode(pan, forKey: .pan) }
+    }
 }

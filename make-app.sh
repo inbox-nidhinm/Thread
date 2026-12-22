@@ -6,6 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Twine's shared sound code comes from the pinned submodule.
+if [[ ! -e Vendor/Twine/Packages/MotionSound/Package.swift ]]; then
+    git submodule update --init Vendor/Twine
+fi
+
 case "${1:-release}" in
     debug|Debug) CONFIG=Debug ;;
     *) CONFIG=Release ;;

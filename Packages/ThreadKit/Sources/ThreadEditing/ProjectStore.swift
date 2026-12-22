@@ -86,6 +86,30 @@ public final class ProjectStore {
 
     public func perform(_ command: EditorCommand) { perform([command]) }
 
+    /// The project as a live change (a drag on a number) began.
+    @ObservationIgnored private var liveFrom: Project?
+
+    /// Applies a step of a live change at once, with no undo step of its
+    /// own: `endLive` makes the whole change one.
+    public func performLive(_ commands: [EditorCommand]) {
+        if liveFrom == nil { liveFrom = project }
+        var next = project
+        for command in commands { command.apply(to: &next) }
+        guard next != project else { return }
+        project = next
+        didChange?()
+    }
+
+    /// Ends a live change as one undo step named `actionName`.
+    public func endLive(actionName: String) {
+        guard let from = liveFrom else { return }
+        liveFrom = nil
+        let now = project
+        guard now != from else { return }
+        project = from
+        replace(with: now, actionName: actionName)
+    }
+
     private func replace(with next: Project, actionName: String) {
         let before = project
         project = next

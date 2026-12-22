@@ -392,6 +392,10 @@ struct UnitField: View {
     /// (`+10`, `*2`) goes to each from its own, where `commit` would give
     /// them all one. Nil for a field with one number behind it.
     var commitEach: (((Double) -> Double) -> Void)? = nil
+    /// A word some numbers read as, such as `C` for a centred pan, and the
+    /// words that may be typed for numbers (`L20`, `-inf`).
+    var word: ((Double) -> String?)? = nil
+    var reads: ((String) -> Double?)? = nil
     let commit: (Double) -> Void
 
     @State private var text = ""
@@ -463,7 +467,8 @@ struct UnitField: View {
 
     /// The number alone: its unit is drawn beside it.
     private func format(_ v: Double) -> String {
-        decimals == 0 ? String(Int(saturating: v.rounded())) : Self.trimmed(v, decimals)
+        if let word = word?(v) { return word }
+        return decimals == 0 ? String(Int(saturating: v.rounded())) : Self.trimmed(v, decimals)
     }
 
     /// Whether a typed or dragged number is one a project can hold: finite,
@@ -490,6 +495,7 @@ struct UnitField: View {
     private func number(in text: String) -> Double? {
         var typed = text.trimmingCharacters(in: .whitespaces)
         if !suffix.isEmpty, typed.hasSuffix(suffix) { typed.removeLast(suffix.count) }
+        if let read = reads?(typed.trimmingCharacters(in: .whitespaces)) { return read }
         return NumberExpression.value(of: typed, from: value)
     }
 
@@ -525,7 +531,7 @@ struct UnitField: View {
         // out first. Past the field's range, the nearest number it takes
         // (150% is 100%), as dragging rests at the limit: the old number
         // used to come back without a word.
-        let typedNumber = NumberExpression.value(of: typed, from: value)
+        let typedNumber = reads?(typed) ?? NumberExpression.value(of: typed, from: value)
         let number = untouched ? nil : typedNumber.flatMap { v in
             Self.holds(v) ? (accepts(v) ? v : Self.nearest(to: v, from: value, decimals: decimals, accepts: accepts)) : nil
         }

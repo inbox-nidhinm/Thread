@@ -103,6 +103,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func nextMarker(_ sender: Any?) { editor.jumpToMarker(forward: true) }
     @objc func previousMarker(_ sender: Any?) { editor.jumpToMarker(forward: false) }
     @objc func toggleSnapping(_ sender: Any?) { editor.snapping.toggle() }
+    @objc func toggleScrubSound(_ sender: Any?) { SoundPlayer.scrubs.toggle() }
 
     @objc func togglePlayback(_ sender: Any?) { editor.togglePlay() }
     @objc func playBackwards(_ sender: Any?) { editor.shuttle(forward: false) }
@@ -150,6 +151,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(nextMarker(_:)): return sequence.markers.contains { $0.time > editor.playhead }
         case #selector(previousMarker(_:)): return sequence.markers.contains { $0.time < editor.playhead }
         case #selector(toggleSnapping(_:)): item.state = editor.snapping ? .on : .off
+        case #selector(toggleScrubSound(_:)): item.state = SoundPlayer.scrubs ? .on : .off
         case #selector(togglePlayback(_:)):
             item.title = (editor.isPlaying ? "Pause" : "Play") + "    Space"
             return !sequence.isEmpty

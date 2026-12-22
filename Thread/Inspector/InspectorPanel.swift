@@ -13,7 +13,13 @@ struct InspectorPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 switch shown {
-                case .clips(let ids): ClipSection(editor: editor, ids: ids)
+                case .clips(let ids):
+                    ClipSection(editor: editor, ids: ids)
+                    let sound = editor.soundClips(ids)
+                    if !sound.isEmpty {
+                        PanelDivider()
+                        SoundSection(editor: editor, clips: sound)
+                    }
                 case .marker(let marker): MarkerSection(editor: editor, marker: marker)
                 case .file(let asset): FileSection(editor: editor, asset: asset)
                 case .sequence:
@@ -23,6 +29,7 @@ struct InspectorPanel: View {
                 }
             }
         }
+        .environment(\.scrubbing, Scrubbing(begin: { _ in editor.beginLive() }, end: { editor.endLive() }))
     }
 
     private enum Shown {
@@ -120,6 +127,66 @@ private struct ClipSection: View {
             }
             .padding(.top, Theme.space8)
         }
+    }
+}
+
+// MARK: Sound
+
+/// The selected clips' sound: its volume in decibels and its pan. Shown when
+/// any selected clip has sound, linked or its own (Thread DS page 232:2).
+private struct SoundSection: View {
+    let editor: EditorModel
+    let clips: [Clip]
+
+    var body: some View {
+        let ids = Set(clips.map(\.id))
+        let volumes = Set(clips.map(\.volume)), pans = Set(clips.map(\.pan))
+        Section(title: "Sound") {
+            VStack(spacing: Theme.space12) {
+                LabeledRow(label: "Volume") {
+                    UnitField(value: clips[0].volume, decimals: 1, suffix: "dB", step: 0.1,
+                              accepts: { $0 >= Clip.silent && $0 <= Clip.loudest }, mixed: volumes.count > 1,
+                              word: Self.volumeWord, reads: Self.volumeNumber) {
+                        editor.setSound(ids, volume: $0)
+                    }
+                    .help("The sound's level in decibels: 0 as the file has it, up to +12, down to silent")
+                }
+                LabeledRow(label: "Pan") {
+                    UnitField(value: (clips[0].pan * 100).rounded(), step: 1,
+                              accepts: { abs($0) <= 100 }, mixed: pans.count > 1,
+                              word: Self.panWord, reads: Self.panNumber) {
+                        editor.setSound(ids, pan: $0 / 100)
+                    }
+                    .help("Where the sound sits between the speakers: L100 left, C centre, R100 right. Type L or R and a number")
+                }
+            }
+        }
+    }
+
+    /// One decimal always, with a true minus sign; silent reads minus
+    /// infinity.
+    static func volumeWord(_ v: Double) -> String? {
+        if v <= Clip.silent { return "\u{2212}\u{221E}" }
+        let shown = String(format: "%.1f", abs(v))
+        return (v <= -0.05 ? "\u{2212}" : "") + shown
+    }
+
+    static func volumeNumber(_ typed: String) -> Double? {
+        let t = typed.lowercased().replacingOccurrences(of: "\u{2212}", with: "-")
+        if ["-inf", "-\u{221E}"].contains(t) { return Clip.silent }
+        return t.hasPrefix("-") ? Double(t) : nil
+    }
+
+    static func panWord(_ v: Double) -> String? {
+        let n = Int(v.rounded())
+        return n == 0 ? "C" : n < 0 ? "L\(-n)" : "R\(n)"
+    }
+
+    static func panNumber(_ typed: String) -> Double? {
+        let t = typed.uppercased()
+        if t == "C" { return 0 }
+        guard let side = t.first, side == "L" || side == "R", let n = Double(t.dropFirst()) else { return nil }
+        return side == "L" ? -n : n
     }
 }
 
