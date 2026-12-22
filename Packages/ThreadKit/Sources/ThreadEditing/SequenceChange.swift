@@ -29,6 +29,9 @@ public enum SequenceChange: Sendable {
     case detach(Set<UUID>)
     case link(Set<UUID>)
     case setFormat(SequenceFormat)
+    /// A format chosen by hand, which the first clip placed then leaves.
+    case chooseFormat(SequenceFormat)
+    case setSoftFade(Rational)
     /// The clips' volume, 1 being 100%.
     case setVolume(Set<UUID>, Double)
     case setTrack(TrackKind, Int, TrackSwitch, Bool)
@@ -66,7 +69,8 @@ public enum SequenceChange: Sendable {
         case .remove(let ids): ids.count == 1 ? "Delete Clip" : "Delete Clips"
         case .detach: "Detach Audio"
         case .link: "Link"
-        case .setFormat: "Sequence Settings"
+        case .setFormat, .chooseFormat: "Sequence Settings"
+        case .setSoftFade: "Change Soft Fade"
         case .setTrack(_, _, let s, let on):
             switch s {
             case .muted: on ? "Mute Track" : "Unmute Track"
@@ -134,6 +138,11 @@ public enum SequenceChange: Sendable {
             sequence.link(ids)
         case .setFormat(let format):
             sequence.format = format
+        case .chooseFormat(let format):
+            sequence.format = format
+            sequence.keepsFormat = true
+        case .setSoftFade(let length):
+            sequence.softFade = max(length, .zero)
         case .setVolume(let ids, let volume):
             sequence.updateClips(ids) { $0.volume = min(max(volume, 0), Clip.loudest) }
         case .setTrack(let kind, let index, let what, let on):

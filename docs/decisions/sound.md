@@ -17,6 +17,7 @@ The inspector's Sound section, one Volume row, is on Thread DS page 232:2, appro
 `MixReader` (ThreadPlayback) makes the sequence's sound from a moment on, in pieces of about 40 ms: each heard clip's file is opened only when the mix reaches it, read as 48 kHz stereo floats, multiplied by its volume, and summed; the sum goes through the limiter, so overlaps never clip. A reading starts with a 4 ms fade in, so a jump into a sound does not click.
 
 - **Volume** is each clip's, as a percentage: 100% as the file has it, 0% silent, up to 200%. It is stored as a factor (`Clip.volume`, written as `level` only when not 1). A picture with linked sound sets its sound clip's volume; a drag on the field is one undo step. Splitting a clip keeps its volume.
+- **Soft fade** (Project Settings > Sound, 22 December 2026; off to start): every sound clip rises from silence and falls to it over 5 to 500 ms, at most half the clip, so cuts do not click; in playback and exports alike (`soundSources`). Not where a transition already fades, and not at a split whose sound simply runs on, which would dip.
 - **Mute and solo** are the tracks': a muted track is left out, and while any track is soloed only soloed tracks are heard.
 
 ## Playing

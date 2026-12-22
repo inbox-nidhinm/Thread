@@ -6,7 +6,7 @@ import ThreadModel
 /// The right panel: what is selected. Clips on the timeline show their
 /// place and their link; a file in the library shows what was read from it;
 /// with nothing selected, nothing. The project's settings are on a card of
-/// their own (`ProjectSettings`), opened from the button at the foot.
+/// their own (`ProjectSettingsCard`), opened from the button at the foot.
 struct InspectorPanel: View {
     @Bindable var editor: EditorModel
 
@@ -357,7 +357,7 @@ private struct FileSection: View {
 
     /// Nil when the file has none and none is coming.
     private var proxy: String? {
-        switch ProxyLibrary.shared.state(of: asset) {
+        switch ProxyLibrary.shared.state(of: asset, in: editor.proxyPlace) {
         case .none: nil
         case .waiting: "Waiting"
         case .making: "Making"

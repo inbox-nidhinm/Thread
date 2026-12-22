@@ -36,6 +36,7 @@ final class HomeWindowController: NSWindowController {
 
     func setAside() {
         menus.dismiss()
+        library.showsVersionHistory = false
     }
 
     func windowClosing() {

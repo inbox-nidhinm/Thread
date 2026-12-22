@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Observation
+import ThreadMedia
 import ThreadModel
 
 /// Small pictures of the media, and sound drawn as peaks, read in the
@@ -17,6 +18,19 @@ final class MediaPreviews {
     @ObservationIgnored private var reading = Set<PictureKey>()
     @ObservationIgnored private var waves: [URL: Waveform] = [:]
     @ObservationIgnored private var readingWaves = Set<URL>()
+
+    /// Where they are kept on disk, so the project opens with them ready; nil
+    /// while that folder is not there. In a new one, what this project has
+    /// used so far is copied there.
+    @ObservationIgnored var folder: URL? {
+        didSet {
+            guard let folder, let oldValue, folder != oldValue, !kept.isEmpty else { return }
+            let names = kept
+            Task.detached(priority: .utility) { PreviewStore.carry(names, from: oldValue, to: folder) }
+        }
+    }
+    /// The names on disk of what this project has used.
+    @ObservationIgnored private var kept = Set<String>()
 
     private struct PictureKey: Hashable {
         let url: URL
@@ -37,12 +51,19 @@ final class MediaPreviews {
         if let found = pictures[key] { return found }
         guard !reading.contains(key) else { return nil }
         reading.insert(key)
+        let folder = folder
         Task.detached(priority: .utility) {
-            let image = await Self.readPicture(url, kind: kind, second: key.second)
-            await MainActor.run { [weak self] in
+            let name = PreviewStore.key(for: url).map { PreviewStore.pictureName($0, second: key.second) }
+            var image = name.flatMap { name in folder.flatMap { PreviewStore.picture(name, in: $0) } }
+            if image == nil {
+                image = await Self.readPicture(url, kind: kind, second: key.second)
+                if let image, let name, let folder { PreviewStore.keep(image, as: name, in: folder) }
+            }
+            await MainActor.run { [weak self, image] in
                 guard let self else { return }
                 reading.remove(key)
                 if let image {
+                    if let name { kept.insert(name) }
                     pictures[key] = image
                     generation += 1
                 }
@@ -55,11 +76,18 @@ final class MediaPreviews {
         if let found = waves[url] { return found }
         guard !readingWaves.contains(url) else { return nil }
         readingWaves.insert(url)
+        let folder = folder
         Task.detached(priority: .utility) {
-            let wave = await Self.readWaveform(url)
-            await MainActor.run { [weak self] in
+            let name = PreviewStore.key(for: url).map(PreviewStore.waveName)
+            var wave = name.flatMap { name in folder.flatMap { PreviewStore.wave(name, in: $0) } }.map(Waveform.init)
+            if wave == nil {
+                wave = await Self.readWaveform(url)
+                if let wave, let name, let folder { PreviewStore.keep(wave.peaks, as: name, in: folder) }
+            }
+            await MainActor.run { [weak self, wave] in
                 guard let self else { return }
                 if let wave {
+                    if let name { kept.insert(name) }
                     waves[url] = wave
                     generation += 1
                 }

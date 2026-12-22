@@ -36,6 +36,10 @@ enum MainMenu {
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Thread")
         menu.addItem(item("About Thread", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        // Named for the app: File > Version History is the project's.
+        menu.addItem(item("Thread Version History", #selector(AppDelegate.showVersionHistory(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("Settings\u{2026}", #selector(AppDelegate.showSettings(_:)), ","))
         menu.addItem(.separator())
         let services = NSMenu(title: "Services")
         let servicesItem = item("Services", nil)

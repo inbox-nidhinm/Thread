@@ -180,6 +180,24 @@ import ThreadModel
         #expect((sequence(store).videoTracks + sequence(store).audioTracks).allSatisfy { !$0.isCollapsed })
     }
 
+    @Test func settingsAreUndoStepsAndOlderFilesOpen() throws {
+        let (store, seq) = store(with: [])
+        store.perform(.changeSettings("Change Proxy Resolution") { $0.proxySize = .p540 })
+        #expect(store.project.settings.proxySize == .p540)
+        #expect(store.undoManager.undoActionName == "Change Proxy Resolution")
+        store.perform(.sequence(seq, .chooseFormat(SequenceFormat(width: 1080, height: 1350))))
+        store.perform(.sequence(seq, .setSoftFade(Rational(1, 50))))
+        store.perform(.changeSettings("a") { $0.playbackRate = .fps24; $0.cacheLocation = .project; $0.mediaLocation = .folder(LinkedFile(path: "/a")) })
+        #expect(sequence(store).keepsFormat && sequence(store).softFade == Rational(1, 50))
+        #expect(try ProjectFormat.decode(ProjectFormat.encode(store.project)) == store.project)
+        let old = try JSONDecoder().decode(ProjectSettings.self, from: Data(#"{"mediaFiles":"copyIntoProject"}"#.utf8))
+        #expect(old == ProjectSettings(mediaFiles: .copyIntoProject))
+        store.undoManager.undo()
+        store.undoManager.undo()
+        store.undoManager.undo()
+        #expect(!sequence(store).keepsFormat && sequence(store).format == SequenceFormat())
+    }
+
     @Test func formatComesFromTheFirstVideo() {
         let f = Placement.format(from: video(), keeping: SequenceFormat())
         #expect(f.width == 1920 && f.height == 1080 && f.frameRate == .film && f.dynamicRange == .hlg)

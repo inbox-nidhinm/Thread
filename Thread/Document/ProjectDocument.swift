@@ -97,7 +97,14 @@ final class ProjectDocument: NSDocument {
     /// The file was renamed or moved, from Home, the title or the Finder:
     /// the tab and the title read the name again.
     nonisolated override var fileURL: URL? {
-        didSet { if fileURL != oldValue { Task { @MainActor in OpenProjects.shared.noteRenamed() } } }
+        didSet {
+            guard fileURL != oldValue else { return }
+            Task { @MainActor in
+                OpenProjects.shared.noteRenamed()
+                // Proxies and the cache may be in its folder.
+                if !windowControllers.isEmpty { editor.placesChanged() }
+            }
+        }
     }
 
     /// The project's name, as the home screen and the tab show it.

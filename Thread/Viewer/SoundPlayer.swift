@@ -37,11 +37,10 @@ final class SoundPlayer {
     /// How far ahead sound is set going, for the reading to be ready.
     private static let lead = 0.08
 
-    static let scrubsKey = "ScrubSound"
     /// Whether moving the playhead plays a snippet (Shift-S).
     static var scrubs: Bool {
-        get { UserDefaults.standard.object(forKey: scrubsKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: scrubsKey) }
+        get { AppSettings.shared.scrubsSound }
+        set { AppSettings.shared.scrubsSound = newValue }
     }
 
     init(editor: EditorModel) {

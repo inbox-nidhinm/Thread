@@ -52,7 +52,7 @@ struct EditorView: View {
                 }
             }
             if editor.showSettings {
-                ProjectSettings(editor: editor)
+                ProjectSettingsCard(editor: editor)
                     .transition(.opacity)
             }
             MenuLayer()

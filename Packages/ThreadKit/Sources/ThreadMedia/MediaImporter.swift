@@ -70,11 +70,11 @@ public enum MediaImporter {
         return result
     }
 
-    /// Copies every linked file into the project folder, for when Copy media
-    /// into the project folder is turned on.
+    /// Copies every file that is not there yet to where the project keeps its
+    /// media, for when copying is turned on or that place changes.
     public static func collect(_ media: [MediaAsset], placement: MediaPlacement) async -> CollectResult {
         var result = CollectResult()
-        for var asset in media where !asset.storage.isCopied {
+        for var asset in media where !placement.isCollected(asset.storage) {
             guard let url = placement.url(for: asset.storage) else {
                 result.failed.append((asset.name, "The file could not be found."))
                 continue

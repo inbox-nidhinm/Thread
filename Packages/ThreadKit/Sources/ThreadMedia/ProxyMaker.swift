@@ -8,31 +8,31 @@ import ThreadModel
 /// viewer only. Exports always read the originals.
 ///
 /// A proxy is ProRes 422 Proxy, where every frame stands alone, at most
-/// `longSide` pixels on its long side, with the original's frame times,
+/// `ProxySize.longSide` pixels on its long side, with the original's frame times,
 /// turn and colour tags, so it can stand in for the original at any moment.
 /// It has no sound: sound is always read from the original.
 ///
 /// Its name comes from the original's fingerprint, so one proxy serves every
 /// project the file is in, and still does after the file moves.
 public enum Proxy {
-    public static let longSide = 1280
     /// Raised when proxies are made differently, so older ones are not used.
     static let version = 1
 
-    public static func fileName(for fingerprint: MediaFingerprint) -> String {
-        "\(fingerprint.sampleHash.prefix(32))-\(fingerprint.byteCount)-v\(version).mov"
+    /// 720p, the size they all were at first, is not named.
+    public static func fileName(for fingerprint: MediaFingerprint, size: ProxySize = .p720) -> String {
+        "\(fingerprint.sampleHash.prefix(32))-\(fingerprint.byteCount)-v\(version)\(size == .p720 ? "" : "-\(size.label)").mov"
     }
 
     /// Whether a proxy would be quicker than the file: any video but small
     /// ProRes, which is already what a proxy is.
-    public static func helps(_ asset: MediaAsset) -> Bool {
+    public static func helps(_ asset: MediaAsset, size: ProxySize = .p720) -> Bool {
         guard asset.kind == .video else { return false }
         let side = max(asset.info.pixelWidth ?? 0, asset.info.pixelHeight ?? 0)
-        return side > longSide || !(asset.info.codec ?? "").hasPrefix("ap")
+        return side > size.longSide || !(asset.info.codec ?? "").hasPrefix("ap")
     }
 
-    static func size(of original: CGSize) -> (width: Int, height: Int) {
-        let scale = min(1, Double(longSide) / Double(max(original.width, original.height, 1)))
+    static func size(of original: CGSize, _ size: ProxySize = .p720) -> (width: Int, height: Int) {
+        let scale = min(1, Double(size.longSide) / Double(max(original.width, original.height, 1)))
         // Even sizes, as video encoders want.
         func even(_ side: CGFloat) -> Int { max(Int((Double(side) * scale / 2).rounded()) * 2, 2) }
         return (even(original.width), even(original.height))
@@ -66,13 +66,13 @@ public final class ProxyJob: Sendable {
     /// Writes `source`'s proxy to `destination`. It is written beside it
     /// under another name and moved into place whole, so a file at
     /// `destination` is always a finished proxy. `progress` is 0 to 1.
-    public func make(from source: URL, to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+    public func make(from source: URL, to destination: URL, size: ProxySize = .p720, progress: @escaping @Sendable (Double) -> Void) async throws {
         let files = FileManager.default
-        try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ProjectFolders.make(destination.deletingLastPathComponent())
         let partial = destination.deletingPathExtension().appendingPathExtension("partial.mov")
         try? files.removeItem(at: partial)
         do {
-            try await write(source, to: partial, progress: progress)
+            try await write(source, to: partial, size: size, progress: progress)
             if isStopped { throw ProxyError.cancelled }
             if files.fileExists(atPath: destination.path) { try files.removeItem(at: destination) }
             try files.moveItem(at: partial, to: destination)
@@ -82,13 +82,13 @@ public final class ProxyJob: Sendable {
         }
     }
 
-    private func write(_ source: URL, to url: URL, progress: @Sendable (Double) -> Void) async throws {
+    private func write(_ source: URL, to url: URL, size: ProxySize, progress: @Sendable (Double) -> Void) async throws {
         let asset = AVURLAsset(url: source)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
               let (natural, turn, timescale) = try? await track.load(.naturalSize, .preferredTransform, .naturalTimeScale),
               let duration = try? await asset.load(.duration), duration.seconds > 0,
               let reader = try? AVAssetReader(asset: asset) else { throw ProxyError.unreadable }
-        let (width, height) = Proxy.size(of: natural)
+        let (width, height) = Proxy.size(of: natural, size)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange,
             kCVPixelBufferWidthKey as String: width,
