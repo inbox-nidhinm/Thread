@@ -21,6 +21,10 @@ The sequence's own dynamic range decides. An HLG or PQ sequence exported as HEVC
 
 `ThreadExport.SequenceExporter.export` runs on a background thread from a copy of the sequence taken when Export is pressed, so later edits do not reach it. It builds each frame itself, top track over lower ones, with Core Image: a still is read once, a clip through its own `AVAssetReader` reading forward, each picture fitted inside the frame. Picture and sound are fed to the writer in turn, each when the writer takes more, with the sound kept up to a second ahead of the picture: waiting on one while the writer waits for the other stalls the export (it did, at 40% of a 15 second sequence). Sound is the same `MixReader` the player uses (volume, mute, solo, Twine's limiter), as AAC at 256 kb/s in an MP4 or 24-bit PCM in a MOV. Stopping deletes the part-written file.
 
+**Memory is given back every frame** (22 December 2026). The loop runs each frame inside an `autoreleasepool`, and a clip's reader is let go after the first frame that does not show it (it used to be kept 30 seconds past its clip). Without the pool every decoded picture stayed until the export ended: 28 MB for each 4K frame, some 17 GB for a 17 second sequence, and the Mac stalled making room, which showed as reads of a few megabytes taking seconds. In the app a 17.6 second 1080p sequence of twelve clips from three 4K ProRes files went from 37 seconds to 4.4, every frame the same to the pixel. Any new loop over decoded frames needs the same, unless it awaits as it goes.
+
+To time an export, a second of the sequence at a time: `THREAD_BENCH_PROJECT=folder swift test -c release --package-path Packages/ThreadKit --filter ExportBenchmark`, with a project that keeps its own copies of its media. Run it several times in a row, as the stalls only came once memory ran out, and watch `vm_stat 1`: the pictures are charged to Apple's decoder, so Thread's own memory looks small however many are held.
+
 Bitrates: H.264 at 0.15 bits a pixel a frame, HEVC at 0.12. ProRes sets its own.
 
 ## Left for later

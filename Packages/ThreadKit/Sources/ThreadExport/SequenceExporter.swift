@@ -127,49 +127,57 @@ public enum SequenceExporter {
         var n = 0
         var videoDone = false
         while !videoDone || !soundDone {
-            if job.isCancelled { throw fail(.cancelled) }
-            if writer.status == .failed { throw fail(.cannotWrite(writer.error?.localizedDescription ?? "")) }
-            var moved = false
-            if !videoDone, video.isReadyForMoreMediaData {
-                let time = range.lowerBound + Rational(Int64(n)) * rate.frameDuration
-                let stamp = CMTime(value: Int64(n) * rate.frameDuration.numerator, timescale: CMTimeScale(rate.frameDuration.denominator))
-                var picture = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
-                    pictures.image(for: clip, at: time)
-                }.picture
-                if !dynamicRange.isHDR && format.dynamicRange.isHDR {
-                    // Brought down to SDR's brightness rather than clipped.
-                    picture = picture.applyingFilter("CIToneMapHeadroom", parameters: ["inputTargetHeadroom": 1.0])
-                }
-                guard let pool = adaptor.pixelBufferPool else { throw fail(.cannotWrite("no frames to draw into")) }
-                var made: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
-                guard let buffer = made else { throw fail(.cannotWrite("no frame to draw into")) }
-                tag(buffer, dynamicRange)
-                context.render(picture, to: buffer, bounds: frame, colorSpace: space)
-                guard adaptor.append(buffer, withPresentationTime: stamp) else {
-                    throw fail(.cannotWrite(writer.error?.localizedDescription ?? "a frame was refused"))
-                }
-                n += 1
-                progress(Double(n) / Double(frames))
-                if n == frames {
-                    videoDone = true
-                    video.markAsFinished()
-                }
-                moved = true
-            }
-            // Sound kept up to a second ahead of the picture.
-            let pictureTime = Double(n) * rate.frameDuration.seconds
-            if !soundDone, let audio, let mix, audio.isReadyForMoreMediaData, videoDone || soundTime < pictureTime + 1 {
-                if let piece = mix.next() {
-                    guard let restamped = restamp(piece.buffer, by: -offset), audio.append(restamped) else {
-                        throw fail(.cannotWrite(writer.error?.localizedDescription ?? "the sound was refused"))
+            // Each frame's temporary objects are given back as it ends.
+            // Without this they stay until the export does, every decoded
+            // picture with them (28 MB for a 4K frame): some 17 GB for a 17
+            // second sequence, and the Mac stalls making room for it.
+            let moved = try autoreleasepool {
+                if job.isCancelled { throw fail(.cancelled) }
+                if writer.status == .failed { throw fail(.cannotWrite(writer.error?.localizedDescription ?? "")) }
+                var moved = false
+                if !videoDone, video.isReadyForMoreMediaData {
+                    let time = range.lowerBound + Rational(Int64(n)) * rate.frameDuration
+                    let stamp = CMTime(value: Int64(n) * rate.frameDuration.numerator, timescale: CMTimeScale(rate.frameDuration.denominator))
+                    var picture = Compositor.picture(of: sequence, at: time, frame: frame) { clip, time in
+                        pictures.image(for: clip, at: time)
+                    }.picture
+                    if !dynamicRange.isHDR && format.dynamicRange.isHDR {
+                        // Brought down to SDR's brightness rather than clipped.
+                        picture = picture.applyingFilter("CIToneMapHeadroom", parameters: ["inputTargetHeadroom": 1.0])
                     }
-                    soundTime = piece.time - offset + piece.duration
-                } else {
-                    soundDone = true
-                    audio.markAsFinished()
+                    guard let pool = adaptor.pixelBufferPool else { throw fail(.cannotWrite("no frames to draw into")) }
+                    var made: CVPixelBuffer?
+                    CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+                    guard let buffer = made else { throw fail(.cannotWrite("no frame to draw into")) }
+                    tag(buffer, dynamicRange)
+                    context.render(picture, to: buffer, bounds: frame, colorSpace: space)
+                    pictures.frameDrawn()
+                    guard adaptor.append(buffer, withPresentationTime: stamp) else {
+                        throw fail(.cannotWrite(writer.error?.localizedDescription ?? "a frame was refused"))
+                    }
+                    n += 1
+                    progress(Double(n) / Double(frames))
+                    if n == frames {
+                        videoDone = true
+                        video.markAsFinished()
+                    }
+                    moved = true
                 }
-                moved = true
+                // Sound kept up to a second ahead of the picture.
+                let pictureTime = Double(n) * rate.frameDuration.seconds
+                if !soundDone, let audio, let mix, audio.isReadyForMoreMediaData, videoDone || soundTime < pictureTime + 1 {
+                    if let piece = mix.next() {
+                        guard let restamped = restamp(piece.buffer, by: -offset), audio.append(restamped) else {
+                            throw fail(.cannotWrite(writer.error?.localizedDescription ?? "the sound was refused"))
+                        }
+                        soundTime = piece.time - offset + piece.duration
+                    } else {
+                        soundDone = true
+                        audio.markAsFinished()
+                    }
+                    moved = true
+                }
+                return moved
             }
             if !moved { Thread.sleep(forTimeInterval: 0.001) }
         }
@@ -286,9 +294,8 @@ private final class Pictures {
     private let frameLength: Rational
     private var readers: [UUID: ClipFrames] = [:]
     private var stills: [URL: CIImage] = [:]
-    /// How long after its end a clip may still be needed: the longest a
-    /// transition reaches past a cut.
-    private let reach = Rational(30)
+    /// The clips asked for since the last frame was drawn.
+    private var shown: Set<UUID> = []
 
     init(media: [UUID: ExportMedia], frame: Rational) {
         self.media = media
@@ -304,18 +311,24 @@ private final class Pictures {
             stills[file.url] = image
             return image
         case .video:
-            // Readers for clips already passed are let go.
-            for (id, reader) in readers where reader.end <= time { readers[id] = nil }
             // Before the file's start (a transition's incoming clip with no
             // footage there) its first frame holds; past its end, its last.
             let seconds = max(clip.sourceTime(at: time, frame: frameLength).seconds, 0)
-            if readers[clip.id] == nil {
-                readers[clip.id] = ClipFrames(file.url, backwards: clip.isReversed, end: clip.end + reach)
-            }
+            shown.insert(clip.id)
+            if readers[clip.id] == nil { readers[clip.id] = ClipFrames(file.url, backwards: clip.isReversed) }
             return readers[clip.id]?.frame(at: seconds)
         case .audio:
             return nil
         }
+    }
+
+    /// Lets go of the readers this frame did not use. A clip is on screen in
+    /// one unbroken stretch, its transitions included, so one missing from a
+    /// frame has been passed. Each open reader holds a decoder and full-size
+    /// frames read ahead.
+    func frameDrawn() {
+        readers = readers.filter { shown.contains($0.key) }
+        shown.removeAll(keepingCapacity: true)
     }
 }
 
@@ -323,7 +336,6 @@ private final class Pictures {
 /// moment asked for; asked for an earlier moment than it holds (a reversed
 /// clip, or a transition's incoming clip), it starts again a little before.
 private final class ClipFrames {
-    let end: Rational
     private let asset: AVURLAsset
     private let track: AVAssetTrack
     private let orientation: CGImagePropertyOrientation
@@ -336,12 +348,11 @@ private final class ClipFrames {
     private let stretch = 0.5
     private let slack = 0.0005
 
-    init?(_ url: URL, backwards: Bool, end: Rational) {
+    init?(_ url: URL, backwards: Bool) {
         asset = AVURLAsset(url: url)
         guard let (track, transform) = Self.videoTrack(of: asset) else { return nil }
         self.track = track
         self.backwards = backwards
-        self.end = end
         orientation = Self.orientation(transform)
     }
 
