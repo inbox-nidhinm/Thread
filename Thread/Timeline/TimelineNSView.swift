@@ -1242,7 +1242,7 @@ final class TimelineNSView: NSView {
         let top = Theme.ruler / 2
         NSRect(x: px - Theme.playheadLine / 2, y: top, width: Theme.playheadLine, height: bounds.height - top).fill()
         guard let pill = playheadPill() else { return }
-        color(Theme.fillAccent).setFill()
+        color(Theme.fillPlayhead).setFill()
         NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
         let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.playhead, .foregroundColor: color(Theme.inkOnAccent)]
         let size = playheadTime.size(withAttributes: attributes)

@@ -191,6 +191,10 @@ extension Theme {
     public static let rulerDot: CGFloat = 2.5
     public static let rulerDotOpacity: CGFloat = 0.7
     public static let playheadPill: CGFloat = 22
+    /// The pill's own purple, deeper than `fillAccent`, so the small white
+    /// time on it is easy to read (the user, 23 December 2026): 4.7 to 1,
+    /// where the accent gives 3.3.
+    public static let fillPlayhead = pair("#8d53d3", "#8d53d3")
     public static let playheadPillPad: CGFloat = 11
     /// The least room between two times on the ruler.
     public static let rulerStep: CGFloat = 64
