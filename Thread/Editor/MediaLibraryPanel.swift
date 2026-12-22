@@ -16,7 +16,6 @@ struct MediaLibraryPanel: View {
             ProjectTitle(editor: editor)
             PanelDivider()
             header
-            PanelDivider()
             if editor.project.media.isEmpty {
                 empty
             } else {
@@ -94,7 +93,8 @@ struct MediaLibraryPanel: View {
                 MediaTile(asset: asset, editor: editor, hovered: $hovered)
             }
         }
-        .padding(Theme.panelPad)
+        // The header above has room of its own under its words.
+        .padding([.horizontal, .bottom], Theme.panelPad)
     }
 
     // MARK: List
@@ -105,7 +105,7 @@ struct MediaLibraryPanel: View {
                 MediaRow(asset: asset, editor: editor, hovered: $hovered)
             }
         }
-        .padding(Theme.space8)
+        .padding([.horizontal, .bottom], Theme.space8)
     }
 
     /// How many files cannot be found, and the way to find them.

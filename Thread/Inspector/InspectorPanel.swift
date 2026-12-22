@@ -7,18 +7,16 @@ import ThreadModel
 /// changed about them, not facts (the user, 22 December 2026); a file in the
 /// library shows what was read from it; with nothing selected, nothing. The
 /// project's settings are on a card of their own (`ProjectSettingsCard`),
-/// opened from the button at the foot.
+/// opened from the button at the head, beside Export.
 struct InspectorPanel: View {
     @Bindable var editor: EditorModel
 
     var body: some View {
         if editor.versions != nil { VersionsPanel(editor: editor) } else {
             VStack(spacing: 0) {
-                selected
+                InspectorHead(editor: editor)
                 PanelDivider()
-                PillButton(title: "Project Settings", icon: .settings, kind: .outline, wide: true, small: true) { editor.openSettings() }
-                    .help("Project Settings (⌥⌘,)")
-                    .padding(Theme.panelPad)
+                selected
             }
         }
     }
@@ -79,6 +77,24 @@ struct InspectorPanel: View {
             if editor.selectedMedia.count == 1, let asset = editor.asset(editor.selectedMedia.first!) { return .file(asset) }
         }
         return .nothing
+    }
+}
+
+/// The inspector's head, laid out as Twine's (the user, 23 December 2026):
+/// Project Settings where Twine has its mode switch, and Export at the right,
+/// both always in sight.
+private struct InspectorHead: View {
+    let editor: EditorModel
+
+    var body: some View {
+        HStack(spacing: Theme.space6) {
+            PillButton(title: "Project Settings", kind: .outline, wide: true) { editor.openSettings() }
+                .help("Project Settings (⌥⌘,)")
+            HeadButton(title: "Export", disabled: editor.isMoving || editor.sequenceEnd <= .zero) { editor.openExport() }
+                .help("Export (⌘E)")
+        }
+        .padding(.horizontal, Theme.panelPad)
+        .padding(.vertical, Theme.space10)
     }
 }
 
