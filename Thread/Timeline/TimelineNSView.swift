@@ -1530,17 +1530,18 @@ final class TimelineNSView: NSView {
             if !editor.selection.contains(clip.id) { editor.select(clip.id) }
             let selection = editor.selection
             let linked = editor.sequence.hasLinks(selection)
-            let kinds = Set(selection.compactMap { editor.sequence.place(of: $0)?.kind })
+            let clips = editor.sequence.clips(selection)
+            let both = !editor.sequence.clips(selection, .video).isEmpty && !editor.sequence.clips(selection, .audio).isEmpty
             entries = [
-                .item("Split at Playhead", disabled: !selection.contains { id in
-                    editor.sequence.clip(id).map { $0.start < editor.playhead && editor.playhead < $0.end } ?? false
+                .item("Split at Playhead", disabled: !clips.contains {
+                    $0.start < editor.playhead && editor.playhead < $0.end
                 }) { [editor] in editor.split(at: editor.playhead, clips: selection) },
                 .separator,
                 .item("Detach Audio", disabled: !linked) { [editor] in editor.detachAudio(selection) },
-                .item("Link", disabled: linked || kinds.count < 2) { [editor] in editor.link(selection) },
+                .item("Link", disabled: linked || !both) { [editor] in editor.link(selection) },
                 .separator,
                 .item("Show in Finder") { [editor] in
-                    editor.showInFinder(Set(selection.compactMap { editor.sequence.clip($0)?.mediaID }))
+                    editor.showInFinder(Set(clips.map(\.mediaID)))
                 },
                 .separator,
                 .item("Delete") { [editor] in editor.deleteSelection() },

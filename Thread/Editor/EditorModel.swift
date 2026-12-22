@@ -579,7 +579,7 @@ final class EditorModel {
         guard !ids.isEmpty else { return }
         store.perform(.removeMedia(Array(ids)))
         selectedMedia.subtract(ids)
-        selection = selection.filter { sequence.clip($0) != nil }
+        selection = Set(sequence.clips(selection).map(\.id))
     }
 
     func showInFinder(_ ids: Set<UUID>) {
@@ -614,7 +614,7 @@ final class EditorModel {
     /// The stretch from the first selected clip's start to the last one's
     /// end. Nil with no clip selected.
     var selectedRange: Range<Rational>? {
-        let clips = selection.compactMap { sequence.clip($0) }
+        let clips = sequence.clips(selection)
         guard let start = clips.map(\.start).min(), let end = clips.map(\.end).max(), start < end else { return nil }
         return start..<end
     }
@@ -667,7 +667,7 @@ final class EditorModel {
     /// The sound clips a selection reaches: sound clips selected, and the
     /// sound linked to selected pictures.
     func soundClips(_ ids: Set<UUID>) -> [Clip] {
-        let links = Set(ids.compactMap { sequence.clip($0)?.linkID })
+        let links = Set(sequence.clips(ids).compactMap(\.linkID))
         return sequence.audioTracks.flatMap(\.clips).filter { ids.contains($0.id) || $0.linkID.map(links.contains) == true }
     }
 
@@ -766,7 +766,7 @@ final class EditorModel {
         guard !ids.isEmpty else { return }
         isPlaying = false
         place(ids, at: playhead, insert: insert)
-        if let end = selection.compactMap({ sequence.clip($0)?.end }).max() { playhead = end }
+        if let end = sequence.clips(selection).map(\.end).max() { playhead = end }
     }
 
     /// Shift-Delete: the selected clips go and the time they leave closes.
@@ -923,7 +923,7 @@ final class EditorModel {
     /// nearest the playhead. The new one is selected when there is one.
     func addTransitions() {
         var added: [TransitionPlacement] = []
-        let pictures = selection.filter { sequence.place(of: $0)?.kind == .video }
+        let pictures = sequence.clips(selection, .video).map(\.id)
         if !pictures.isEmpty {
             for id in pictures {
                 guard let clip = sequence.clip(id), let p = sequence.place(of: id) else { continue }

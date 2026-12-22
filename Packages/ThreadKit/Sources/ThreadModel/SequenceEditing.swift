@@ -58,17 +58,54 @@ extension EditSequence {
         place(of: id).map { tracks($0.kind)[$0.track].clips[$0.index] }
     }
 
-    /// The ids given and every clip linked to any of them.
-    public func withLinked(_ ids: Set<UUID>) -> Set<UUID> {
-        let links = Set(ids.compactMap { clip($0)?.linkID })
-        guard !links.isEmpty else { return ids }
-        return ids.union(allClips.filter { $0.linkID.map(links.contains) ?? false }.map(\.id))
+    /// The clips with these ids, in one walk: `clip(_:)` for each of many
+    /// searches the whole sequence every time.
+    public func clips(_ ids: Set<UUID>) -> [Clip] { clips(ids, .video) + clips(ids, .audio) }
+
+    /// Those of them on tracks of one kind.
+    public func clips(_ ids: Set<UUID>, _ kind: TrackKind) -> [Clip] {
+        guard !ids.isEmpty else { return [] }
+        var found: [Clip] = []
+        for track in tracks(kind) {
+            for i in track.clips.indices where ids.contains(track.clips[i].id) { found.append(track.clips[i]) }
+        }
+        return found
     }
 
-    /// Where the last clip ends.
-    public var duration: Rational { allClips.map(\.end).max() ?? .zero }
+    /// The ids given and every clip linked to any of them.
+    public func withLinked(_ ids: Set<UUID>) -> Set<UUID> {
+        // Two walks of the clips, however many are asked for: looking each
+        // up on its own took seconds with every clip of a long one selected.
+        // Read where they are, as copying a clip out costs more than this.
+        var links = Set<UUID>()
+        for tracks in [videoTracks, audioTracks] {
+            for track in tracks {
+                for i in track.clips.indices {
+                    if let link = track.clips[i].linkID, ids.contains(track.clips[i].id) { links.insert(link) }
+                }
+            }
+        }
+        guard !links.isEmpty else { return ids }
+        var all = ids
+        for tracks in [videoTracks, audioTracks] {
+            for track in tracks {
+                for i in track.clips.indices {
+                    if let link = track.clips[i].linkID, links.contains(link) { all.insert(track.clips[i].id) }
+                }
+            }
+        }
+        return all
+    }
 
-    public var isEmpty: Bool { allClips.isEmpty }
+    /// Where the last clip ends. A track's clips are in time order and never overlap, so its last one
+    /// ends last. The ruler asks for every mark it draws.
+    public var duration: Rational { max(Self.end(of: videoTracks), Self.end(of: audioTracks)) }
+
+    private static func end(of tracks: [Track]) -> Rational {
+        tracks.reduce(.zero) { max($0, $1.clips.last?.end ?? .zero) }
+    }
+
+    public var isEmpty: Bool { videoTracks.allSatisfy(\.clips.isEmpty) && audioTracks.allSatisfy(\.clips.isEmpty) }
 
     /// Whether any clip on a track of `kind` at `track` lies in `start..<end`,
     /// leaving out the clips in `except`.
@@ -301,6 +338,16 @@ extension EditSequence {
 
     /// Whether any of `ids` is linked to another clip.
     public func hasLinks(_ ids: Set<UUID>) -> Bool {
-        ids.contains { id in clip(id)?.linkID.map { link in allClips.contains { $0.id != id && $0.linkID == link } } ?? false }
+        let links = Set(clips(ids).compactMap(\.linkID))
+        guard !links.isEmpty else { return false }
+        var seen = Set<UUID>()
+        for tracks in [videoTracks, audioTracks] {
+            for track in tracks {
+                for i in track.clips.indices {
+                    if let link = track.clips[i].linkID, links.contains(link), !seen.insert(link).inserted { return true }
+                }
+            }
+        }
+        return false
     }
 }

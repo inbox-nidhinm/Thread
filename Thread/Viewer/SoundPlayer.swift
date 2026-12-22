@@ -48,6 +48,7 @@ final class SoundPlayer {
         feed = SoundFeed(renderer: renderer, queue: queue)
         synchronizer.addRenderer(renderer)
         follow()
+        finishMaking()
         followPlaying()
         followPlayhead()
     }
@@ -74,10 +75,7 @@ final class SoundPlayer {
             _ = editor.project.media
             _ = editor.missing
         } onChange: { [weak self] in
-            Task { @MainActor in
-                self?.remake()
-                self?.follow()
-            }
+            Task { @MainActor in self?.follow() }
         }
         remake()
     }
@@ -111,6 +109,10 @@ final class SoundPlayer {
     private func playingChanged() {
         guard let editor else { return }
         if editor.isPlaying, editor.playRate == 1 {
+            // Before anything asks whether there is sound: an edit made this
+            // moment may not have been noticed yet.
+            remake()
+            finishMaking()
             start(at: editor.playhead.seconds)
         } else if isPlaying {
             stop()
@@ -151,26 +153,57 @@ final class SoundPlayer {
     }
 
     func close() {
+        making?.task.cancel()
+        making = nil
         scrub.stop()
         stop()
     }
 
     // MARK: What is heard
 
+    /// The list of what is heard, being made in the background, and the way
+    /// to make it at once.
+    private var making: (task: Task<Void, Never>, now: @Sendable () -> [SoundSource])?
+
+    /// Makes the list again if anything it comes from changed. In the
+    /// background, as it goes through every clip after every edit, and asks
+    /// the disk where the files are.
     private func remake() {
         guard let editor else { return }
         let sequence = editor.sequence, media = editor.project.media, missing = editor.missing
         if let made = madeFrom, made.0 == sequence, made.1 == media, made.2 == missing { return }
         madeFrom = (sequence, media, missing)
-        let made = sequence.soundSources { id in
-            guard !missing.contains(id), let asset = media.first(where: { $0.id == id }) else { return nil }
-            return editor.url(of: asset)
+        let placement = editor.placement
+        let list: @Sendable () -> [SoundSource] = {
+            sequence.soundSources { id in
+                guard !missing.contains(id), let asset = media.first(where: { $0.id == id }) else { return nil }
+                return placement?.url(for: asset.storage)
+            }
         }
+        making?.task.cancel()
+        making = (Task { [weak self] in
+            let made = await Task.detached(priority: .userInitiated, operation: list).value
+            guard !Task.isCancelled, let self else { return }
+            making = nil
+            hear(made)
+        }, list)
+    }
+
+    /// Finishes a list still being made: playing starts with the last edit
+    /// heard.
+    private func finishMaking() {
+        guard let making else { return }
+        making.task.cancel()
+        self.making = nil
+        hear(making.now())
+    }
+
+    private func hear(_ made: [SoundSource]) {
         guard made != sources else { return }
         sources = made
         soundEnd = made.map { $0.start + $0.duration }.max() ?? 0
         // Playing on from where the sound is, with the change heard.
-        if isPlaying, let editor = self.editor {
+        if isPlaying, let editor {
             let now = clock?.seconds ?? editor.playhead.seconds
             start(at: now)
         }

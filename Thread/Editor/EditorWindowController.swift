@@ -105,7 +105,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func addTransition(_ sender: Any?) { editor.addTransitions() }
     @objc func setSpeedFromMenu(_ sender: NSMenuItem) { editor.setSpeed(editor.selection, Rational(Int64(sender.tag), 100)) }
     @objc func toggleReverse(_ sender: Any?) {
-        let reversed = editor.selection.compactMap { editor.sequence.clip($0) }.allSatisfy(\.isReversed)
+        let reversed = editor.sequence.clips(editor.selection).allSatisfy(\.isReversed)
         editor.setReversed(editor.selection, !reversed)
     }
     @objc func freezeFrame(_ sender: Any?) { editor.freezeFrame() }
@@ -159,25 +159,25 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
                 : !editor.selectedMedia.isEmpty
         case #selector(splitAtPlayhead(_:)):
             let targets = editor.selection.isEmpty ? sequence.clips(at: editor.playhead) : editor.selection
-            return targets.contains { id in sequence.clip(id).map { $0.start < editor.playhead && editor.playhead < $0.end } ?? false }
+            return sequence.clips(targets).contains { $0.start < editor.playhead && editor.playhead < $0.end }
         case #selector(detachAudio(_:)): return sequence.hasLinks(editor.selection)
         case #selector(linkClips(_:)):
-            let kinds = Set(editor.selection.compactMap { sequence.place(of: $0)?.kind })
-            return kinds.count == 2 && !sequence.hasLinks(editor.selection)
+            return !sequence.clips(editor.selection, .video).isEmpty && !sequence.clips(editor.selection, .audio).isEmpty
+                && !sequence.hasLinks(editor.selection)
         case #selector(appendToTimeline(_:)):
             return !editor.selectedMedia.isEmpty
         case #selector(insertAtPlayhead(_:)), #selector(overwriteAtPlayhead(_:)): return !editor.selectedMedia.isEmpty
         case #selector(rippleDelete(_:)): return !editor.selection.isEmpty
         case #selector(addTransition(_:)):
-            return editor.selection.contains { sequence.place(of: $0)?.kind == .video }
+            return !sequence.clips(editor.selection, .video).isEmpty
                 || (editor.selection.isEmpty && sequence.videoTracks.contains { !$0.clips.isEmpty })
         case #selector(setSpeedFromMenu(_:)):
-            let clips = editor.selection.compactMap { sequence.clip($0) }.filter { !$0.isFreeze }
+            let clips = sequence.clips(editor.selection).filter { !$0.isFreeze }
             let speeds = Set(clips.map(\.speed))
             item.state = speeds == [Rational(Int64(item.tag), 100)] ? .on : .off
             return !clips.isEmpty
         case #selector(toggleReverse(_:)):
-            let clips = editor.selection.compactMap { sequence.clip($0) }.filter { !$0.isFreeze }
+            let clips = sequence.clips(editor.selection).filter { !$0.isFreeze }
             item.state = !clips.isEmpty && clips.allSatisfy(\.isReversed) ? .on : .off
             return !clips.isEmpty
         case #selector(freezeFrame(_:)): return editor.freezeTarget != nil

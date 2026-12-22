@@ -29,7 +29,9 @@ extension EditSequence {
     /// they leave: everything after moves earlier on every unlocked track,
     /// as far as the clips that stay on each track allow.
     public mutating func rippleDelete(_ ids: Set<UUID>) {
-        let all = withLinked(ids).filter { id in place(of: id).map { !tracks($0.kind)[$0.track].isLocked } ?? false }
+        let linked = withLinked(ids)
+        let all = Set((videoTracks + audioTracks).filter { !$0.isLocked }
+            .flatMap { $0.clips.lazy.map(\.id).filter(linked.contains) })
         guard !all.isEmpty else { return }
         // The stretches of time the clips covered, joined where they touch
         // or overlap, latest first so earlier ones keep their times.

@@ -14,26 +14,35 @@ extension EditSequence {
         // sound linked to the clips it joins.
         var rises: [UUID: (before: Rational, after: Rational)] = [:]
         var falls: [UUID: (before: Rational, after: Rational)] = [:]
-        let sounds = audioTracks.flatMap(\.clips)
-        for track in videoTracks {
-            for placed in track.placedTransitions {
+        let transitions = videoTracks.flatMap(\.placedTransitions)
+        if !transitions.isEmpty {
+            // The sound clips by their link, gathered once.
+            var sounds: [UUID: [Clip]] = [:]
+            for track in audioTracks {
+                for clip in track.clips { if let link = clip.linkID { sounds[link, default: []].append(clip) } }
+            }
+            for placed in transitions {
                 if let out = placed.outgoing, let link = out.linkID {
-                    for sound in sounds where sound.linkID == link && sound.end == out.end {
+                    for sound in sounds[link] ?? [] where sound.end == out.end {
                         falls[sound.id] = (out.end - placed.range.lowerBound, placed.range.upperBound - out.end)
                     }
                 }
                 if let into = placed.incoming, let link = into.linkID {
-                    for sound in sounds where sound.linkID == link && sound.start == into.start {
+                    for sound in sounds[link] ?? [] where sound.start == into.start {
                         rises[sound.id] = (into.start - placed.range.lowerBound, placed.range.upperBound - into.start)
                     }
                 }
             }
         }
+        // Each file is asked for once: finding one asks the disk, and
+        // thousands of clips can share it.
+        var files: [UUID: URL?] = [:]
         var made: [SoundSource] = []
         let soloing = audioTracks.contains(where: \.isSolo)
         for track in audioTracks where !track.isMuted && (!soloing || track.isSolo) {
             for (i, original) in track.clips.enumerated() where !original.isFreeze {
-                guard let file = url(original.mediaID) else { continue }
+                if files[original.mediaID] == nil { files[original.mediaID] = .some(url(original.mediaID)) }
+                guard let file = files[original.mediaID] ?? nil else { continue }
                 var clip = original
                 var fadeIn = Rational.zero, fadeOut = Rational.zero
                 // A reversed clip keeps to its own footage.

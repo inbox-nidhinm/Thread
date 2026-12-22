@@ -28,7 +28,7 @@ struct InspectorPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch shown {
                 case .clips(let ids):
-                    let clips = ids.compactMap { editor.sequence.clip($0) }
+                    let clips = editor.sequence.clips(ids)
                     let pictures = editor.pictureClips(ids)
                     if !pictures.isEmpty {
                         TransformSection(editor: editor, clips: pictures)
@@ -71,7 +71,7 @@ struct InspectorPanel: View {
     private var shown: Shown {
         switch editor.focus {
         case .timeline:
-            let ids = editor.selection.filter { editor.sequence.clip($0) != nil }
+            let ids = Set(editor.sequence.clips(editor.selection).map(\.id))
             if !ids.isEmpty { return .clips(ids) }
             if let id = editor.selectedTransition, let placed = editor.sequence.placedTransition(id) { return .transition(placed) }
             if let id = editor.selectedMarker, let marker = editor.sequence.markers.first(where: { $0.id == id }) { return .marker(marker) }
