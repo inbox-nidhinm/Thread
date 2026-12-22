@@ -289,7 +289,7 @@ public enum SequenceExporter {
 /// The picture of each clip on screen: a video's frames read in order from
 /// where it is first needed (backwards a stretch at a time for a reversed
 /// clip), a picture's file read once.
-private final class Pictures {
+final class Pictures {
     private let media: [UUID: ExportMedia]
     private let frameLength: Rational
     private var readers: [UUID: ClipFrames] = [:]

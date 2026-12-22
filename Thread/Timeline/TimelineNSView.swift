@@ -1552,6 +1552,17 @@ final class TimelineNSView: NSView {
             let t = time(atX: p.x)
             guard editor.sequence.gap(at: t, row.kind, track: row.index) != nil else { return }
             entries = [.item("Close Gap") { [editor] in editor.closeGap(at: t, row.kind, track: row.index) }]
+        } else if p.x >= clipsLeft, p.y < Theme.ruler {
+            // The ruler, the playhead's pill included, as Twine's: which
+            // frame is the project's picture on Home.
+            guard editor.versions == nil else { return }
+            editor.isPlaying = false
+            let here = editor.playheadFrame
+            entries = [.item("Use This Frame as Thumbnail", checked: editor.project.thumbnailMoment == here,
+                             disabled: editor.project.firstPictureTime == nil) { [editor] in editor.setThumbnailFrame(here) }]
+            if editor.project.thumbnailTime != nil {
+                entries.append(.item("Use First Frame as Thumbnail") { [editor] in editor.setThumbnailFrame(nil) })
+            }
         } else {
             return
         }

@@ -1,6 +1,7 @@
 import AppKit
 import Synchronization
 import ThreadEditing
+import ThreadExport
 import ThreadModel
 
 /// One `.thread` project. It saves itself a moment after every change
@@ -191,6 +192,8 @@ final class ProjectDocument: NSDocument {
         var project: Project
         /// The package as it is on disk, whose other contents are kept.
         var package: URL?
+        /// The frame Home shows; nil with no picture on the timeline.
+        var still: SequenceStill?
     }
 
     /// The copy taken for the latest save to start, and the one being
@@ -207,7 +210,7 @@ final class ProjectDocument: NSDocument {
     /// this costs nothing), so an edit made while the save is being written
     /// leaves the project edited, and goes with the next save.
     override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
-        let saving = Saving(project: store.project, package: fileURL)
+        let saving = Saving(project: store.project, package: fileURL, still: Thumbnail.still(of: store.project, at: fileURL))
         saves.withLock { $0.next = saving }
         editedSinceSave = false
         return super.changeCountToken(for: saveOperation)
@@ -245,7 +248,10 @@ final class ProjectDocument: NSDocument {
             guard let self else { return }
             saveError = error
             if error != nil { editedSinceSave = true } else { onDisk = saves.withLock { $0.next?.project } }
+            if error != nil { drawn.withLock { $0 = nil } }
             savesUnderWay -= 1
+            // Home, gone back to before the save was written, shows it.
+            if error == nil, OpenProjects.shared.active == nil { HomeWindowController.shared.library.refresh() }
             guard savesUnderWay == 0 else { return }
             saves.withLock { $0.next = nil }
             let waiting = afterSaves
@@ -294,7 +300,9 @@ final class ProjectDocument: NSDocument {
     private nonisolated func savingNow() throws -> Saving {
         if let saving = saves.withLock({ $0.writing ?? $0.next }) { return saving }
         guard Thread.isMainThread else { throw ProjectFileError.unreadable }
-        return MainActor.assumeIsolated { Saving(project: store.project, package: fileURL) }
+        return MainActor.assumeIsolated {
+            Saving(project: store.project, package: fileURL, still: Thumbnail.still(of: store.project, at: fileURL))
+        }
     }
 
     nonisolated override func fileWrapper(ofType typeName: String) throws -> FileWrapper {
@@ -305,19 +313,22 @@ final class ProjectDocument: NSDocument {
         // be read fails the save: writing on would drop its versions.
         let package = FileWrapper(directoryWithFileWrappers: [:])
         var versions: [ProjectVersion: FileWrapper] = [:]
-        var before: FileWrapper?
+        var before: FileWrapper?, thumbnail: FileWrapper?
         if let url = saving.package, FileManager.default.fileExists(atPath: url.path) {
             let children = try FileWrapper(url: url, options: .immediate).fileWrappers ?? [:]
             before = children[ProjectFormat.projectFileName]
+            thumbnail = children[ProjectFormat.thumbnailFileName]
             for (name, child) in children[ProjectVersion.folderName]?.fileWrappers ?? [:] {
                 if let version = ProjectVersion(fileName: name) { versions[version] = child }
             }
             // Read from disk they have their names; naming one again, while it
             // is still in the package it was read from, throws.
-            for (name, child) in children where name != ProjectFormat.projectFileName && name != ProjectVersion.folderName {
+            for (name, child) in children where name != ProjectFormat.projectFileName && name != ProjectVersion.folderName
+                && name != ProjectFormat.thumbnailFileName {
                 package.addFileWrapper(child)
             }
         }
+        if let picture = picture(of: saving.still, before: thumbnail) { package.addFileWrapper(picture) }
         let file = FileWrapper(regularFileWithContents: data)
         file.preferredFilename = ProjectFormat.projectFileName
         package.addFileWrapper(file)
@@ -338,6 +349,28 @@ final class ProjectDocument: NSDocument {
             package.addFileWrapper(folder)
         }
         return package
+    }
+
+    // MARK: The picture on Home
+
+    /// What the picture in the package shows, once a save here has drawn it.
+    private nonisolated let drawn = Mutex<SequenceStill.Content?>(nil)
+
+    /// The picture to save: the one in the package while the frame it shows
+    /// is as it was, else drawn again. A frame that cannot be drawn (a file
+    /// is missing, or slow to come) keeps the old one, and the next save
+    /// tries again. Nothing on the timeline: no picture.
+    private nonisolated func picture(of still: SequenceStill?, before: FileWrapper?) -> FileWrapper? {
+        guard let still else {
+            drawn.withLock { $0 = nil }
+            return nil
+        }
+        if before != nil, drawn.withLock({ $0 }) == still.content { return before }
+        guard let png = Thumbnail.png(of: still) else { return before }
+        drawn.withLock { $0 = still.content }
+        let file = FileWrapper(regularFileWithContents: png)
+        file.preferredFilename = ProjectFormat.thumbnailFileName
+        return file
     }
 
     // MARK: Versions

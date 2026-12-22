@@ -15,6 +15,8 @@ public enum EditorCommand: Sendable {
     case setMediaFiles(MediaFilesMode)
     /// A change to the project's settings, with its name in Edit > Undo.
     case changeSettings(String, @Sendable (inout ProjectSettings) -> Void)
+    /// The moment the home screen's picture shows; nil for the first frame.
+    case setThumbnailTime(Rational?)
     /// The whole project as it was in an earlier version.
     case restore(Project)
     /// A change to the sequence with this id.
@@ -29,6 +31,7 @@ public enum EditorCommand: Sendable {
         case .relinkMedia(let assets): assets.count == 1 ? "Locate File" : "Locate \(assets.count) Files"
         case .setMediaFiles: "Change Media Files Setting"
         case .changeSettings(let name, _): name
+        case .setThumbnailTime: "Thumbnail Frame"
         case .restore: "Restore Version"
         case .sequence(_, let change): change.actionName
         }
@@ -55,6 +58,8 @@ public enum EditorCommand: Sendable {
             project.settings.mediaFiles = mode
         case .changeSettings(_, let change):
             change(&project.settings)
+        case .setThumbnailTime(let time):
+            project.thumbnailTime = time.map { max($0, .zero) }
         case .restore(let version):
             project = version
         case .sequence(let id, let change):

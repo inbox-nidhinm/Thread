@@ -6,11 +6,30 @@ public struct Project: Codable, Sendable, Equatable {
     public var settings: ProjectSettings
     public var media: [MediaAsset]
     public var sequences: [EditSequence]
+    /// The moment the project's picture on the home screen shows, when one
+    /// is chosen; nil is the first frame with a picture.
+    public var thumbnailTime: Rational?
 
-    public init(settings: ProjectSettings = ProjectSettings(), media: [MediaAsset] = [], sequences: [EditSequence] = [EditSequence(name: "Sequence 1")]) {
+    public init(settings: ProjectSettings = ProjectSettings(), media: [MediaAsset] = [], sequences: [EditSequence] = [EditSequence(name: "Sequence 1")],
+                thumbnailTime: Rational? = nil) {
         self.settings = settings
         self.media = media
         self.sequences = sequences
+        self.thumbnailTime = thumbnailTime
+    }
+
+    /// The first moment a clip shows, as many sequences start later than
+    /// zero; nil with no picture on the timeline.
+    public var firstPictureTime: Rational? {
+        sequences.first?.videoTracks.filter { !$0.isHidden }.flatMap(\.clips).map(\.start).min()
+    }
+
+    /// The moment the home screen's picture shows: the one chosen, held to
+    /// the last frame should the sequence be shorter since, or the first.
+    public var thumbnailMoment: Rational? {
+        guard let first = firstPictureTime, let sequence = sequences.first else { return nil }
+        guard let thumbnailTime else { return first }
+        return max(min(thumbnailTime, sequence.duration - sequence.format.frameRate.frameDuration), .zero)
     }
 
     public func asset(_ id: UUID) -> MediaAsset? { media.first { $0.id == id } }

@@ -524,6 +524,24 @@ final class EditorModel {
         }
     }
 
+    // MARK: The picture on Home
+
+    /// Makes the playhead's frame the project's picture on the home screen,
+    /// or the first frame again. It is drawn by the next save, a moment on.
+    func setThumbnailFrame(_ time: Rational?) {
+        guard time != project.thumbnailTime else { return }
+        store.perform(.setThumbnailTime(time))
+        let said = time == nil ? "The first frame is the thumbnail" : "This frame is the thumbnail"
+        notice = said
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if notice == said { notice = nil }
+        }
+    }
+
+    /// The frame the playhead is on: at the very end, the last one.
+    var playheadFrame: Rational { max(min(playhead, sequenceEnd - rate.frameDuration), .zero).floored(to: rate) }
+
     // MARK: Importing
 
     /// Files and folders, as many as wanted.
