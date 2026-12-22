@@ -2,7 +2,16 @@
 
 Measured on the branch `performance` (c436dcd) before any fix, in a separate release copy of the app, on the user's Mac (M4, 24 GB, a 60 Hz screen). The projects were made for it: ProRes 4K at 30, H.264 4K at 60 (a key frame every 4 seconds), H.264 with HEVC HLG over it, photos, and a 1080p talk cut into 200, 1,200 and 6,000 clips. Proxies were off. "Held" is how long the main thread was busy in one go, when the app answers nothing.
 
+## Fixed since
+
+The same steps on the same Mac, the same day:
+
+- **1, scrubbing.** The same 4 second drag over 4K 60 took 4.4 seconds (8.3 before), the longest hold 53 ms (356), 4 holds over 33 ms (68); a second run had none, 17 ms at most. The few left come with Scrub Sound off too, so they are not the sound's.
+- **2, memory.** Apple's decoder went from 2,754 MB to 14 MB half a minute after going Home and after closing the project, and from 1,805 to 7 MB a minute after another app came in front. Coming back, playing at once showed 57 of 60 pictures a second in 4K 60, and all 30 in ProRes.
+
 ## What to fix, worst first
+
+As first measured.
 
 1. **Scrubbing with sound freezes the app.** Dragging over 95 seconds of 4K in 4 seconds: 68 holds over 33 ms, the longest 356 ms, and the drag took twice as long as it should. With Scrub Sound off the longest was 11 ms. `SoundPlayer.scrubbed` sets the synchronizer's rate on the main thread for every move, and the system stops and restarts its sound queue each time, waiting for it.
 2. **2 GB of frames are never given back.** `FrameCache` fills to its budget (2,048 MB here) and keeps it on Home and after every project is closed (1,916 MB). The memory is charged to Apple's decoder process, not to Thread, so Activity Monitor shows Thread at 50 to 340 MB.

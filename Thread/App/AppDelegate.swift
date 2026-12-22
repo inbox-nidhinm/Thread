@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// arrives around now and opens in its own tab beside it.
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !MainWindowController.shared.hasContent { OpenProjects.shared.showHome() }
+        FrameMemory.shared.start()
     }
 
     /// Files may have been moved, or a disk plugged in, while another app was

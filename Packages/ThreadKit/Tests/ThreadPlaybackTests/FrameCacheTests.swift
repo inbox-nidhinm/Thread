@@ -78,4 +78,61 @@ import Testing
         #expect(cache.has(url, at: 2.0))
         #expect(!cache.has(url, at: 0.0))
     }
+
+    /// Waits for the seconds asked for to come in.
+    static func wait(_ cache: FrameCache, _ url: URL, _ seconds: [Double]) async throws {
+        for _ in 0..<400 where !seconds.allSatisfy({ cache.has(url, at: $0) }) { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func keepsOnlyTheFilesAskedFor() async throws {
+        let a = try await Self.makeMovie(seconds: 1), b = try await Self.makeMovie(seconds: 1)
+        defer { for url in [a, b] { try? FileManager.default.removeItem(at: url) } }
+        let cache = FrameCache(budget: 1 << 30)
+        cache.prefetch(a, at: 0)
+        cache.prefetch(b, at: 0)
+        try await Self.wait(cache, a, [0])
+        try await Self.wait(cache, b, [0])
+        let both = cache.bytesKept
+        cache.keep(only: [b])
+        #expect(!cache.has(a, at: 0) && cache.has(b, at: 0))
+        #expect(cache.bytesKept > 0 && cache.bytesKept < both)
+        cache.keep(only: [])
+        #expect(cache.bytesKept == 0)
+        // Asked for again, it is read again.
+        #expect(cache.frame(a, at: 0) == nil)
+        try await Self.wait(cache, a, [0])
+        #expect(cache.frame(a, at: 0) != nil)
+    }
+
+    /// A second still being read as its project closes is not kept.
+    @Test func dropsWhatWasBeingRead() async throws {
+        let url = try await Self.makeMovie(seconds: 2)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cache = FrameCache(budget: 1 << 30)
+        cache.prefetch(url, at: 0)
+        cache.keep(only: [])
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(cache.bytesKept == 0)
+        // Asked for again before it is in, it is wanted after all.
+        cache.prefetch(url, at: 1)
+        cache.keep(only: [])
+        cache.prefetch(url, at: 1)
+        try await Self.wait(cache, url, [1])
+        #expect(cache.has(url, at: 1))
+    }
+
+    @Test func trimsTheLeastRecentlyShown() async throws {
+        let url = try await Self.makeMovie(seconds: 3)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cache = FrameCache(budget: 1 << 30)
+        for second in 0..<3 {
+            cache.prefetch(url, at: Double(second))
+            try await Self.wait(cache, url, [Double(second)])
+        }
+        _ = cache.frame(url, at: 0)
+        cache.trim(to: cache.bytesKept / 2)
+        #expect(cache.has(url, at: 0) && !cache.has(url, at: 1))
+        cache.trim(to: 0)
+        #expect(cache.bytesKept == 0)
+    }
 }

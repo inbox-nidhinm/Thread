@@ -63,6 +63,9 @@ public final class FrameCache: @unchecked Sendable {
     /// Seconds being read now, and seconds waiting (newest last).
     private var reading = Set<Key>()
     private var waiting: [Key] = []
+    /// Seconds being read that were let go of meanwhile: dropped as they
+    /// come in.
+    private var unwanted = Set<Key>()
     /// Seconds a file does not have (past its end, or unreadable).
     private var empty = Set<Key>()
 
@@ -125,6 +128,29 @@ public final class FrameCache: @unchecked Sendable {
             segments[key] = nil
         }
         empty = empty.filter { url != nil && $0.url != url }
+        waiting.removeAll { url == nil || $0.url == url }
+        unwanted.formUnion(reading.filter { url == nil || $0.url == url })
+    }
+
+    /// Lets go of every frame of files not in `files`: projects closed or
+    /// out of sight.
+    public func keep(only files: Set<URL>) {
+        lock.lock()
+        defer { lock.unlock() }
+        for key in segments.keys where !files.contains(key.url) {
+            bytes -= segments[key]?.bytes ?? 0
+            segments[key] = nil
+        }
+        waiting.removeAll { !files.contains($0.url) }
+        unwanted.formUnion(reading.filter { !files.contains($0.url) })
+    }
+
+    /// Lets go of the least recently shown until at most `size` bytes are
+    /// kept: the Mac is short of memory.
+    public func trim(to size: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        evictLocked(to: size)
     }
 
     /// The memory kept frames take now, in bytes.
@@ -137,7 +163,11 @@ public final class FrameCache: @unchecked Sendable {
     // MARK: Reading
 
     private func askLocked(_ key: Key) {
-        guard key.second >= 0, !empty.contains(key), !reading.contains(key) else { return }
+        guard key.second >= 0, !empty.contains(key) else { return }
+        guard !reading.contains(key) else {
+            unwanted.remove(key)
+            return
+        }
         waiting.removeAll { $0 == key }
         waiting.append(key)
         if waiting.count > Self.waitingAtMost { waiting.removeFirst(waiting.count - Self.waitingAtMost) }
@@ -157,12 +187,14 @@ public final class FrameCache: @unchecked Sendable {
     private func finish(_ key: Key, _ frames: [Frame]?) {
         lock.lock()
         reading.remove(key)
-        if let frames, !frames.isEmpty {
+        if unwanted.remove(key) != nil {
+            // Let go of while it was read.
+        } else if let frames, !frames.isEmpty {
             let size = frames.reduce(0) { $0 + CVPixelBufferGetDataSize($1.buffer) }
             clock += 1
             segments[key] = Segment(frames: frames, bytes: size, lastUse: clock)
             bytes += size
-            evictLocked(keeping: key)
+            evictLocked(to: budget, keeping: key)
         } else {
             empty.insert(key)
         }
@@ -173,11 +205,11 @@ public final class FrameCache: @unchecked Sendable {
         }
     }
 
-    private func evictLocked(keeping kept: Key) {
-        guard bytes > budget else { return }
+    private func evictLocked(to size: Int, keeping kept: Key? = nil) {
+        guard bytes > size else { return }
         let order = segments.filter { $0.key != kept }.sorted { $0.value.lastUse < $1.value.lastUse }
         for (key, segment) in order {
-            guard bytes > budget else { break }
+            guard bytes > size else { break }
             segments[key] = nil
             bytes -= segment.bytes
         }

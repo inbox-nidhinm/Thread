@@ -23,7 +23,7 @@ The inspector's Sound section, one Volume row, is on Thread DS page 232:2, appro
 
 `SoundPlayer` hands the pieces to an `AVSampleBufferAudioRenderer` on its own queue and starts its synchronizer at the playhead 80 ms ahead; the viewer's picture follows the synchronizer's time while the sound plays (it waits for the sound to start, and runs on its own time past the sound's end). Sound is heard only at normal speed forwards. A change to the sequence while playing restarts the sound from where it is, with the change heard.
 
-**Scrubbing.** When the playhead moves without playing (a drag on the ruler, a step, a click), an 80 ms snippet from there plays, faded at both ends, as Final Cut Pro's audio skimming does. Playback > Scrub Sound, or Shift-S on the timeline, turns it off; the setting is the app's, not the project's.
+**Scrubbing.** When the playhead moves without playing (a drag on the ruler, a step, a click), an 80 ms snippet from there plays, faded at both ends, as Final Cut Pro's audio skimming does. `ScrubSound` (ThreadPlayback) reads and plays them on a queue of its own, one after another, each from wherever the playhead has got to, so moving never waits and a fast scrub skips what lies between. They go through an `AVAudioEngine` that keeps running until 2 seconds after the last. They used to go through the player's synchronizer, whose rate was set on the main thread for every move: the system stops and restarts its sound queue for that, and waits, which froze the app for up to 0.36 seconds at a time (22 December 2026). Never set the synchronizer's rate from something that repeats. Playback > Scrub Sound, or Shift-S on the timeline, turns it off; the setting is the app's, not the project's.
 
 ## Later
 

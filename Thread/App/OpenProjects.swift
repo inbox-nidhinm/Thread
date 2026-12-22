@@ -102,6 +102,7 @@ final class OpenProjects {
             active = document
             window.show(editor)
         }
+        FrameMemory.shared.tabChanged()
     }
 
     func move(from: Int, to: Int) {
@@ -142,6 +143,7 @@ final class OpenProjects {
         }
         tabs.remove(at: index)
         document.tabController?.leave()
+        FrameMemory.shared.closed()
         document.closeAfterSaving {
             HomeWindowController.shared.library.refresh()
             then()

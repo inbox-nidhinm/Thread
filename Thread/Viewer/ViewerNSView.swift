@@ -297,6 +297,9 @@ final class ViewerNSView: NSView {
     private var readingStills = Set<URL>()
     nonisolated private static let stillSide = 3840
 
+    /// Lets go of the pictures read; they are read again when shown.
+    func forgetStills() { stills = [:] }
+
     private func still(_ url: URL) -> CIImage? {
         if let known = stills[url] { return known }
         guard !readingStills.contains(url) else { return nil }
@@ -347,6 +350,15 @@ final class ViewerNSView: NSView {
         case (-1, 0, 0, -1): .down
         case (0, -1, 1, 0): .left
         default: .up
+        }
+    }
+
+    /// Reads what is at the playhead again, ready for a scrub or for playing
+    /// on, after its frames were let go of.
+    func readAgain() {
+        for clip in Compositor.clips(of: editor.sequence, at: editor.playhead) {
+            guard let (url, kind) = file(of: clip) else { continue }
+            if kind == .video { cache.prefetch(url, at: seconds(of: clip, at: editor.playhead)) } else { _ = still(url) }
         }
     }
 

@@ -11,8 +11,8 @@ import ThreadPlayback
 /// (`ViewerNSView`); while this plays at speed its time is the clock the
 /// picture follows, so the two stay together. At other speeds and
 /// backwards it is silent. While the playhead moves without playing (a
-/// scrub, a step, a click on the ruler) it plays a short snippet from there,
-/// as Final Cut Pro's audio skimming does, unless that is turned off.
+/// scrub, a step, a click on the ruler) it plays a short snippet from there
+/// (`ScrubSound`), unless that is turned off.
 ///
 /// Nothing that reads files runs on the main thread: reading and handing
 /// the sound over happen on `queue`, and the renderer plays it on the
@@ -24,6 +24,7 @@ final class SoundPlayer {
     private let renderer = AVSampleBufferAudioRenderer()
     private let queue = DispatchQueue(label: "Thread.sound", qos: .userInteractive)
     private let feed: SoundFeed
+    private let scrub = ScrubSound()
     private var sources: [SoundSource] = []
     /// Where the heard sound ends, in seconds.
     private var soundEnd = 0.0
@@ -35,8 +36,6 @@ final class SoundPlayer {
 
     /// How far ahead sound is set going, for the reading to be ready.
     private static let lead = 0.08
-    /// How long a scrub's snippet is.
-    private static let snippet = 0.08
 
     static let scrubsKey = "ScrubSound"
     /// Whether moving the playhead plays a snippet (Shift-S).
@@ -124,8 +123,7 @@ final class SoundPlayer {
         guard let editor, !editor.isPlaying, Self.scrubs, !sources.isEmpty else { return }
         let time = editor.playhead.seconds
         guard time < soundEnd else { return }
-        feed.begin(sources, from: time, length: Self.snippet)
-        setGoing(at: time, lead: 0.02)
+        scrub.move(to: time, in: sources)
     }
 
     private func start(at time: Double) {
@@ -133,7 +131,8 @@ final class SoundPlayer {
             if isPlaying { stop() }
             return
         }
-        feed.begin(sources, from: time, length: nil)
+        scrub.stop()
+        feed.begin(sources, from: time)
         setGoing(at: time, lead: Self.lead)
         isPlaying = true
     }
@@ -153,6 +152,7 @@ final class SoundPlayer {
     }
 
     func close() {
+        scrub.stop()
         stop()
     }
 
@@ -191,10 +191,10 @@ nonisolated private final class SoundFeed: @unchecked Sendable {
     }
 
     /// Drops what was handed over and reads from `from` instead.
-    func begin(_ sources: [SoundSource], from: Double, length: Double?) {
+    func begin(_ sources: [SoundSource], from: Double) {
         queue.async { [self] in
             halt()
-            guard let next = MixReader(sources, from: from, length: length) else { return }
+            guard let next = MixReader(sources, from: from) else { return }
             reading = next
             renderer.requestMediaDataWhenReady(on: queue) { [weak self] in
                 guard let self else { return }
