@@ -299,13 +299,13 @@ final class TimelineNSView: NSView {
         let asset = editor.asset(clip.mediaID)
         let dimmed = track.isHidden || track.isMuted
 
-        let shape = NSBezierPath(roundedRect: r, xRadius: Theme.radiusBar, yRadius: Theme.radiusBar)
+        let shape = NSBezierPath(roundedRect: r, xRadius: Theme.radiusClip, yRadius: Theme.radiusClip)
         let fill: Color = missing ? Theme.fillDangerHighlight
-            : selected ? Theme.timelineBarSelected
-            : row.kind == .video ? Theme.timelineBar : Theme.fillHighlightStrong
-        // A hidden or muted track's clips are drawn at half strength.
+            : row.kind == .video ? (selected ? Theme.fillClipVideoSelected : Theme.fillClipVideo)
+            : (selected ? Theme.fillClipAudioSelected : Theme.fillClipAudio)
+        // A hidden or muted track's clips are drawn as disabled.
         context.saveGState()
-        if dimmed { context.setAlpha(0.5) }
+        if dimmed { context.setAlpha(Theme.disabledOpacity) }
         color(fill).setFill()
         shape.fill()
 
@@ -320,16 +320,28 @@ final class TimelineNSView: NSView {
             case .video: drawFilmstrip(clip, url: url, kind: asset.kind, in: r, context: context)
             case .audio:
                 if let wave = editor.previews.waveform(url) {
-                    drawWaveform(wave, clip: clip, in: r, selected: selected)
+                    drawWaveform(wave, clip: clip, in: r)
                 }
             }
         }
         context.restoreGState()
 
-        let outline = NSBezierPath(roundedRect: r.insetBy(dx: Theme.hairline / 2, dy: Theme.hairline / 2),
-                                   xRadius: Theme.radiusBar, yRadius: Theme.radiusBar)
-        color(selected ? Theme.borderFocus : Theme.borderHairline).setStroke()
-        outline.lineWidth = selected ? Theme.line : Theme.hairline
+        // Under the pointer, and on the clips linked to it, the trim
+        // handles at both ends.
+        if hoverShows(clip), !missing {
+            context.saveGState()
+            shape.addClip()
+            color(Theme.fillClipHandle).setFill()
+            NSRect(x: r.minX, y: r.minY, width: min(Theme.clipHandle, r.width / 2), height: r.height).fill()
+            NSRect(x: r.maxX - min(Theme.clipHandle, r.width / 2), y: r.minY, width: min(Theme.clipHandle, r.width / 2), height: r.height).fill()
+            context.restoreGState()
+        }
+        // Selected: a line drawn inside the clip; otherwise its edge.
+        let width = selected ? Theme.line : Theme.hairline
+        let outline = NSBezierPath(roundedRect: r.insetBy(dx: width / 2, dy: width / 2),
+                                   xRadius: Theme.radiusClip, yRadius: Theme.radiusClip)
+        color(selected ? Theme.borderClipSelected : Theme.borderClipEdge).setStroke()
+        outline.lineWidth = width
         outline.stroke()
         context.restoreGState()
     }
@@ -362,24 +374,34 @@ final class TimelineNSView: NSView {
     private func drawName(_ clip: Clip, asset: MediaAsset?, in r: NSRect, missing: Bool) {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: TimelineType.clipName,
-            .foregroundColor: color(missing ? Theme.inkDanger : Theme.inkPrimary),
+            .foregroundColor: color(missing ? Theme.inkDanger : Theme.inkOnClip),
         ]
-        let left = r.minX + Theme.space6
+        let left = r.minX + Theme.space10
         let name = (missing ? "\(asset?.name ?? "File") missing" : asset?.name ?? "") as NSString
         let size = name.size(withAttributes: attributes)
-        let box = NSRect(x: left, y: r.midY - size.height / 2, width: max(r.maxX - left - Theme.space4, 0), height: size.height)
+        let box = NSRect(x: left, y: r.midY - size.height / 2, width: max(r.maxX - left - Theme.space10, 0), height: size.height)
         if box.width > Theme.space8 {
             name.draw(with: box, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], attributes: attributes)
         }
     }
 
+    /// The clip under the pointer and the clips linked to it: they show
+    /// their trim handles and name tags together.
+    private func hoveredClips(_ sequence: EditSequence) -> [UUID] {
+        guard drag == nil, editor.tool == .select, let hoveredClip, let hovered = sequence.clip(hoveredClip) else { return [] }
+        return hovered.linkID.map { link in sequence.allClips.filter { $0.linkID == link }.map(\.id) } ?? [hoveredClip]
+    }
+
+    private func hoverShows(_ clip: Clip) -> Bool {
+        guard let hoveredClip else { return false }
+        if clip.id == hoveredClip { return drag == nil && editor.tool == .select }
+        return hoveredClips(sequence).contains(clip.id)
+    }
+
     /// The name tags over the clip under the pointer and the clips linked
     /// to it, drawn above every clip.
     private func drawTags(rows: [Row], sequence: EditSequence) {
-        guard drag == nil, let hoveredClip, let place = sequence.place(of: hoveredClip) else { return }
-        let hovered = sequence.tracks(place.kind)[place.track].clips[place.index]
-        let ids = hovered.linkID.map { link in sequence.allClips.filter { $0.linkID == link }.map(\.id) } ?? [hoveredClip]
-        for id in ids {
+        for id in hoveredClips(sequence) {
             guard let place = sequence.place(of: id),
                   !sequence.tracks(place.kind)[place.track].isCollapsed,
                   !editor.missing.contains(sequence.tracks(place.kind)[place.track].clips[place.index].mediaID),
@@ -388,15 +410,17 @@ final class TimelineNSView: NSView {
             let r = rect(of: clip, in: row)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: TimelineType.clipName,
-                .foregroundColor: color(Theme.inkOnAccent),
+                .foregroundColor: color(Theme.inkOnClip),
             ]
             let name = (editor.asset(clip.mediaID)?.name ?? "") as NSString
             let size = name.size(withAttributes: attributes)
-            let left = max(r.minX, clipsLeft) + Theme.space4
-            let width = min(size.width + Theme.space6 * 2, max(r.maxX - left - Theme.space4, 0))
+            // 10 from the clip's start, clear of the trim handle; cut off at
+            // the clip's end.
+            let left = max(r.minX, clipsLeft) + Theme.clipTagInset
+            let width = min(size.width + Theme.space6 * 2, max(r.maxX - left, 0))
             guard width > Theme.space20 else { continue }
-            let tag = NSRect(x: left, y: r.minY + Theme.space4, width: width, height: Theme.clipTagHeight)
-            color(Theme.surfaceTooltip).setFill()
+            let tag = NSRect(x: left, y: r.minY + Theme.clipTagTop, width: width, height: Theme.badgeHeight)
+            color(place.kind == .video ? Theme.fillClipVideo : Theme.fillClipAudio).setFill()
             NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
             let textLeft = tag.minX + Theme.space6
             name.draw(with: NSRect(x: textLeft, y: tag.midY - size.height / 2, width: max(tag.maxX - Theme.space6 - textLeft, 0), height: size.height),
@@ -406,7 +430,7 @@ final class TimelineNSView: NSView {
 
     /// The sound's peaks, mirrored about the clip's middle, a bar every
     /// point and a half, filling the clip.
-    private func drawWaveform(_ wave: MediaPreviews.Waveform, clip: Clip, in r: NSRect, selected: Bool) {
+    private func drawWaveform(_ wave: MediaPreviews.Waveform, clip: Clip, in r: NSRect) {
         let top = r.minY + Theme.space2
         let mid = (top + r.maxY) / 2
         let half = (r.maxY - top) / 2 - Theme.space2
@@ -433,22 +457,27 @@ final class TimelineNSView: NSView {
         }
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.addPath(path)
-        context.setFillColor(color(selected ? Theme.inkPrimary : Theme.inkSecondary).cgColor)
+        context.setFillColor(color(Theme.inkWaveform).cgColor)
         context.fillPath()
     }
 
     private func drawHeaders(rows: [Row], sequence: EditSequence) {
         color(Theme.surfaceSunken).setFill()
         NSRect(x: 0, y: Theme.ruler, width: clipsLeft, height: bounds.height).fill()
-        let nameAttributes: [NSAttributedString.Key: Any] = [.font: TimelineType.trackName, .foregroundColor: color(Theme.inkPrimary)]
+        let nameAttributes: [NSAttributedString.Key: Any] = [.font: TimelineType.trackName, .foregroundColor: color(Theme.inkSecondaryStrong)]
         for row in rows where row.rect.maxY > Theme.ruler {
             let track = sequence.tracks(row.kind)[row.index]
             let name = track.name as NSString
             let size = name.size(withAttributes: nameAttributes)
-            name.draw(at: NSPoint(x: Theme.space12, y: row.rect.midY - size.height / 2), withAttributes: nameAttributes)
+            name.draw(at: NSPoint(x: Theme.space10, y: row.rect.midY - size.height / 2), withAttributes: nameAttributes)
+            // Ghost buttons; one that is on takes the accent.
             for (icon, on, box) in switches(of: track, kind: row.kind, in: row.rect) {
-                let tint = on ? Theme.inkAccent : Theme.inkTertiary
-                drawIcon(icon, in: box.insetBy(dx: (box.width - Theme.iconRow) / 2, dy: (box.height - Theme.iconRow) / 2), color: tint)
+                if on {
+                    color(Theme.fillAccentHighlight).setFill()
+                    NSBezierPath(roundedRect: box, xRadius: Theme.radiusTrackSwitch, yRadius: Theme.radiusTrackSwitch).fill()
+                }
+                let tint = on ? Theme.inkAccent : Theme.inkSecondary
+                drawIcon(icon, in: box.insetBy(dx: (box.width - Theme.iconSmall) / 2, dy: (box.height - Theme.iconSmall) / 2), color: tint)
             }
             color(Theme.borderHairline).setFill()
             NSRect(x: 0, y: row.rect.maxY - Theme.hairline, width: clipsLeft, height: Theme.hairline).fill()
@@ -460,10 +489,10 @@ final class TimelineNSView: NSView {
     /// A track header's switches, right to left: lock, then hide for video
     /// or mute for audio. Solo and Collapse are in the header's menu.
     private func switches(of track: Track, kind: TrackKind, in rect: NSRect) -> [(Icon, Bool, NSRect)] {
-        let side = Theme.transportButton
-        var right = clipsLeft - Theme.space6
+        let side = Theme.trackSwitch
+        var right = clipsLeft - Theme.space4 + Theme.space2
         func next() -> NSRect {
-            right -= side
+            right -= side + Theme.space2
             return NSRect(x: right, y: rect.midY - side / 2, width: side, height: side)
         }
         var items: [(Icon, Bool, NSRect)] = [(track.isLocked ? .lock : .unlock, track.isLocked, next())]

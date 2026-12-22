@@ -59,13 +59,14 @@ struct ColourBadge: View {
     let range: DynamicRange
     let detail: String
 
+    /// Thread DS's Badge (Word, Neutral): HDR, its kind in the tooltip.
     var body: some View {
-        Text(range.label)
+        Text(range.isHDR ? "HDR" : range.label)
             .font(ThemeFont.unit)
-            .foregroundStyle(range.isHDR ? Theme.inkOnAccent : Theme.inkSecondary)
-            .padding(.horizontal, Theme.space4)
-            .padding(.vertical, Theme.space1)
-            .background(range.isHDR ? Theme.fillAccent : Theme.fillHighlight, in: RoundedRectangle(cornerRadius: Theme.radiusRow))
+            .foregroundStyle(Theme.inkSecondaryStrong)
+            .padding(.horizontal, Theme.space6)
+            .frame(minWidth: Theme.badgeHeight, minHeight: Theme.badgeHeight)
+            .background(Theme.fillHighlightStrong, in: Capsule())
             .help(detail)
     }
 }

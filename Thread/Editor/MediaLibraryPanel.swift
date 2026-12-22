@@ -70,7 +70,7 @@ struct MediaLibraryPanel: View {
     // MARK: Tiles
 
     private var tiles: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.mediaTile), spacing: Theme.space8)], spacing: Theme.space12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.mediaTile), spacing: Theme.space8)], spacing: Theme.space8) {
             ForEach(editor.project.media) { asset in
                 MediaTile(asset: asset, editor: editor)
             }
@@ -140,9 +140,9 @@ private func menu(for asset: MediaAsset, in editor: EditorModel) -> [MenuEntry] 
     ]
 }
 
-/// A file as a tile: its picture (a sound's waveform glyph), its length and
-/// colour on it, its name under it. Stand-in until the Media tile in Thread
-/// DS is drawn.
+/// A file as a tile: Thread DS's Media tile (approved 22 December 2026).
+/// Its picture, or its sound as a waveform; under it the name, and the
+/// length or picture size with an HDR badge.
 private struct MediaTile: View {
     let asset: MediaAsset
     @Bindable var editor: EditorModel
@@ -160,54 +160,93 @@ private struct MediaTile: View {
     }
 
     private func tile(selected: Bool, missing: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.space4) {
-            ZStack {
-                RoundedRectangle(cornerRadius: Theme.radiusControl).fill(Theme.fillHighlight)
-                picture
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusControl))
-            }
-            .aspectRatio(Theme.mediaTileAspect, contentMode: .fit)
-            .overlay(alignment: .bottomTrailing) {
-                if let length = Optional(MediaText.length(asset)), !length.isEmpty {
-                    Text(length)
-                        .font(ThemeFont.micro)
+        VStack(alignment: .leading, spacing: Theme.space6) {
+            thumbnail(missing: missing)
+            VStack(alignment: .leading, spacing: Theme.space2) {
+                Text(asset.name)
+                    .font(ThemeFont.labelMedium)
+                    .foregroundStyle(missing ? Theme.inkSecondary : Theme.inkPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                HStack(spacing: Theme.space4) {
+                    Text(missing ? "File missing" : detail)
+                        .font(ThemeFont.caption)
                         .monospacedDigit()
-                        .foregroundStyle(Theme.inkPrimary)
-                        .padding(.horizontal, Theme.space4)
-                        .padding(.vertical, Theme.space1)
-                        .background(Theme.surfaceRaised.opacity(0.85), in: RoundedRectangle(cornerRadius: Theme.radiusRow))
-                        .padding(Theme.space4)
+                        .foregroundStyle(missing ? Theme.inkDanger : Theme.inkSecondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if !missing, let colour = asset.info.colour, asset.kind == .video, colour.dynamicRange.isHDR {
+                        ColourBadge(range: colour.dynamicRange, detail: MediaText.colourDetail(colour))
+                    }
                 }
+                .frame(height: Theme.badgeHeight)
             }
-            .overlay(alignment: .topLeading) {
-                if let colour = asset.info.colour, asset.kind == .video, colour.dynamicRange.isHDR {
-                    ColourBadge(range: colour.dynamicRange, detail: MediaText.colourDetail(colour))
-                        .padding(Theme.space4)
-                }
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.radiusControl)
-                    .strokeBorder(selected ? Theme.borderFocus : hovering ? Theme.borderControl : .clear,
-                                  lineWidth: selected ? Theme.line : Theme.hairline)
-            }
-            Text(asset.name)
-                .font(ThemeFont.label)
-                .foregroundStyle(missing ? Theme.inkDanger : Theme.inkPrimary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            .padding(.horizontal, Theme.space2)
+            .padding(.bottom, Theme.space2)
         }
+        .padding(Theme.space4)
+        .frame(width: Theme.mediaTile)
+        .background(selected ? Theme.fillAccentHighlight : hovering ? Theme.fillHighlight : .clear,
+                    in: RoundedRectangle(cornerRadius: Theme.radiusCard))
         .contentShape(Rectangle())
     }
 
+    /// The length as timecode, or a picture's size.
+    private var detail: String {
+        if asset.kind == .image, let w = asset.info.pixelWidth, let h = asset.info.pixelHeight { return "\(w) × \(h)" }
+        return MediaText.length(asset)
+    }
+
+    private func thumbnail(missing: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusWell)
+        return ZStack {
+            if missing {
+                shape.fill(Theme.fillDangerHighlight)
+                IconView(.info, size: Theme.iconRow)
+                    .foregroundStyle(Theme.inkDanger)
+            } else if asset.kind == .audio {
+                shape.fill(Theme.fillClipAudio)
+                waveform
+                    .padding(.horizontal, Theme.space8)
+            } else {
+                shape.fill(Theme.fillHighlight)
+                picture
+            }
+        }
+        .aspectRatio(Theme.mediaTileAspect, contentMode: .fit)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.borderHairline, lineWidth: Theme.hairline))
+    }
+
     @ViewBuilder private var picture: some View {
-        if asset.kind != .audio, let url = editor.url(of: asset),
+        if let url = editor.url(of: asset),
            let image = { _ = editor.previews.generation; return editor.previews.picture(url, kind: asset.kind) }() {
             Image(decorative: image, scale: 2)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-        } else {
-            IconView(asset.kind.icon, size: Theme.icon)
-                .foregroundStyle(Theme.inkTertiary)
+        }
+    }
+
+    /// The whole sound, as bars in ink/waveform.
+    @ViewBuilder private var waveform: some View {
+        if let url = editor.url(of: asset),
+           let wave = { _ = editor.previews.generation; return editor.previews.waveform(url) }() {
+            Canvas { context, size in
+                let step = Theme.line + Theme.hairline
+                let bars = max(Int(size.width / step), 1)
+                let per = max(wave.peaks.count / bars, 1)
+                var path = Path()
+                for bar in 0..<bars {
+                    let from = bar * per
+                    guard from < wave.peaks.count else { break }
+                    let peak = wave.peaks[from..<min(from + per, wave.peaks.count)].max() ?? 0
+                    // On a decibel scale from -60 dB, as on the timeline.
+                    let level = peak > 0 ? max(0, (20 * log10(Double(peak)) + 60) / 60) : 0
+                    let h = max(CGFloat(level) * size.height * 0.7, Theme.hairline)
+                    path.addRect(CGRect(x: CGFloat(bar) * step, y: (size.height - h) / 2, width: Theme.hairline * 2, height: h))
+                }
+                context.fill(path, with: .color(Theme.inkWaveform))
+            }
         }
     }
 }
