@@ -1,0 +1,25 @@
+# Performance and memory, 22 December 2026
+
+Measured on the branch `performance` (c436dcd) before any fix, in a separate release copy of the app, on the user's Mac (M4, 24 GB, a 60 Hz screen). The projects were made for it: ProRes 4K at 30, H.264 4K at 60 (a key frame every 4 seconds), H.264 with HEVC HLG over it, photos, and a 1080p talk cut into 200, 1,200 and 6,000 clips. Proxies were off. "Held" is how long the main thread was busy in one go, when the app answers nothing.
+
+## What to fix, worst first
+
+1. **Scrubbing with sound freezes the app.** Dragging over 95 seconds of 4K in 4 seconds: 68 holds over 33 ms, the longest 356 ms, and the drag took twice as long as it should. With Scrub Sound off the longest was 11 ms. `SoundPlayer.scrubbed` sets the synchronizer's rate on the main thread for every move, and the system stops and restarts its sound queue each time, waiting for it.
+2. **2 GB of frames are never given back.** `FrameCache` fills to its budget (2,048 MB here) and keeps it on Home and after every project is closed (1,916 MB). The memory is charged to Apple's decoder process, not to Thread, so Activity Monitor shows Thread at 50 to 340 MB.
+3. **A jump to a new place is slow to show.** 0.42 and 0.65 seconds on average in two runs of 4K H.264, 1.0 at worst, and in a fast scrub about half the moves had their picture at once. A whole second is read before any of it shows: 300 to 630 ms for 4K 60 H.264, 155 to 195 for 4K ProRes, 135 for 4K HEVC, 39 for 1080p.
+4. **Two 4K videos stacked drop frames.** 25.5 of 30 pictures a second from the start, 28.8 further in. Likely in part the order of reading: `readAhead` asks for 1 second ahead, then 2, and the newest ask is read first. Not yet tried.
+5. **A long sequence shown whole makes playback stutter.** 1,200 clips in view: 23.6 of 30 pictures a second, the main thread never free. The timeline draws everything again for each frame, twice (why twice is not found yet): 16 ms a draw, 71 with 6,000 clips. Two causes seen in the profile: `EditorModel.placement` asks the disk about the project's folder for every clip, and `placedTransitions` is worked out for the whole track for every clip.
+6. **Every save holds the app 57 to 88 ms**, a second after an edit, even in a project of 13 clips; 135 with 6,000.
+7. **Smaller.** Photos with dissolves play at 28.9 of 30, as each photo is read only when first shown. A cut or an undo holds the app about 35 ms with 1,200 clips, 175 with 6,000. Filmstrip pictures are kept until the project closes (87 MB for 84 of them and what came with them).
+
+## What is fine
+
+- One 4K 60 H.264 or 4K ProRes video plays every frame, nothing held over 13 ms.
+- Doing nothing costs 0.1 to 0.2% of a processor.
+- Zoomed in, the timeline draws in 2 to 5 ms, with 6,000 clips too.
+- Exports: 10 seconds of 4K 60 in 10.1, of 4K ProRes in 5.9, of two stacked 4K in 5.6, 30 seconds of 1080p in 4.3; memory peaks at 321 to 619 MB for the app.
+
+## Take with care
+
+- Double speed on 4K 60 went from 27 to 60 pictures a second between runs; the slowest was just after the Mac had been busy with something else.
+- Not measured: proxies on, HDR on an HDR screen, hours of use, real mouse drags, ripple trims (the test's trims changed nothing), and the user's own footage.
