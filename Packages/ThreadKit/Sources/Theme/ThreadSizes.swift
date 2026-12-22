@@ -62,13 +62,13 @@ extension Theme {
     public static let mediaTileAspect: CGFloat = 16 / 9
     public static let libraryWidth: CGFloat = mediaTile * 2 + space8 + panelPad * 2
 
-    // MARK: Trims and markers, proposed in Thread DS (22 December 2026)
+    // MARK: Trims and markers, approved in Thread DS (22 December 2026)
 
     /// Words on the lime of a trim handle: the delta tag, and a marker's
     /// name tag (Thread DS's control/text-on-fill, the same in both modes).
     public static let inkOnHandle = pair("#525252", "#525252")
     /// Thread DS's fill/marker (amber/40, amber/30) and fill/marker-selected
-    /// (amber/50, amber/20), proposed on page 218:2.
+    /// (amber/50, amber/20), approved on page 218:2.
     public static let fillMarker = pair("#BF9150", "#D4A96F")
     public static let fillMarkerSelected = pair("#A97930", "#E8C290")
     /// A marker's pin on the ruler.
