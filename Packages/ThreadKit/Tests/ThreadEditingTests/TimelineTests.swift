@@ -168,6 +168,18 @@ import ThreadModel
         #expect(sq.audioTracks[0].clips.first?.start == .zero)
     }
 
+    @Test func allTracksCollapseInOneStep() {
+        let (store, seq) = store(with: [])
+        store.perform(.sequence(seq, .setTrack(.video, 1, .collapsed, true)))
+        store.perform(.sequence(seq, .setAllCollapsed(true)))
+        #expect((sequence(store).videoTracks + sequence(store).audioTracks).allSatisfy { $0.isCollapsed })
+        #expect(store.undoManager.undoActionName == "Collapse All Tracks")
+        store.undoManager.undo()
+        #expect(sequence(store).videoTracks.map(\.isCollapsed) == [false, true])
+        store.perform(.sequence(seq, .setAllCollapsed(false)))
+        #expect((sequence(store).videoTracks + sequence(store).audioTracks).allSatisfy { !$0.isCollapsed })
+    }
+
     @Test func formatComesFromTheFirstVideo() {
         let f = Placement.format(from: video(), keeping: SequenceFormat())
         #expect(f.width == 1920 && f.height == 1080 && f.frameRate == .film && f.dynamicRange == .hlg)

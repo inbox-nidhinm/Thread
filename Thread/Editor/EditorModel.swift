@@ -844,6 +844,8 @@ final class EditorModel {
         change(.setTrack(kind, index, what, on))
     }
 
+    func setAllCollapsed(_ on: Bool) { change(.setAllCollapsed(on)) }
+
     func addTrack(_ kind: TrackKind) { change(.addTrack(kind)) }
 
     func setFormat(_ format: SequenceFormat) {

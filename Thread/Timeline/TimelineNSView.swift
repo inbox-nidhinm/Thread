@@ -143,10 +143,17 @@ final class TimelineNSView: NSView {
             Task { @MainActor in
                 guard let self else { return }
                 self.keepPlayheadInView()
+                self.keepTracksInView()
                 self.needsDisplay = true
                 self.follow()
             }
         }
+    }
+
+    /// Tracks that collapse, or a taller timeline, never leave it scrolled
+    /// past the last one.
+    private func keepTracksInView() {
+        scrollY = min(scrollY, max(contentHeight - (bounds.height - Theme.ruler), 0))
     }
 
     /// While playing, the view turns a page when the playhead reaches its
@@ -1108,7 +1115,7 @@ final class TimelineNSView: NSView {
             return
         }
         if p.x < clipsLeft {
-            pressHeader(at: p)
+            pressHeader(at: p, clicks: event.clickCount)
             return
         }
         if editor.tool == .blade {
@@ -1369,7 +1376,9 @@ final class TimelineNSView: NSView {
         return editor.playhead
     }
 
-    private func pressHeader(at p: NSPoint) {
+    /// A click on a header's switch flips it; a double click anywhere else
+    /// on the header collapses the track, or expands it.
+    private func pressHeader(at p: NSPoint, clicks: Int) {
         guard let row = row(at: p) else { return }
         let track = editor.sequence.tracks(row.kind)[row.index]
         for (_, on, box) in switches(of: track, kind: row.kind, in: row.rect) where box.contains(p) {
@@ -1379,6 +1388,7 @@ final class TimelineNSView: NSView {
             editor.setTrack(row.kind, row.index, what, !on)
             return
         }
+        if clicks == 2 { editor.setTrack(row.kind, row.index, .collapsed, !track.isCollapsed) }
     }
 
     // MARK: Menus
@@ -1399,9 +1409,17 @@ final class TimelineNSView: NSView {
                 entries.append(.item(track.isCollapsed ? "Expand Track" : "Collapse Track") { [editor] in
                     editor.setTrack(row.kind, row.index, .collapsed, !track.isCollapsed)
                 })
-                entries.append(.separator)
+            }
+            // Whichever would change something: both, with some collapsed.
+            let tracks = editor.sequence.videoTracks + editor.sequence.audioTracks
+            if tracks.contains(where: { !$0.isCollapsed }) {
+                entries.append(.item("Collapse All Tracks") { [editor] in editor.setAllCollapsed(true) })
+            }
+            if tracks.contains(where: \.isCollapsed) {
+                entries.append(.item("Expand All Tracks") { [editor] in editor.setAllCollapsed(false) })
             }
             entries += [
+                .separator,
                 .item("Add Video Track") { [editor] in editor.addTrack(.video) },
                 .item("Add Audio Track") { [editor] in editor.addTrack(.audio) },
             ]
@@ -1483,6 +1501,7 @@ final class TimelineNSView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        keepTracksInView()
         needsDisplay = true
     }
 

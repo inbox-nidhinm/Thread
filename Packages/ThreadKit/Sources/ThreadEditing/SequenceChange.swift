@@ -32,6 +32,8 @@ public enum SequenceChange: Sendable {
     /// The clips' volume, 1 being 100%.
     case setVolume(Set<UUID>, Double)
     case setTrack(TrackKind, Int, TrackSwitch, Bool)
+    /// Every track, video and audio, collapsed or expanded.
+    case setAllCollapsed(Bool)
     case addTrack(TrackKind)
     /// The clips' speed, 1 being as shot; what follows moves by the change.
     case setSpeed(Set<UUID>, Rational)
@@ -73,6 +75,7 @@ public enum SequenceChange: Sendable {
             case .solo: on ? "Solo Track" : "Unsolo Track"
             case .collapsed: on ? "Collapse Track" : "Expand Track"
             }
+        case .setAllCollapsed(let on): on ? "Collapse All Tracks" : "Expand All Tracks"
         case .addTrack: "Add Track"
         case .setSpeed: "Change Speed"
         case .setReversed(_, let on): on ? "Reverse Clip" : "Play Forwards"
@@ -143,6 +146,10 @@ public enum SequenceChange: Sendable {
                 case .solo: tracks[index].isSolo = on
                 case .collapsed: tracks[index].isCollapsed = on
                 }
+            }
+        case .setAllCollapsed(let on):
+            for kind in [TrackKind.video, .audio] {
+                sequence.withTracks(kind) { tracks in for i in tracks.indices { tracks[i].isCollapsed = on } }
             }
         case .addTrack(let kind):
             sequence.ensureTracks(kind, count: sequence.tracks(kind).count + 1)
