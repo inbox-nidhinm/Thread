@@ -345,7 +345,7 @@ private struct OpenComment: View {
                     .disabled(editor.version != nil)
                     .focused($focused)
                     .onAppear { draft = comment.text }
-                    .onChange(of: comment.text) { _, now in if !focused { draft = now } }
+                    .onChange(of: comment.text) { was, now in if !focused || draft == was { draft = now } }
                     .onSubmit { editor.setCommentText(comment.id, draft) }
                     .onChange(of: focused) { _, now in if !now { editor.setCommentText(comment.id, draft) } }
                     .onExitCommand(perform: close)

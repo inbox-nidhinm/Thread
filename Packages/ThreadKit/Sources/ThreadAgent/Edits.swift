@@ -17,6 +17,7 @@ extension ThreadAgent {
         case "arrange": return try store.perform(named: Self.title(ofArranging: a)) { try arrange(a, &$0) }
         case "set_transitions": return try store.perform(named: "Change Transitions") { try setTransitions(a, &$0) }
         case "set_markers": return try store.perform(named: "Change Markers") { try setMarkers(a, &$0) }
+        case "set_comments": return try store.perform(named: Self.title(ofComments: a)) { try setComments(a, at: editor.playhead, &$0) }
         case "set_tracks": return try store.perform(named: "Change Tracks") { try setTracks(a, &$0) }
         case "set_sequence": return try store.perform(named: "Sequence Settings") { try setSequence(a, &$0) }
         default: throw AgentError("There is no tool called \(name)")
@@ -219,15 +220,19 @@ extension ThreadAgent {
         let clips = try find.clips(a, "clip_ids")
         for place in clips.compactMap(sequence.place(of:)) { try find.free(place.kind, place.track) }
         let markers = try all("marker_ids", among: sequence.markers.map(\.id))
+        let comments = try all("comment_ids", among: sequence.comments.map(\.id))
         let transitions = try all("transition_ids", among: sequence.videoTracks.flatMap(\.clips).flatMap { [$0.transitionIn?.id, $0.transitionOut?.id].compactMap { $0 } })
         let media = try all("media_ids", among: steps.project.media.map(\.id))
-        guard !(clips.isEmpty && markers.isEmpty && transitions.isEmpty && media.isEmpty) else { throw AgentError("Say what to delete: clip_ids, marker_ids, transition_ids or media_ids") }
+        guard !(clips.isEmpty && markers.isEmpty && comments.isEmpty && transitions.isEmpty && media.isEmpty) else {
+            throw AgentError("Say what to delete: clip_ids, marker_ids, comment_ids, transition_ids or media_ids")
+        }
         let used = sequence.allClips.filter { media.contains($0.mediaID) && !clips.contains($0.id) }.count
         if used > 0, try a.bool("with_clips") != true {
             throw AgentError("That media is used by \(used) clip\(used == 1 ? "" : "s") on the timeline. with_clips deletes them too.")
         }
         if !transitions.isEmpty { steps.apply(.sequence(id, .removeTransitions(transitions))) }
         if !markers.isEmpty { steps.apply(.sequence(id, .removeMarkers(markers))) }
+        if !comments.isEmpty { steps.apply(.sequence(id, .removeComments(comments))) }
         if !clips.isEmpty { steps.apply(.sequence(id, try a.bool("close_gaps") == true ? .rippleDelete(clips) : .remove(clips))) }
         if !media.isEmpty { steps.apply(.removeMedia(Array(media))) }
         let after = steps.project.sequences[0]
@@ -316,7 +321,7 @@ extension ThreadAgent {
         return changed(Set(holders.map(\.id)), steps)
     }
 
-    // MARK: Markers, tracks and settings
+    // MARK: Markers, comments, tracks and settings
 
     private func setMarkers(_ a: Arguments, _ steps: inout ProjectStore.Steps) throws -> JSONValue {
         let items = try a.objects("markers"), find = Finder(steps.project), sequence = find.sequence, id = sequence.id
@@ -338,6 +343,52 @@ extension ThreadAgent {
             }
         }
         return ["markers": Outline(steps.project).markers(steps.project.sequences[0].markers.filter { touched.contains($0.id) })]
+    }
+
+    /// The undo step's name, as the same change by hand is called.
+    private static func title(ofComments a: Arguments) -> String {
+        guard let items = try? a.objects("comments"), !items.isEmpty else { return "Change Comments" }
+        let many = items.count == 1 ? "" : "s"
+        if items.allSatisfy({ !$0.has("id") }) { return "Add Comment\(many)" }
+        if items.allSatisfy({ (try? $0.bool("resolved")) == true && !$0.has("text") }) { return "Resolve Comment\(many)" }
+        return "Change Comments"
+    }
+
+    /// Notes left for the person, and theirs changed or resolved. A new one
+    /// lands on the frame the playhead is on, held to the last one, as the
+    /// Comment tool's do.
+    private func setComments(_ a: Arguments, at playhead: Rational, _ steps: inout ProjectStore.Steps) throws -> JSONValue {
+        let items = try a.objects("comments"), find = Finder(steps.project), sequence = find.sequence, id = sequence.id
+        let rate = sequence.format.frameRate, last = max(sequence.duration - rate.frameDuration, .zero)
+        guard !items.isEmpty else { throw AgentError("comments is needed") }
+        var touched = Set<UUID>()
+        for item in items {
+            let words = item.string("text")?.trimmingCharacters(in: .whitespacesAndNewlines), resolved = try item.bool("resolved")
+            if let words, words.isEmpty { throw AgentError("text cannot be empty. delete takes a comment away.") }
+            if let text = item.string("id") {
+                guard let known = find.ids.find(text), var comment = steps.project.sequences[0].comments.first(where: { $0.id == known }) else {
+                    throw AgentError("There is no comment \(text). get_project lists them.")
+                }
+                guard words != nil || resolved != nil else { throw AgentError("Give comment \(text) new text, or resolved") }
+                if let words { comment.text = words }
+                if let resolved { comment.isResolved = resolved }
+                steps.apply(.sequence(id, .updateComments([comment])))
+                touched.insert(known)
+            } else {
+                guard let words else { throw AgentError("text is needed for a new comment") }
+                let time = try item.time("time", rate) ?? playhead
+                guard time >= .zero else { throw AgentError("time cannot be before 0") }
+                func share(_ key: String, _ size: Int) throws -> Double {
+                    let half = Double(size) / 2
+                    return (try item.number(key, -half...half) ?? 0) / Double(size) + 0.5
+                }
+                let comment = Comment(text: words, time: min(time, last).floored(to: rate),
+                                      point: .init(try share("x", sequence.format.width), try share("y", sequence.format.height)), isResolved: resolved ?? false)
+                steps.apply(.sequence(id, .addComment(comment)))
+                touched.insert(comment.id)
+            }
+        }
+        return ["comments": Outline(steps.project).comments(steps.project.sequences[0].commentsNewestFirst.filter { touched.contains($0.id) })]
     }
 
     private func setTracks(_ a: Arguments, _ steps: inout ProjectStore.Steps) throws -> JSONValue {

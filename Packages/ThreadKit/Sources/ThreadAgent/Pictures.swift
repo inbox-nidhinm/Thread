@@ -37,7 +37,10 @@ extension ThreadAgent {
             SequenceStill(sequence, at: time) { id in project.asset(id).flatMap(editor.file(of:)) }
         }
         let size = try a.int("size", 64...2048) ?? 1024
-        guard let jpeg = await Task.detached(priority: .userInitiated, operation: { Sheet.jpeg(stills, longSide: size) }).value else {
+        // The open comments on each frame, which nothing else ever draws.
+        let shows = try a.bool("comments") == true && !a.has("media_id"), rate = sequence.format.frameRate
+        let marks = held.map { time in shows ? sequence.comments.filter { !$0.isResolved && $0.isAt(time, rate: rate) } : [] }
+        guard let jpeg = await Task.detached(priority: .userInitiated, operation: { Sheet.jpeg(stills, comments: marks, longSide: size) }).value else {
             throw AgentError("That could not be drawn: a file in it is missing or cannot be read.")
         }
         return ToolOutput(["times": .array(held.map(Outline.seconds))], jpeg: jpeg)
@@ -60,7 +63,7 @@ enum Sheet {
 
     /// The frames in a grid as near square on the sheet as they fit; one
     /// alone fills it.
-    static func jpeg(_ stills: [SequenceStill], longSide: Int) -> Data? {
+    static func jpeg(_ stills: [SequenceStill], comments: [[Comment]] = [], longSide: Int) -> Data? {
         guard let first = stills.first else { return nil }
         let columns = Self.columns(stills.count, first.size)
         let rows = (stills.count + columns - 1) / columns
@@ -72,7 +75,13 @@ enum Sheet {
         let queue = OperationQueue()
         queue.qualityOfService = .userInitiated
         queue.maxConcurrentOperationCount = 4
-        for (i, still) in stills.enumerated() { queue.addOperation { drawn[i] = still.image(longSide: max(each, 16)) } }
+        for (i, still) in stills.enumerated() { 
+            let notes = comments.indices.contains(i) ? comments[i] : []
+            queue.addOperation {
+                let image = still.image(longSide: max(each, 16))
+                drawn[i] = notes.isEmpty ? image : image.flatMap { marked($0, notes) }
+            }
+        }
         queue.waitUntilAllOperationsAreFinished()
         let images = drawn.images.compactMap { $0 }
         guard images.count == stills.count else { return nil }
@@ -87,6 +96,36 @@ enum Sheet {
             sheet.draw(image, in: CGRect(x: i % columns * (w + gap), y: sheet.height - h - i / columns * (h + gap), width: w, height: h))
         }
         return sheet.makeImage().flatMap(encode)
+    }
+
+    /// A frame with its comments on it: each line as the viewer draws it,
+    /// and a white-edged dot where the pin points.
+    static func marked(_ image: CGImage, _ comments: [Comment]) -> CGImage? {
+        let w = Double(image.width), h = Double(image.height)
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // The brush's orange, as `Theme.comment`, and its weight on a viewer
+        // about a thousand points wide.
+        let orange = CGColor(srgbRed: 0xEE / 255, green: 0x84 / 255, blue: 0x2B / 255, alpha: 1), line = max(max(w, h) / 250, 2)
+        func place(_ p: Comment.Point) -> CGPoint { CGPoint(x: p.x * w, y: (1 - p.y) * h) }
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.setStrokeColor(orange)
+        context.setLineWidth(line)
+        for comment in comments where comment.stroke.count > 1 {
+            context.addLines(between: comment.stroke.map(place))
+            context.strokePath()
+        }
+        context.setFillColor(orange)
+        context.setStrokeColor(gray: 1, alpha: 1)
+        context.setLineWidth(line / 2)
+        for comment in comments {
+            let tip = place(comment.point), r = line * 1.75
+            context.addEllipse(in: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2))
+            context.drawPath(using: .fillStroke)
+        }
+        return context.makeImage()
     }
 
     static func columns(_ count: Int, _ size: (width: Int, height: Int)) -> Int {

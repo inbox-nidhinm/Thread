@@ -1,6 +1,6 @@
 # Comments
 
-Twine's comments, brought over on 23 December 2026 (the user: "exactly as it exists and functions there"), on the branch `comments`. Twine's `docs/decisions/comments.md` has why each part is as it is; this says what is where in Thread and what differs.
+Twine's comments, brought over on 23 December 2026 (the user: "exactly as it exists and functions there"), on the branch `comments`, merged with the AI apps the same day. Twine's `docs/decisions/comments.md` has why each part is as it is; this says what is where in Thread and what differs.
 
 - **What a comment is** (`ThreadModel/Comment.swift`, `EditSequence.comments`): words, a moment on a frame's start, when it was written, a place on the picture and, when drawn, its brush line, the pin at the line's first point. No author. Changed only by `SequenceChange.addComment`, `updateComments` and `removeComments`, each one undo step. Never in an export or the project's picture on Home.
 - **Its place is a share of the picture's width and height**, not pixels as in Twine, so it keeps its spot when the resolution changes, which the first clip placed does by itself.
@@ -12,5 +12,5 @@ Twine's comments, brought over on 23 December 2026 (the user: "exactly as it exi
 - **The pin, its card and the list** are Twine's (`Editor/Comments.swift`): the pin grows into its words under the pointer, and on a click into the card with Resolve, Delete and Close, whatever tool is in hand. The list takes the inspector's place, under Project Settings and Export, while the Comment tool is in hand. Its times are timecodes, as the inspector's others are. On an earlier version of the project comments can be read, not changed.
 - **The ruler's dots** (`TimelineNSView.commentDots`): one a frame with unresolved comments, olive, at the ruler's foot. Where a marker's pin has that spot the dot goes to the ruler's head, so both can be clicked. A click takes the playhead there with no card open.
 - **Hiding**: Shift-C, for the open project and not saved; also View > Hide Comments, with its key in the title as the timeline's other single keys are (Twine lists it on its shortcuts card, which Thread does not have).
-- **Not here**: AI apps leaving and reading comments, which Twine's MCP tools do. Thread's MCP is on the branch `mcp`; the tools belong there once the two meet.
+- **AI apps** read, act on, resolve and leave comments (`ai-apps.md`, Comments), unlike Twine's also seeing what was drawn.
 - **Checked** in a test copy with real clicks, drags and keys: leaving, drawing, posting, dropping, hovering, opening, editing, resolving, deleting, undo, the dots, the list, hiding, playing, a portrait sequence, versions, tabs and the saved file. Hover was called directly, since posted moves never reach tracking areas, so the pointers and the list's Resolve and Delete under the pointer were not seen.

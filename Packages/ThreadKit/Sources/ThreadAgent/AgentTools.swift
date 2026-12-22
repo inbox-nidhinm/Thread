@@ -14,6 +14,11 @@ public enum AgentCatalog {
     the person (Command-Z), who may be working in the same project. Edit calls give back the clips they changed; clips \
     after an insert, ripple or range removal move too. Tools act on the project showing; with several open, pass project \
     (its name). Change only what was asked.
+
+    Comments are notes people leave on a frame of the sequence, often what to change there. To act on them: get_project \
+    lists them, and render_frame with comments shows where each points and any line drawn with it. They and markers stay at \
+    their times when clips move, so work from the last to the first. Resolve each one done with set_comments; leave open, \
+    and tell the person about, any that is unclear or not done.
     """
 
     public static let tools: [AgentTool] = [
@@ -22,14 +27,16 @@ public enum AgentCatalog {
         edit("open_project", "Opens a project in a tab and shows it.", ["name": string("Its name, or a path to a .thread file")], ["name"]),
         edit("new_project", "Makes a project and opens it. The first video added sets the sequence's size and frame rate.", ["name": string()], ["name"]),
         read("get_project", """
-            The project: sequence, media, tracks (top first) with their clips, markers. A clip has start and end on the timeline, \
-            and in, where it starts in its file. Settings a clip leaves at their usual value are left out. Narrow a long one with \
-            from, to and tracks.
+            The project: sequence, media, tracks (top first) with their clips, markers, comments (newest first). A clip has start and end on the timeline, \
+            and in, where it starts in its file. Settings a clip leaves at their usual value are left out. A comment's \
+            x and y are where it points, in pixels from the middle as a clip's are, and drawn is the box round its line. Narrow a \
+            long project with from, to and tracks.
             """, ["from": seconds, "to": seconds, "tracks": list(string(), "Such as [\"V1\"]"), "media": boolean("false leaves the media list out"), "project": project]),
         read("render_frame", """
             A picture of the sequence at each time (the playhead if none), or of a file at times in it. Several times make one \
             contact sheet, in order, left to right then down: a cheap way to look through footage.
             """, ["times": list(number(), "Seconds, up to 25"), "media_id": string("A file, in place of the sequence"),
+                  "comments": boolean("Draws the open comments of each frame on it: a pin, and its line if it has one"),
                   "size": number("Longer side in pixels, of the whole sheet: 1024 usual, at most 2048"), "project": project]),
         edit("import_media", "Brings files or folders into the media list. A long import goes on after the reply; get_status says when it is done.",
              ["paths": list(string(), "Full paths"), "project": project], ["paths"]),
@@ -58,8 +65,8 @@ public enum AgentCatalog {
              ["times": list(number()), "clip_ids": ids, "project": project], ["times"]),
         edit("remove_ranges", "Cuts stretches of the timeline out of every unlocked track and closes them up: the quickest way to take out pauses and mistakes. All times are as the timeline is now, before any is cut.",
              ["ranges": list(object(["from": number(), "to": number()], ["from", "to"])), "project": project], ["ranges"]),
-        edit("delete", "Deletes clips (with those linked), markers, transitions or media. close_gaps moves what follows a deleted clip earlier.",
-             ["clip_ids": ids, "close_gaps": boolean(), "marker_ids": ids, "transition_ids": ids, "media_ids": ids,
+        edit("delete", "Deletes clips (with those linked), markers, comments, transitions or media. close_gaps moves what follows a deleted clip earlier.",
+             ["clip_ids": ids, "close_gaps": boolean(), "marker_ids": ids, "comment_ids": ids, "transition_ids": ids, "media_ids": ids,
               "with_clips": boolean("Media in use go, and their clips too"), "project": project]),
         edit("arrange", "duplicate clips right after themselves; link clips, or detach a picture from its sound; freeze holds the frame at time in one clip for 2 seconds, inserted; close_gap closes the empty time at time on track.",
              ["do": choice(["duplicate", "link", "detach", "freeze", "close_gap"]), "clip_ids": ids, "time": seconds, "track": string(), "project": project], ["do"]),
@@ -70,6 +77,9 @@ public enum AgentCatalog {
                                          ["clip_id", "edge"])), "project": project], ["transitions"]),
         edit("set_markers", "Adds markers (without id) or changes them (with id).",
              ["markers": list(object(["id": string(), "time": seconds, "name": string()])), "project": project], ["markers"]),
+        edit("set_comments", "Leaves comments on the picture (without id) or changes them (with id): their words, or resolved. time is the playhead and x, y the middle if left out.",
+             ["comments": list(object(["id": string(), "text": string(), "resolved": boolean(), "time": seconds, "x": number(), "y": number()])),
+              "project": project], ["comments"]),
         edit("set_tracks", "Changes tracks' switches. A track past the last is added.",
              ["tracks": list(object(["track": string("Such as A1"), "muted": boolean(), "solo": boolean(), "hidden": boolean(), "locked": boolean()], ["track"])),
               "project": project], ["tracks"]),

@@ -64,7 +64,26 @@ struct Outline {
             members.append(.init("left_out", .string("\(left) more clips. Ask again with from \(Self.seconds(resume).text), or for fewer tracks.")))
         }
         if !sequence.markers.isEmpty { members.append(.init("markers", markers(sequence.markers))) }
+        let comments = sequence.commentsNewestFirst.filter { comment in (from.map { comment.time >= $0 } ?? true) && (to.map { comment.time < $0 } ?? true) }
+        if !comments.isEmpty { members.append(.init("comments", self.comments(comments))) }
         return .object(members)
+    }
+
+    /// Comments, each with where it points in a clip's own measure, so what
+    /// it asks for can be put there, and the box round what was drawn.
+    func comments(_ comments: [Comment]) -> JSONValue {
+        let width = Double(sequence.format.width), height = Double(sequence.format.height)
+        func pixels(_ share: Double, _ size: Double) -> JSONValue { .number(((share - 0.5) * size).rounded()) }
+        return .array(comments.map { comment in
+            var m: [Member] = [.init("id", ids.short(comment.id)), .init("time", Self.seconds(comment.time)), .init("text", .string(comment.text)),
+                               .init("x", pixels(comment.point.x, width)), .init("y", pixels(comment.point.y, height))]
+            let xs = comment.stroke.map(\.x), ys = comment.stroke.map(\.y)
+            if let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() {
+                m.append(.init("drawn", ["left": pixels(left, width), "top": pixels(top, height), "right": pixels(right, width), "bottom": pixels(bottom, height)]))
+            }
+            if comment.isResolved { m.append(.init("resolved", true)) }
+            return .object(m)
+        })
     }
 
     func markers(_ markers: [Marker]) -> JSONValue {

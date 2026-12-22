@@ -21,13 +21,23 @@ Settings > AI apps > Claude Code > Copy Command, then run it once in a terminal.
 - Exports never replace a file: a taken name gets a number.
 - `undo` posts an empty event after it, as an undo outside a click or key is otherwise not saved until the next one.
 
+## Comments
+
+The user, 23 December 2026: AI apps should read the comments and act on them.
+
+- `get_project` lists them, newest first, resolved ones marked. A comment's place is given in pixels from the middle, the measure a clip's `x` and `y` use, so "logo here" can be done with the numbers as they are; a drawn line comes as the box round it (`drawn`).
+- `render_frame` with `comments` draws each frame's open comments on it: "remove this" with a circle round something means nothing without seeing the circle. It is only ever in the picture the AI gets, off unless asked for, and never on a file looked at by `media_id`.
+- `set_comments` leaves comments and changes their words or whether they are resolved, many in a call; `delete` takes `comment_ids`. A new one lands on the playhead's frame and the picture's middle unless told otherwise. A line cannot be drawn through it.
+- The instructions tell the AI to work from the last comment to the first (comments stay at their times when clips move, so an earlier cut would leave the later ones pointing at other footage), to resolve each one it has done, and to leave open and mention any that is unclear.
+- An AI's change to a comment whose card is open reaches the card, unless the person has begun changing its words, which are kept.
+
 ## The avatar
 
 `AgentMark`, Twine's: Claude's animated logo on a round highlight beside the project's name, on the project being worked on. It shows from a call until 30 seconds after the last (`AgentPresenceRest`), and goes at once when the AI app leaves, as the bridge says goodbye. An AI app that is killed cannot say it, so there the 30 seconds run out. Switching AI apps off clears it.
 
 ## Measured (23 December 2026)
 
-A call there and back 0.3 ms at the middle, about 1 ms at most, with Thread behind other windows; an outline of a 5,000-clip project 7.5 ms; the first call with Thread closed 0.3 seconds. The tool list is 10.6 KB. With the avatar showing, no processor time to speak of.
+A call there and back 0.3 ms at the middle, about 1 ms at most, with Thread behind other windows; an outline of a 5,000-clip project 7.5 ms; the first call with Thread closed 0.3 seconds. The tool list was 10.6 KB, and is 11.5 with comments. With the avatar showing, no processor time to speak of.
 
 ## Open
 

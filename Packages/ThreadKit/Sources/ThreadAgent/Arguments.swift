@@ -141,6 +141,7 @@ struct ShortIDs {
         for asset in project.media { add(asset.id) }
         guard let sequence = project.sequences.first else { return }
         for marker in sequence.markers { add(marker.id) }
+        for comment in sequence.comments { add(comment.id) }
         for tracks in [sequence.videoTracks, sequence.audioTracks] {
             for track in tracks {
                 for clip in track.clips {
