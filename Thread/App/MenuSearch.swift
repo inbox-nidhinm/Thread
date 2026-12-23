@@ -137,6 +137,8 @@ extension MainMenu {
         #selector(EditorWindowController.zoomOut(_:)): .zoomOut,
         #selector(EditorWindowController.zoomToFit(_:)): .fitToScreen,
         #selector(NSWindow.toggleFullScreen(_:)): .fullScreen,
+        // Help
+        #selector(EditorWindowController.toggleShortcuts(_:)): .keyboard,
     ]
 
     /// Menu items whose name only reads plainly in their menu.
@@ -181,6 +183,7 @@ extension MainMenu {
         "Show Inspector": ["inspector panel", "sidebar"],
         "Zoom to Fit": ["fit"],
         "Save Version": ["snapshot"],
+        "Keyboard Shortcuts": ["keys", "help"],
     ]
 
     /// A menu item's key, as the menu draws it: ⇧⌘Z.

@@ -365,7 +365,7 @@ final class EditorModel {
     /// The history opens in the inspector's place.
     func openVersions() {
         guard work == nil, !showExport, let document else { return }
-        closeSettings()
+        closeCards()
         // Nothing can be added while a version shows.
         finishCommentDraft()
         isPlaying = false
@@ -416,26 +416,57 @@ final class EditorModel {
 
     /// The Project Settings card is up, over the window.
     private(set) var showSettings = false
-    /// What had the keyboard before it, given back after.
-    @ObservationIgnored private weak var beforeSettings: NSResponder?
+    /// The Keyboard Shortcuts card is.
+    private(set) var showShortcuts = false
+    /// What had the keyboard before either, given back after.
+    @ObservationIgnored private weak var beforeCard: NSResponder?
 
     func openSettings() {
         guard !showSettings, versions == nil, !showExport else { return }
+        closeShortcuts()
         isPlaying = false
         notice = nil
         HomeWindowController.shared.library.refresh()
-        let window = MainWindow.window
-        beforeSettings = window.firstResponder is NSText ? timelineView : window.firstResponder
-        window.preferredResponder = nil
-        window.makeFirstResponder(nil)
+        takeKeysForCard()
         showSettings = true
     }
 
     func closeSettings() {
         guard showSettings else { return }
         showSettings = false
+        giveKeysBack()
+    }
+
+    func openShortcuts() {
+        guard !showShortcuts, !showExport else { return }
+        closeSettings()
+        takeKeysForCard()
+        showShortcuts = true
+    }
+
+    func closeShortcuts() {
+        guard showShortcuts else { return }
+        showShortcuts = false
+        giveKeysBack()
+    }
+
+    /// Whichever card is up goes.
+    func closeCards() {
+        closeSettings()
+        closeShortcuts()
+    }
+
+    /// Nothing behind a card takes keys while it is up.
+    private func takeKeysForCard() {
+        let window = MainWindow.window
+        beforeCard = window.firstResponder is NSText ? timelineView : window.firstResponder
+        window.preferredResponder = nil
+        window.makeFirstResponder(nil)
+    }
+
+    private func giveKeysBack() {
         timelineView?.takesSpareKeys()
-        if let beforeSettings { MainWindow.window.makeFirstResponder(beforeSettings) }
+        if let beforeCard { MainWindow.window.makeFirstResponder(beforeCard) }
     }
 
     // Each option is one undo step.
@@ -775,7 +806,7 @@ final class EditorModel {
     /// nothing behind it taking keys.
     func openExport() {
         guard !showExport, !isMoving, versions == nil, sequenceEnd > .zero else { return }
-        closeSettings()
+        closeCards()
         isPlaying = false
         let window = MainWindow.window
         beforeExport = window.firstResponder

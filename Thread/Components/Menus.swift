@@ -19,7 +19,8 @@ struct MenuEntry: Identifiable {
 
     let id = UUID()
     let kind: Kind
-    /// An item's keys, shown at its end, as a system menu shows them.
+    /// An item's keys, shown at its end on one key cap, as the Keyboard
+    /// Shortcuts card draws them.
     var shortcut: String? = nil
     /// What cannot easily be undone (Delete, Move to Trash): drawn in the
     /// danger ink, on the danger highlight under the pointer.
@@ -27,9 +28,6 @@ struct MenuEntry: Identifiable {
     /// The choice in force, drawn as a selected row in place of a tick, for
     /// menus that pick one of a few things (the shape tools).
     var current = false
-    /// The shortcut drawn as a key on its own cap, as the Keyboard Shortcuts
-    /// card draws keys, for menus whose shortcut is one plain letter.
-    var shortcutAsKey = false
 
     static func item(_ title: String, icon: Icon? = nil, checked: Bool = false, disabled: Bool = false,
                      shortcut: String? = nil, danger: Bool = false, _ action: @escaping () -> Void) -> MenuEntry {
@@ -42,7 +40,7 @@ struct MenuEntry: Identifiable {
     static func choice(_ title: String, icon: Icon? = nil, key: String, current: Bool,
                        _ action: @escaping () -> Void) -> MenuEntry {
         MenuEntry(kind: .item(title: title, icon: icon, checked: false, disabled: false, action: action),
-                  shortcut: key, current: current, shortcutAsKey: true)
+                  shortcut: key, current: current)
     }
 
     static let separator = MenuEntry(kind: .separator)
@@ -415,8 +413,8 @@ private struct MenuCard: View {
                 case let .item(title, icon, checked, disabled, action):
                     // One highlight for the pointer and the arrow keys.
                     MenuItemRow(title: title, icon: icon, checked: checked, disabled: disabled, shortcut: entry.shortcut,
-                                current: entry.current, shortcutAsKey: entry.shortcutAsKey,
-                                danger: entry.danger, lit: isLit(index), hover: { hover(index, $0) }) {
+                                current: entry.current, danger: entry.danger,
+                                lit: isLit(index), hover: { hover(index, $0) }) {
                         close()
                         action()
                     }
@@ -447,7 +445,6 @@ private struct MenuItemRow: View {
     var shortcut: String? = nil
     /// The choice in force: drawn selected, on the strong highlight.
     var current = false
-    var shortcutAsKey = false
     var danger = false
     /// A submenu's row, with a chevron at its end.
     var opensMore = false
@@ -473,15 +470,7 @@ private struct MenuItemRow: View {
                     IconView(.check, size: Theme.iconRow)
                         .foregroundStyle(Theme.inkSecondary)
                 }
-                if let shortcut, shortcutAsKey {
-                    KeyCap(shortcut)
-                } else if let shortcut {
-                    Text(shortcut)
-                        .font(ThemeFont.label)
-                        .foregroundStyle(Theme.inkSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                if let shortcut { KeyCap(shortcut) }
                 if opensMore {
                     Spacer(minLength: Theme.space20)
                     IconView(.chevronRight, size: Theme.iconRow)
@@ -503,8 +492,11 @@ private struct MenuItemRow: View {
     }
 }
 
-/// One key, or a word for what the mouse does. A key sits on a muted cap, the
-/// soft highlight with a hairline round it, in the strong grey, as Twine's.
+/// One key, or a whole shortcut, or a word for what the mouse does: the
+/// Keyboard Shortcuts card's keys, and every menu item's shortcut. A key sits
+/// on a muted cap, the soft highlight with a hairline round it, a step smaller
+/// than the row's words and in the strong grey, as Twine's; a mouse word has
+/// no cap.
 struct KeyCap: View {
     let key: String
     init(_ key: String) { self.key = key }
@@ -513,15 +505,25 @@ struct KeyCap: View {
     private var isGesture: Bool { key.first?.isLowercase == true }
 
     var body: some View {
-        Text(key)
-            .font(isGesture ? ThemeFont.caption : ThemeFont.label)
-            .foregroundStyle(isGesture ? Theme.inkTertiary : Theme.inkSecondaryStrong)
-            .padding(.horizontal, isGesture ? 0 : 5)
-            .frame(minWidth: isGesture ? 0 : 20, minHeight: 20)
-            .background(RoundedRectangle(cornerRadius: Theme.radiusControl)
-                .fill(isGesture ? .clear : Theme.fillHighlight))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusControl)
-                .strokeBorder(isGesture ? .clear : Theme.borderHairline, lineWidth: Theme.hairline))
+        if isGesture {
+            Text(key)
+                .font(ThemeFont.caption)
+                .foregroundStyle(Theme.inkTertiary)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minHeight: Theme.keyCap)
+        } else {
+            Text(key)
+                .font(ThemeFont.caption)
+                .foregroundStyle(Theme.inkSecondaryStrong)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, Theme.space6)
+                .frame(minWidth: Theme.keyCap, minHeight: Theme.keyCap)
+                .background(RoundedRectangle(cornerRadius: Theme.radiusKey).fill(Theme.fillHighlight))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusKey)
+                    .strokeBorder(Theme.borderHairline, lineWidth: Theme.hairline))
+        }
     }
 }
 

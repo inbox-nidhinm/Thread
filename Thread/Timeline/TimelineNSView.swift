@@ -144,7 +144,7 @@ final class TimelineNSView: NSView {
     /// have the next Delete take a clip behind it.
     func takesSpareKeys() {
         guard let window = window as? ChromelessWindow else { return }
-        window.preferredResponder = editor.showExport || editor.showSettings ? nil : self
+        window.preferredResponder = editor.showExport || editor.showSettings || editor.showShortcuts ? nil : self
     }
 
     override func updateTrackingAreas() {
@@ -1742,21 +1742,21 @@ final class TimelineNSView: NSView {
             entries = [
                 .item("Split at Playhead", disabled: !clips.contains {
                     $0.start < editor.playhead && editor.playhead < $0.end
-                }) { [editor] in editor.split(at: editor.playhead, clips: selection) },
-                .item("Duplicate") { [editor] in editor.duplicateSelection() },
+                }, shortcut: "⌘B") { [editor] in editor.split(at: editor.playhead, clips: selection) },
+                .item("Duplicate", shortcut: "⌘D") { [editor] in editor.duplicateSelection() },
                 .separator,
                 editor.twineTarget.map { id in .item("Open in Twine") { [editor] in editor.openInTwine(id) } }
                     ?? .item("Stitch in Twine", disabled: editor.stitchTarget == nil) { [editor] in editor.stitch() },
                 .separator,
-                .item("Detach Audio", disabled: !linked) { [editor] in editor.detachAudio(selection) },
-                .item("Link", disabled: linked || !both) { [editor] in editor.link(selection) },
+                .item("Detach Audio", disabled: !linked, shortcut: "⌃⇧S") { [editor] in editor.detachAudio(selection) },
+                .item("Link", disabled: linked || !both, shortcut: "⌘L") { [editor] in editor.link(selection) },
                 .separator,
                 .item("Show in Finder") { [editor] in
                     editor.showInFinder(Set(clips.map(\.mediaID)))
                 },
                 .separator,
-                .item("Delete") { [editor] in editor.deleteSelection() },
-                .item("Ripple Delete") { [editor] in editor.rippleDeleteSelection() },
+                .item("Delete", shortcut: "⌫") { [editor] in editor.deleteSelection() },
+                .item("Ripple Delete", shortcut: "⇧⌫") { [editor] in editor.rippleDeleteSelection() },
             ]
         } else if p.y >= Theme.ruler, let row = row(at: p) {
             // On empty time in a track: close the gap there.

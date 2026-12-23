@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 69
+    static let pushes = 70
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -50,6 +50,8 @@ enum VersionHistory {
             "Claude's mark shows beside a project's name while it is working on it.",
             "Comments, as in Twine. With the Comment tool (C), click the picture to leave a note on that frame, or drag to draw a line with it. A pin grows into its comment under the pointer; click it to edit, resolve or delete it. The inspector lists every comment while the tool is in hand, dots on the ruler mark the frames that have some, and Shift-C hides them. Comments are never in an export. Claude and other AI apps can read them, see what was drawn, do what they ask, resolve them and leave their own.",
             "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",
+            "Keyboard Shortcuts, in the Help menu or with Command-/, lists every shortcut in groups, as Twine's does. The up and down arrows go through the groups.",
+            "Right-click menus show each command's shortcut on a key cap at the end of its row, a clip's menu included.",
             "Toggle app appearance, in the Command-K search, switches between light and dark.",
             "Times leave out the hours while the timeline is under an hour long: a minute and a half reads 01:30:00, in minutes, seconds and frames.",
             "Click the minutes, seconds or frames in a Duration field to change just that part. The length is always there to edit, never to type again from nothing.",

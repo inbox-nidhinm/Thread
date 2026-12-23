@@ -407,6 +407,10 @@ public enum Theme {
     public static let dialogScrim = pair("#0000001f", "#00000059")
     /// Fields, list rows, menu items and square icon buttons.
     public static let radiusControl: CGFloat = 8
+    /// A key cap (menus, Keyboard Shortcuts): its height and least width,
+    /// and its corners.
+    public static let keyCap: CGFloat = 22
+    public static let radiusKey: CGFloat = 6
     /// Tracks, trays, switches and buttons are pills: this is more than
     /// half of any of them.
     public static let radiusPill: CGFloat = 999

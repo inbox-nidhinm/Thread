@@ -40,7 +40,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         editor.search = nil
         editor.finishCommentDraft()
         editor.closeVersions()
-        editor.closeSettings()
+        editor.closeCards()
         editor.isPlaying = false
     }
 
@@ -92,7 +92,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         }
         guard canSearch else { return }
         menus.dismiss()
-        editor.closeSettings()
+        editor.closeCards()
         // Ends the typing in a field, as a click away from it does.
         window.makeFirstResponder(window.preferredResponder)
         editor.search = editor.searchSource()
@@ -101,6 +101,12 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     /// Not over the export panel, nor while an earlier version is looked
     /// at, when nothing can be changed.
     private var canSearch: Bool { !editor.showExport && editor.versions == nil }
+    /// Help > Keyboard Shortcuts, Twine's card.
+    @objc func toggleShortcuts(_ sender: Any?) {
+        menus.dismiss()
+        editor.search = nil
+        editor.showShortcuts ? editor.closeShortcuts() : editor.openShortcuts()
+    }
     @objc func closeTab(_ sender: Any?) { OpenProjects.shared.closeActive() }
     @objc func showProjectInFinder(_ sender: Any?) {
         if let url = (document as? ProjectDocument)?.fileURL { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -174,6 +180,9 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         switch item.action {
         case #selector(importMedia(_:)): return editor.work == nil && editor.versions == nil
         case #selector(showSearch(_:)): return editor.search != nil || canSearch
+        case #selector(toggleShortcuts(_:)):
+            item.state = editor.showShortcuts ? .on : .off
+            return !editor.showExport
         case #selector(saveVersion(_:)): return editor.version == nil
         case #selector(showVersions(_:)):
             item.state = editor.versions == nil ? .off : .on

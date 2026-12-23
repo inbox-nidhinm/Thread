@@ -235,6 +235,8 @@ struct SidebarSheet<Content: View>: View {
     let sidebar: CGFloat
     let column: CGFloat
     let height: CGFloat
+    /// Round the page; none for one that scrolls, which pads itself.
+    var inset: CGFloat = Theme.dialogPad
     let show: (String) -> Void
     let dismiss: () -> Void
     @ViewBuilder var content: () -> Content
@@ -271,7 +273,7 @@ struct SidebarSheet<Content: View>: View {
                     .frame(width: sidebar)
                     Rectangle().fill(Theme.borderHairline).frame(width: Theme.hairline)
                     content()
-                        .padding(Theme.dialogPad)
+                        .padding(inset)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }

@@ -16,6 +16,7 @@ enum MainMenu {
         bar.addItem(submenu(window))
         NSApp.windowsMenu = window
         let help = NSMenu(title: "Help")
+        help.addItem(item("Keyboard Shortcuts", #selector(EditorWindowController.toggleShortcuts(_:)), "/"))
         bar.addItem(submenu(help))
         NSApp.helpMenu = help
         return bar
