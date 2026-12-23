@@ -70,6 +70,12 @@ public enum AgentCatalog {
               "with_clips": boolean("Media in use go, and their clips too"), "project": project]),
         edit("arrange", "duplicate clips right after themselves; link clips, or detach a picture from its sound; freeze holds the frame at time in one clip for 2 seconds, inserted; close_gap closes the empty time at time on track.",
              ["do": choice(["duplicate", "link", "detach", "freeze", "close_gap"]), "clip_ids": ids, "time": seconds, "track": string(), "project": project], ["do"]),
+        edit("stitch", """
+            Stitch in Twine: for titles and motion graphics over a video or picture clip. Makes a see-through Twine project of the \
+            clip's size and length, its footage in it as a guide, and puts it on the track above. Design it with Twine's own tools, \
+            opening the path given back: saved changes show in Thread by themselves. The guide is never seen in Thread; turned \
+            off in Twine, the footage becomes part of the graphics and hides the clip below.
+            """, ["clip_id": string(), "project": project], ["clip_id"]),
         edit("set_transitions", "Puts transitions at clips' edges, replacing any there. At a cut it is centred on it.",
              ["transitions": list(object(["clip_id": string("A video clip"), "edge": choice(["start", "end"]),
                                           "kind": choice(["crossDissolve", "dipToColour", "wipe"]), "duration": number("1 usual"),

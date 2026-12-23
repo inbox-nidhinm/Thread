@@ -40,6 +40,19 @@ final class TestEditor: AgentEditor {
         missing.contains(asset.id) ? nil : ExportMedia(url: files[asset.id] ?? URL(fileURLWithPath: "/none"), kind: asset.kind, name: asset.name)
     }
     func importFiles(_ urls: [URL], done: @escaping @MainActor (AgentImport) -> Void) throws {}
+    /// As the app does it, with a Twine project that is not there; nil never ends.
+    var stitched: Result<URL, AgentError>? = .success(URL(fileURLWithPath: "/Graphics.twine"))
+    func stitch(_ clip: Clip, done: @escaping @MainActor (Result<AgentStitch, AgentError>) -> Void) throws {
+        switch stitched {
+        case nil: work = "Stitching"
+        case .failure(let error): done(.failure(error))
+        case .success(let url):
+            let graphics = asset(.twine, url.lastPathComponent), above = Clip(mediaID: graphics.id, start: clip.start, duration: clip.duration)
+            let track = sequence.graphicsTrack(above: sequence.place(of: clip.id)!.track, from: clip.start, to: clip.end)
+            store.perform([.addMedia([graphics]), .sequence(sequence.id, .place([PlacedClip(clip: above, kind: .video, track: track)]))], named: "Stitch")
+            done(.success(AgentStitch(clip: above.id, package: url)))
+        }
+    }
     func export(_ settings: ExportSettings, to url: URL) throws { exporting = 0.5 }
 }
 

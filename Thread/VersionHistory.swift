@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 74
+    static let pushes = 75
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -47,6 +47,7 @@ enum VersionHistory {
             "Footage can become part of its graphics: remove its guide in Twine, and Thread hides the clip under them and dims it in the timeline. Its sound stays.",
             "Twine projects as clips. Import a .twine project as you would a video and put it on the timeline: it plays, trims, changes speed and exports, stays sharp at any size, and where Twine has a transparent background the tracks under it show through. Its sound is not played yet.",
             "Claude and other AI apps can work in your projects through MCP: import files, look through footage, cut, arrange, add transitions and export. Each thing they do is one undo step. Connect Claude Code from Settings, or turn it off there.",
+            "Claude and other AI apps can stitch: they make the see-through Twine project over a clip themselves, and design it with Twine's own tools.",
             "Claude's mark shows beside a project's name while it is working on it.",
             "Comments, as in Twine. With the Comment tool (C), click the picture to leave a note on that frame, or drag to draw a line with it. A pin grows into its comment under the pointer; click it to edit, resolve or delete it. The inspector lists every comment while the tool is in hand, dots on the ruler mark the frames that have some, and Shift-C hides them. Comments are never in an export. Claude and other AI apps can read them, see what was drawn, do what they ask, resolve them and leave their own.",
             "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",

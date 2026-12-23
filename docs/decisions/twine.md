@@ -10,7 +10,7 @@ Asked for by the user on 23 December 2026, after Adobe's Dynamic Link: Thread an
 
 ## Stitch in Twine
 
-In the Clip menu, on a clip's right-click menu and in the search card, for one selected video or picture clip. It makes a Twine project of the sequence's size and rate and the clip's length, transparent, puts it as a clip on the first track above with room (`EditSequence.graphicsTrack`), one undo step, and opens it in Twine. The clip itself is not touched. `EditorModel.stitch`, `GraphicsProject.make`, `TwineGraphics.write`.
+In the Clip menu, on a clip's right-click menu and in the search card, for one selected video or picture clip. It makes a Twine project of the sequence's size and rate and the clip's length, transparent, puts it as a clip on the first track above with room (`EditSequence.graphicsTrack`), one undo step, and opens it in Twine. The clip itself is not touched. AI apps have it as the `stitch` tool, which leaves Twine closed (`ai-apps.md`). `EditorModel.stitch`, `GraphicsProject.make`, `TwineGraphics.write`.
 
 - **The footage is in the project as a guide**: at the back, locked, seen on Twine's canvas and never in Thread (Twine's `docs/decisions/look.md`, Guides). It sits as the clip does: place, size, turn, mirroring, crop (a clipping frame round it) and opacity.
 - **The file goes into the Twine project**, as all of a Twine project's files do: on the same disk that takes no time and no space.

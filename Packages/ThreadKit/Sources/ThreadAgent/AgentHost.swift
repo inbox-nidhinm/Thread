@@ -46,6 +46,9 @@ public protocol AgentEditor: AnyObject {
     func file(of asset: MediaAsset) -> ExportMedia?
     /// Starts bringing files in, and calls `done` with what came of it.
     func importFiles(_ urls: [URL], done: @escaping @MainActor (AgentImport) -> Void) throws
+    /// Starts Stitch in Twine on a clip, without opening Twine, and calls
+    /// `done` with what came of it.
+    func stitch(_ clip: Clip, done: @escaping @MainActor (Result<AgentStitch, AgentError>) -> Void) throws
     /// Starts an export, which goes on by itself.
     func export(_ settings: ExportSettings, to url: URL) throws
 }
@@ -59,6 +62,17 @@ public struct AgentProject: Sendable, Equatable {
         self.name = name
         self.url = url
         self.folder = folder
+    }
+}
+
+/// What Stitch in Twine made: the clip over the footage, and its project.
+public struct AgentStitch: Sendable {
+    public var clip: UUID
+    public var package: URL
+
+    public init(clip: UUID, package: URL) {
+        self.clip = clip
+        self.package = package
     }
 }
 

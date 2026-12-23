@@ -1,4 +1,5 @@
 import AppKit
+import ThreadAgent
 import ThreadEditing
 import ThreadExport
 import ThreadMedia
@@ -26,21 +27,38 @@ extension EditorModel {
         return asset.id
     }
 
-    /// Makes a Twine project the size, rate and length of the selected clip,
-    /// with the clip's footage in it as a guide, puts it on the timeline
-    /// above the clip, and opens it in Twine. The clip stays as it is.
+    /// Stitches the selected clip and opens what was made in Twine.
     func stitch() {
-        guard let target = stitchTarget, let asset = asset(target.mediaID), let file = url(of: asset), let placement else { return }
-        guard let folder = placement.copiesFolder?.appending(path: MediaKind.twine.folderName, directoryHint: .isDirectory) else {
-            notice = MediaPlacementError.noFolder.errorDescription
-            return
-        }
+        guard let target = stitchTarget else { return }
         isPlaying = false
+        notice = nil
+        do {
+            try stitch(target) { [weak self] made in
+                switch made {
+                case .failure(let error): self?.notice = error.message
+                case .success(let made):
+                    self?.selection = [made.clip]
+                    self?.openTwine(made.package)
+                }
+            }
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    /// Makes a Twine project the size, rate and length of a clip, with the
+    /// clip's footage in it as a guide, and puts it on the timeline above the
+    /// clip, which stays as it is. AI apps' stitch comes here too.
+    func stitch(_ target: Clip, done: @escaping @MainActor (Result<AgentStitch, AgentError>) -> Void) throws {
+        if let work { throw AgentError("Thread is busy: \(work). Try again when that is done.") }
+        guard let asset = asset(target.mediaID), let file = url(of: asset) else { throw AgentError("The clip's file cannot be found.") }
+        guard let placement, let folder = placement.copiesFolder?.appending(path: MediaKind.twine.folderName, directoryHint: .isDirectory) else {
+            throw AgentError(MediaPlacementError.noFolder.localizedDescription)
+        }
         let name = (asset.name as NSString).deletingPathExtension + " Graphics"
         let format = sequence.format, sequenceID = sequence.id
         let isHeard = target.linkID.map { link in sequence.audioTracks.contains { $0.clips.contains { $0.linkID == link } } } ?? false
         work = "Stitching"
-        notice = nil
         Task {
             let made = await Task.detached(priority: .userInitiated) { () -> Result<(URL, MediaAsset), Error> in
                 Result {
@@ -54,19 +72,19 @@ extension EditorModel {
             work = nil
             switch made {
             case .failure(let error):
-                notice = "The clip could not be stitched: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                done(.failure(AgentError("The clip could not be stitched: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)")))
             case .success((let package, let graphics)):
                 // Where the clip is by now, if it is still there at all.
                 guard version == nil, let clip = sequence.clip(target.id), let place = sequence.place(of: clip.id) else {
                     try? FileManager.default.trashItem(at: package, resultingItemURL: nil)
+                    done(.failure(AgentError("The clip could not be stitched: it was removed, or an earlier version was opened.")))
                     return
                 }
                 let track = sequence.graphicsTrack(above: place.track, from: clip.start, to: clip.end)
                 let above = Clip(mediaID: graphics.id, start: clip.start, duration: clip.duration)
                 store.perform([.addMedia([graphics]), .sequence(sequenceID, .place([PlacedClip(clip: above, kind: .video, track: track)]))],
                               named: "Stitch")
-                selection = [above.id]
-                openTwine(package)
+                done(.success(AgentStitch(clip: above.id, package: package)))
             }
         }
     }

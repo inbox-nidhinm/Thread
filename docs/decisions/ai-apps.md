@@ -31,6 +31,15 @@ The user, 23 December 2026: AI apps should read the comments and act on them.
 - The instructions tell the AI to work from the last comment to the first (comments stay at their times when clips move, so an earlier cut would leave the later ones pointing at other footage), to resolve each one it has done, and to leave open and mention any that is unclear.
 - An AI's change to a comment whose card is open reaches the card, unless the person has begun changing its words, which are kept.
 
+## Stitch
+
+The user, 23 December 2026: AI apps should be able to use Stitch.
+
+- `stitch` takes one clip and does what Stitch in Twine does, through the same code (`EditorModel.stitch(_:done:)`), as one undo step. It gives back the new clip and the Twine project's path.
+- It never opens Twine or changes the selection, as the menu command does: the AI opens the path with Twine's own tools (`open_project` there), so nothing comes to the front unasked.
+- A locked track does not stop it, as the clip itself is not touched. A sound, a Twine clip or a missing file is refused.
+- Writing a slowed or reversed clip for Twine can take longer than a call waits; it then goes on by itself, as an import does.
+
 ## The avatar
 
 `AgentMark`, Twine's: Claude's animated logo on a round highlight beside the project's name, on the project being worked on. It shows from a call until 30 seconds after the last (`AgentPresenceRest`), and goes at once when the AI app leaves, as the bridge says goodbye. An AI app that is killed cannot say it, so there the 30 seconds run out. Switching AI apps off clears it.

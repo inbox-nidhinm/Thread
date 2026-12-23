@@ -68,6 +68,7 @@ public final class ThreadAgent {
         case "set_view": return ToolOutput(try await setView(a, editor))
         case "export": return ToolOutput(try await export(a, editor))
         case "import_media": return ToolOutput(try await importMedia(a, editor))
+        case "stitch": return ToolOutput(try await stitch(a, editor))
         default: break
         }
 
@@ -173,6 +174,20 @@ public final class ThreadAgent {
         var m: [JSONValue.Member] = [.init("media", Outline(editor.store.project).mediaList(there))]
         if !made.failed.isEmpty { m.append(.init("failed", .array(made.failed.map(JSONValue.string)))) }
         return .object(m)
+    }
+
+    private func stitch(_ a: Arguments, _ editor: any AgentEditor) async throws -> JSONValue {
+        try await editor.ready()
+        let find = Finder(editor), clip = try find.clip(a.needed("clip_id"))
+        guard find.sequence.place(of: clip.id)?.kind == .video, let asset = find.project.asset(clip.mediaID) else { throw AgentError("Only a video or picture clip can be stitched, not a sound.") }
+        guard asset.kind != .twine else { throw AgentError("That clip is a Twine project already. Open \(editor.file(of: asset)?.url.path ?? asset.name) in Twine to change it.") }
+        guard editor.file(of: asset) != nil else { throw AgentError("\(asset.name) cannot be found. The person can point Thread at it with Locate.") }
+        let finished = Waiting<Result<AgentStitch, AgentError>>()
+        try editor.stitch(clip) { finished.end($0) }
+        guard let made = try await finished.value(within: patience)?.get() else {
+            return ["stitching": true, "note": "Still going. get_status shows working until it is done; get_project then lists the new clip."]
+        }
+        return ["clips": Outline(editor.store.project).clips([made.clip]), "twine_project": .string(made.package.path)]
     }
 
     private func export(_ a: Arguments, _ editor: any AgentEditor) async throws -> JSONValue {
