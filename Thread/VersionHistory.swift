@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 66
+    static let pushes = 67
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -57,6 +57,7 @@ enum VersionHistory {
             "The media library, as tiles or a list with each file's picture. The pointer across a video's thumbnail scrubs it.",
             "The project's name and its folder stand over the media library. A click on the name renames the project.",
             "A viewer that keeps frames in memory, so scrubbing backwards is as quick as forwards, and shows HDR. It shows the frame under the Blade's line, and a clip being moved as it reaches the playhead.",
+            "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",
             "J, K and L play backwards, stop and play forwards, faster with each press. With K held, J and L step a frame.",
             "The Trim tool: ripple, roll, slip and slide. Holding Option on an edge makes J and L cuts.",
             "Markers: M adds one at the playhead, and they drag, snap and take a name.",
@@ -89,6 +90,7 @@ enum VersionHistory {
             "Exports are as bright as their footage. SDR exports came out a little lighter, most in the dark parts.",
             "Twine projects with video in them no longer leave their small pictures empty in the timeline and the media library.",
             "Scrubbing with sound on no longer freezes the app.",
+            "The Home and End keys work while playing.",
             "The viewer keeps the last whole picture while scrubbing, where it flashed black.",
             "A jump to a new place shows its picture sooner: about 40% in 4K H.264, three times as fast in 4K ProRes.",
             "Playing and scrubbing stay smooth with thousands of clips in view.",

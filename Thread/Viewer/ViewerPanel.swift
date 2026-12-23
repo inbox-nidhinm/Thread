@@ -38,14 +38,16 @@ struct ViewerPanel: View {
 private struct PlayerSurface: NSViewRepresentable {
     let editor: EditorModel
 
-    func makeNSView(context: Context) -> ViewerNSView {
+    func makeNSView(context: Context) -> PlayerHolder {
         if editor.player == nil { editor.player = SoundPlayer(editor: editor) }
         let view = ViewerNSView(editor: editor)
         editor.viewerView = view
-        return view
+        let holder = PlayerHolder()
+        holder.hold(view)
+        return holder
     }
 
-    func updateNSView(_ view: ViewerNSView, context: Context) {}
+    func updateNSView(_ view: PlayerHolder, context: Context) {}
 }
 
 /// The tools, on a floating bar, as Twine's Design tools. One highlight

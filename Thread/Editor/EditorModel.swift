@@ -93,6 +93,10 @@ final class EditorModel {
     @ObservationIgnored var player: SoundPlayer?
     /// The viewer's picture, to stop its clock when the project closes.
     @ObservationIgnored weak var viewerView: ViewerNSView?
+    /// The viewer's picture on the whole screen, while it is there.
+    @ObservationIgnored var fullScreen: FullScreenPreview?
+    /// K is down: J and L step a frame.
+    @ObservationIgnored var holdingK = false
     /// The comments over it.
     @ObservationIgnored weak var commentsView: CommentsNSView?
 
@@ -1185,6 +1189,9 @@ final class EditorModel {
 
     func step(_ frames: Int64) {
         isPlaying = false
+        // Full screen shows the last frame at the end, so back from there is
+        // the frame before it.
+        if fullScreen != nil, frames < 0, playhead >= sequenceEnd { setPlayhead(playheadFrame) }
         setPlayhead(playhead + Rational(frames) * rate.frameDuration)
     }
 

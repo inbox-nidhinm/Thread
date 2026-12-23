@@ -35,6 +35,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
 
     /// Another tab shows: menus close and playback stops.
     func setAside() {
+        editor.fullScreen?.close()
         menus.dismiss()
         editor.search = nil
         editor.finishCommentDraft()
@@ -45,6 +46,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
 
     /// The project's tab is closing.
     func leave() {
+        editor.fullScreen?.close()
         menus.dismiss()
         editor.isPlaying = false
         editor.player?.close()
@@ -157,14 +159,9 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func nextFrame(_ sender: Any?) { editor.step(1) }
     @objc func previousEdit(_ sender: Any?) { editor.jumpToEdit(forward: false) }
     @objc func nextEdit(_ sender: Any?) { editor.jumpToEdit(forward: true) }
-    @objc func goToStart(_ sender: Any?) {
-        editor.isPlaying = false
-        editor.setPlayhead(.zero)
-    }
-    @objc func goToEnd(_ sender: Any?) {
-        editor.isPlaying = false
-        editor.setPlayhead(editor.sequenceEnd)
-    }
+    @objc func goToStart(_ sender: Any?) { editor.goToStart() }
+    @objc func goToEnd(_ sender: Any?) { editor.goToEnd() }
+    @objc func fillScreen(_ sender: Any?) { editor.toggleFullScreen() }
 
     @objc func toggleLibraryPanel(_ sender: Any?) { editor.showLibrary.toggle() }
     @objc func toggleInspectorPanel(_ sender: Any?) { editor.showInspector.toggle() }
@@ -229,6 +226,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
             return !sequence.isEmpty
         case #selector(playBackwards(_:)), #selector(playForwards(_:)): return !sequence.isEmpty
         case #selector(stopPlayback(_:)): return editor.isPlaying
+        case #selector(fillScreen(_:)): return editor.canFillScreen
         case #selector(toggleLibraryPanel(_:)): item.title = editor.showLibrary ? "Hide Media Library" : "Show Media Library"
         case #selector(toggleInspectorPanel(_:)): item.title = editor.showInspector ? "Hide Inspector" : "Show Inspector"
         default: break

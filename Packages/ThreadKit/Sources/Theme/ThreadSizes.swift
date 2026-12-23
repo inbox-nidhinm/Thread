@@ -13,6 +13,35 @@ extension Theme {
     /// Picture size, sound and where the file is.
     public static let mediaWideColumn: CGFloat = 116
 
+    // MARK: The full-screen preview
+
+    // From the page "Video Playback Overlay" in the Thread DS - WIP file,
+    // approved by the user on 23 December 2026.
+
+    /// Thread / Playback bar: its width at most, its height, and how far it
+    /// stands from the screen's foot and sides.
+    public static let playbackBar: CGFloat = 880
+    public static let playbackBarHeight: CGFloat = 48
+    public static let playbackBarInset: CGFloat = 24
+    /// duration/quick and duration/slow.
+    public static let playbackBarIn = Animation.easeOut(duration: 0.12)
+    public static let playbackBarOut = Animation.easeOut(duration: 0.4)
+    /// Thread / Seek bar: the height that takes a press, the track and the
+    /// knob at rest and under the pointer, and the pointer's mark.
+    public static let seekBar: CGFloat = 24
+    public static let seekTrack: CGFloat = 4
+    public static let seekTrackHover: CGFloat = 6
+    public static let seekKnob: CGFloat = 12
+    public static let seekKnobHover: CGFloat = 14
+    public static let seekMark: CGFloat = 2
+    public static let seekMarkHeight: CGFloat = 10
+    /// The ring round the knob when the keyboard has it.
+    public static let seekFocusGap: CGFloat = 3
+    public static let seekFocusLine: CGFloat = 1
+    /// The time tag's height, and how far its top is over the seek bar's.
+    public static let seekTag: CGFloat = 24
+    public static let seekTagLift: CGFloat = 40
+
     // MARK: Clips, tracks and tiles
 
     // From the page "Video editing, proposed" in the Thread DS - WIP file,

@@ -127,6 +127,7 @@ extension MainMenu {
         #selector(EditorWindowController.nextEdit(_:)): .arrowDown,
         #selector(EditorWindowController.goToStart(_:)): .jumpStart,
         #selector(EditorWindowController.goToEnd(_:)): .jumpEnd,
+        #selector(EditorWindowController.fillScreen(_:)): .fullScreen,
         #selector(EditorWindowController.toggleScrubSound(_:)): .speaker,
         #selector(EditorWindowController.toggleProxies(_:)): .video,
         // View
@@ -173,6 +174,7 @@ extension MainMenu {
         "Detach Audio": ["unlink", "sound"],
         "Play": ["play", "pause"],
         "Pause": ["play", "pause"],
+        "Full-Screen Preview": ["fullscreen", "watch", "present", "theatre"],
         "Hide Media Library": ["library panel", "sidebar"],
         "Show Media Library": ["library panel", "sidebar"],
         "Hide Inspector": ["inspector panel", "sidebar"],

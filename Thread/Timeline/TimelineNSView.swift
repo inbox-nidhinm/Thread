@@ -96,8 +96,6 @@ final class TimelineNSView: NSView {
     /// The clip under the pointer: it and the clips linked to it show
     /// their names as tags.
     private var hoveredClip: UUID?
-    /// K is down: J and L step a frame instead of playing.
-    private var holdingK = false
     /// Option is down: trims take one clip alone, and the Trim tool slides.
     private var optionDown = false
     /// The marker under the pointer, showing its name.
@@ -1842,15 +1840,6 @@ final class TimelineNSView: NSView {
         case (53, []) where editor.openComment != nil || editor.commentDraft != nil: editor.commentsView?.closeCard()
         case (53, []) where editor.versions != nil: editor.closeVersions()
         case (53, []) where editor.tool == .comment: editor.tool = .select
-        case (49, []): editor.togglePlay()
-        case (123, []): editor.step(-1)
-        case (124, []): editor.step(1)
-        case (123, [.shift]): editor.step(-10)
-        case (124, [.shift]): editor.step(10)
-        case (126, []): editor.jumpToEdit(forward: false)
-        case (125, []): editor.jumpToEdit(forward: true)
-        case (115, []): editor.setPlayhead(.zero)
-        case (119, []): editor.setPlayhead(editor.sequenceEnd)
         case (51, []), (117, []): editor.deleteSelection()
         case (51, [.shift]), (117, [.shift]): editor.rippleDeleteSelection()
         case (8, [.shift]): editor.toggleComments()
@@ -1858,8 +1847,10 @@ final class TimelineNSView: NSView {
         case (6, [.shift]): zoomToFit()
         case (46, [.shift]): editor.jumpToMarker(forward: true)
         default:
+            if editor.playbackKey(event) { return }
             guard flags.isEmpty else { return super.keyDown(with: event) }
             switch key {
+            case "f": if !event.isARepeat { editor.toggleFullScreen() }
             case "v": editor.tool = .select
             case "t": editor.tool = .trim
             case "m": editor.addMarker()
@@ -1869,13 +1860,6 @@ final class TimelineNSView: NSView {
             case "e": editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains))
             case "w": editor.placeAtPlayhead(insert: true)
             case "d": editor.placeAtPlayhead(insert: false)
-            case "k":
-                holdingK = true
-                editor.stopPlaying()
-            // With K held, J and L step a frame, as editors do.
-            // A held key repeats; only a fresh press speeds up.
-            case "j": if holdingK { editor.step(-1) } else if !event.isARepeat { editor.shuttle(forward: false) }
-            case "l": if holdingK { editor.step(1) } else if !event.isARepeat { editor.shuttle(forward: true) }
             case "=", "+": zoom(by: 2)
             case "-": zoom(by: 0.5)
             default: super.keyDown(with: event)
@@ -1884,7 +1868,7 @@ final class TimelineNSView: NSView {
     }
 
     override func keyUp(with event: NSEvent) {
-        if event.charactersIgnoringModifiers?.lowercased() == "k" { holdingK = false }
+        editor.playbackKeyUp(event)
         super.keyUp(with: event)
     }
 

@@ -156,6 +156,7 @@ enum MainMenu {
         menu.addItem(item("Go to Start    Home", #selector(EditorWindowController.goToStart(_:))))
         menu.addItem(item("Go to End    End", #selector(EditorWindowController.goToEnd(_:))))
         menu.addItem(.separator())
+        menu.addItem(item("Full-Screen Preview    F", #selector(EditorWindowController.fillScreen(_:))))
         menu.addItem(item("Scrub Sound    \u{21E7}S", #selector(EditorWindowController.toggleScrubSound(_:))))
         menu.addItem(item("Use Proxies", #selector(EditorWindowController.toggleProxies(_:))))
         return menu

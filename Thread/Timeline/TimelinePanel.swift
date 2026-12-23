@@ -19,19 +19,13 @@ struct TimelinePanel: View {
 
     private var transport: some View {
         HStack(spacing: Theme.transportGap) {
-            button(.jumpStart, "Go to Start (Home)") {
-                editor.isPlaying = false
-                editor.setPlayhead(.zero)
-            }
+            button(.jumpStart, "Go to Start (Home)") { editor.goToStart() }
             button(.stepBack, "Previous Frame (←)") { editor.step(-1) }
             button(editor.isPlaying ? .pause : .play, editor.isPlaying ? "Pause (Space)" : "Play (Space)", lit: editor.isPlaying) {
                 editor.togglePlay()
             }
             button(.stepForward, "Next Frame (→)") { editor.step(1) }
-            button(.jumpEnd, "Go to End (End)") {
-                editor.isPlaying = false
-                editor.setPlayhead(editor.sequenceEnd)
-            }
+            button(.jumpEnd, "Go to End (End)") { editor.goToEnd() }
             // Where Twine has Loop.
             BarButton(icon: .magnet, help: editor.snapping ? "Snapping is on (N)" : "Snapping is off (N)", isOn: editor.snapping,
                       size: Theme.transportButton, iconBox: Theme.transportIcon, onFill: Theme.fillHighlight) {

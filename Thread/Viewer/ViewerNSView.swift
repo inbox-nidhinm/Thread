@@ -83,7 +83,13 @@ final class ViewerNSView: NSView {
     /// timeline would leave it, or at the Blade's line. The export panel's
     /// preview keeps to the playhead.
     private var shownSequence: EditSequence { drivesClock ? editor.viewedSequence : editor.sequence }
-    private var shownTime: Rational { drivesClock ? editor.viewedTime : editor.playhead }
+    private var shownTime: Rational {
+        if holdsLastFrame { return editor.playheadFrame }
+        return drivesClock ? editor.viewedTime : editor.playhead
+    }
+    /// At the end, the last frame rather than the black after it: on the
+    /// whole screen, where a video stops on its last picture.
+    var holdsLastFrame = false
 
     private func follow() {
         withObservationTracking {
