@@ -1740,7 +1740,7 @@ final class TimelineNSView: NSView {
                 .item("Duplicate") { [editor] in editor.duplicateSelection() },
                 .separator,
                 editor.twineTarget.map { id in .item("Open in Twine") { [editor] in editor.openInTwine(id) } }
-                    ?? .item("Add Graphics in Twine", disabled: editor.graphicsTarget == nil) { [editor] in editor.addGraphics() },
+                    ?? .item("Stitch in Twine", disabled: editor.stitchTarget == nil) { [editor] in editor.stitch() },
                 .separator,
                 .item("Detach Audio", disabled: !linked) { [editor] in editor.detachAudio(selection) },
                 .item("Link", disabled: linked || !both) { [editor] in editor.link(selection) },

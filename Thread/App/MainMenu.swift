@@ -129,7 +129,7 @@ enum MainMenu {
         menu.addItem(speedItem)
         menu.addItem(item("Freeze Frame", #selector(EditorWindowController.freezeFrame(_:)), "f", .option))
         menu.addItem(.separator())
-        menu.addItem(item("Add Graphics in Twine", #selector(EditorWindowController.addGraphics(_:))))
+        menu.addItem(item("Stitch in Twine", #selector(EditorWindowController.stitch(_:))))
         menu.addItem(item("Open in Twine", #selector(EditorWindowController.openInTwine(_:))))
         menu.addItem(.separator())
         menu.addItem(item("Detach Audio", #selector(EditorWindowController.detachAudio(_:)), "s", [.control, .shift]))

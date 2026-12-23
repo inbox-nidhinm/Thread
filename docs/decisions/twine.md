@@ -1,20 +1,20 @@
 # Twine projects as clips
 
-Asked for by the user on 23 December 2026, after Adobe's Dynamic Link: Thread and Twine working on one video without exporting between them.
+Asked for by the user on 23 December 2026, after Adobe's Dynamic Link: Thread and Twine working on one video without exporting between them. The user's name for the link is **Stitch**, or stitching (23 December 2026); the command was first called Add Graphics in Twine. In what the app says, use Stitch.
 
 ## What is built, and what comes next
 
 1. **A Twine project as a clip** (23 December 2026): imported, trimmed, played, frozen, sped up and exported, see-through where Twine is.
-2. **Add Graphics in Twine**, Open in Twine and changes showing as they are saved (23 December 2026, put on `main` the same day). See the next two parts.
+2. **Stitch in Twine**, Open in Twine and changes showing as they are saved (23 December 2026, put on `main` the same day). See the next two parts.
 3. Not built: sound, and pre-drawn copies for heavy projects.
 
-## Add Graphics in Twine
+## Stitch in Twine
 
-In the Clip menu, on a clip's right-click menu and in the search card, for one selected video or picture clip. It makes a Twine project of the sequence's size and rate and the clip's length, transparent, puts it as a clip on the first track above with room (`EditSequence.graphicsTrack`), one undo step, and opens it in Twine. The clip itself is not touched. `EditorModel.addGraphics`, `GraphicsProject.make`, `TwineGraphics.write`.
+In the Clip menu, on a clip's right-click menu and in the search card, for one selected video or picture clip. It makes a Twine project of the sequence's size and rate and the clip's length, transparent, puts it as a clip on the first track above with room (`EditSequence.graphicsTrack`), one undo step, and opens it in Twine. The clip itself is not touched. `EditorModel.stitch`, `GraphicsProject.make`, `TwineGraphics.write`.
 
 - **The footage is in the project as a guide**: at the back, locked, seen on Twine's canvas and never in Thread (Twine's `docs/decisions/look.md`, Guides). It sits as the clip does: place, size, turn, mirroring, crop (a clipping frame round it) and opacity.
 - **The file goes into the Twine project**, as all of a Twine project's files do: on the same disk that takes no time and no space.
-- Twine plays footage forwards at its own speed, so a clip that is slowed, sped up, reversed or frozen, or a picture too large for Twine, is first written as it plays (HEVC); 40 seconds of 1080p60 took 11 seconds, with "Making graphics" showing.
+- Twine plays footage forwards at its own speed, so a clip that is slowed, sped up, reversed or frozen, or a picture too large for Twine, is first written as it plays (HEVC); 40 seconds of 1080p60 took 11 seconds, with "Stitching" showing.
 - **The project is saved in the Thread project's media folder**, under Twine, as "Name Graphics", so it moves with the project.
 - **Turning the guide off in Twine** makes the footage part of the graphics, to animate or restyle. The clip below is then hidden wherever the graphics lie over it, its sound stays, and that stretch of it is dimmed in the timeline. Nothing is stored for this: the footage has the same id in both projects, so `TwineProject.footage` says what a project shows and `hiddenUnderGraphics` where that lies over a clip of it. Deleting, trimming or moving the graphics brings the clip back by itself.
 - The graphics clip is not linked to the clip: linked clips are deleted together.

@@ -10,7 +10,7 @@ import Testing
 @testable import ThreadPlayback
 @testable import ThreadTwine
 
-/// Add Graphics in Twine: the project it makes, the footage in it lying just
+/// Stitch in Twine: the project it makes, the footage in it lying just
 /// where the clip does, and the clip hidden once that footage is no longer a
 /// guide.
 @Suite(.serialized) struct GraphicsTests {

@@ -135,7 +135,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         editor.setReversed(editor.selection, !reversed)
     }
     @objc func freezeFrame(_ sender: Any?) { editor.freezeFrame() }
-    @objc func addGraphics(_ sender: Any?) { editor.addGraphics() }
+    @objc func stitch(_ sender: Any?) { editor.stitch() }
     @objc func openInTwine(_ sender: Any?) { if let id = editor.twineTarget { editor.openInTwine(id) } }
 
     @objc func pickSelectTool(_ sender: Any?) { editor.tool = .select }
@@ -208,7 +208,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
             item.state = !clips.isEmpty && clips.allSatisfy(\.isReversed) ? .on : .off
             return !clips.isEmpty
         case #selector(freezeFrame(_:)): return editor.freezeTarget != nil
-        case #selector(addGraphics(_:)): return editor.graphicsTarget != nil
+        case #selector(stitch(_:)): return editor.stitchTarget != nil
         case #selector(openInTwine(_:)): return editor.twineTarget != nil
         case #selector(pickSelectTool(_:)): item.state = editor.tool == .select ? .on : .off
         case #selector(pickBladeTool(_:)): item.state = editor.tool == .blade ? .on : .off

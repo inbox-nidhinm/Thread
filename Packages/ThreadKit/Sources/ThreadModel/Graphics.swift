@@ -1,6 +1,6 @@
 import Foundation
 
-/// Graphics made in Twine for a clip (Add Graphics in Twine): a Twine clip
+/// Graphics made in Twine for a clip (Stitch in Twine): a Twine clip
 /// on a track above it. Such a project may show the clip's own footage as
 /// part of itself, and then the clip below is hidden while they overlap:
 /// kept, and heard, but not drawn. `footage` says which media each Twine

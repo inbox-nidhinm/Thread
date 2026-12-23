@@ -2,7 +2,7 @@ import Foundation
 import ThreadModel
 import ThreadTwine
 
-/// Makes the Twine project of Add Graphics in Twine for one clip. It reads
+/// Makes the Twine project of Stitch in Twine for one clip. It reads
 /// and copies files, so it belongs off the main thread.
 public enum GraphicsProject {
     /// `file` is the clip's own; `mark` is what tells it from others.

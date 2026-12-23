@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 67
+    static let pushes = 68
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -41,27 +41,38 @@ enum VersionHistory {
     }
 
     static let builds: [Build] = [
+        .init(date: "23 December 2026", title: "Stitching and AI apps", features: [
+            "Stitching: Thread and Twine work on one video together. Choose Stitch in Twine on a clip's right-click menu or in the Clip menu, and Twine opens a see-through project of the clip's size and length with the footage in it as a guide. What you make there shows on the track above the clip, and the clip stays as it is.",
+            "Changes made in Twine show in Thread as they are saved, about a second after you make them. Open in Twine, on a Twine clip or in the media library, takes you back to one.",
+            "Footage can become part of its graphics: remove its guide in Twine, and Thread hides the clip under them and dims it in the timeline. Its sound stays.",
+            "Twine projects as clips. Import a .twine project as you would a video and put it on the timeline: it plays, trims, changes speed and exports, stays sharp at any size, and where Twine has a transparent background the tracks under it show through. Its sound is not played yet.",
+            "Claude and other AI apps can work in your projects through MCP: import files, look through footage, cut, arrange, add transitions and export. Each thing they do is one undo step. Connect Claude Code from Settings, or turn it off there.",
+            "Claude's mark shows beside a project's name while it is working on it.",
+            "Comments, as in Twine. With the Comment tool (C), click the picture to leave a note on that frame, or drag to draw a line with it. A pin grows into its comment under the pointer; click it to edit, resolve or delete it. The inspector lists every comment while the tool is in hand, dots on the ruler mark the frames that have some, and Shift-C hides them. Comments are never in an export. Claude and other AI apps can read them, see what was drawn, do what they ask, resolve them and leave their own.",
+            "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",
+            "Toggle app appearance, in the Command-K search, switches between light and dark.",
+        ], fixes: [
+            "Exports are as bright as their footage. SDR exports came out a little lighter, most in the dark parts.",
+            "Twine projects with video in them no longer leave their small pictures empty in the timeline and the media library.",
+            "The Home and End keys work while playing.",
+        ], misc: [
+            "Thread's accent is purple. Every other colour is Twine's, the timeline's tracks and the colour picker's card included.",
+        ]),
         .init(date: "22 December 2026", title: "The first build", features: [
             "Thread, a video editor started from Twine. It opens and saves projects, and imports video, sound and pictures. Files stay where they are in the Finder, or are copied into the project.",
             "Home lists every project, with folders and a Trash of its own. Each open project is a tab. The plus opens a new tab, where you start a blank project or one from footage, search your projects or pick a recent one.",
-            "Search with Command-K, or the button at the right end of the tabs. In a project it finds every tool and command, and your files, clips and markers by name; type a time to go to it, or a value such as opacity 50, speed 200 or length 6s for the selected clips. On Home it finds projects and folders, with Tab for what you can do with a project. Toggle app appearance, in either, switches between light and dark.",
+            "Search with Command-K, or the button at the right end of the tabs. In a project it finds every tool and command, and your files, clips and markers by name; type a time to go to it, or a value such as opacity 50, speed 200 or length 6s for the selected clips. On Home it finds projects and folders, with Tab for what you can do with a project.",
             "Every project shows its picture on Home and in a new tab: its first frame, or one you choose. Right-click the playhead (or anywhere on the ruler) and pick Use This Frame as Thumbnail; Use First Frame as Thumbnail puts it back.",
             "The timeline: video tracks over audio tracks, with a clip's picture and sound linked until you detach them. Select and Blade tools, snapping, and lock, hide, mute and solo for each track. Every change is one undo step.",
-            "Twine projects as clips. Import a .twine project as you would a video and put it on the timeline: it plays, trims, changes speed and exports, stays sharp at any size, and where Twine has a transparent background the tracks under it show through. Changes saved in Twine show when you come back to Thread. Its sound is not played yet.",
-            "Add Graphics in Twine, on a clip's right-click menu and in the Clip menu: Twine opens a see-through project of the clip's size and length with the footage in it as a guide, and what you make there shows on the track above the clip. The clip stays as it is.",
-            "Changes made in Twine show in Thread as they are saved, about a second after you make them. Open in Twine, on a Twine clip or in the media library, takes you back to one.",
-            "Footage can become part of its graphics: remove its guide in Twine, and Thread hides the clip under them and dims it in the timeline. Its sound stays.",
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",
             "Drag a clip above the top video track, or a sound below the last audio track, and hold for half a second: a new track is made for it. Tracks above the first two go when nothing is left on them.",
             "The media library, as tiles or a list with each file's picture. The pointer across a video's thumbnail scrubs it.",
             "The project's name and its folder stand over the media library. A click on the name renames the project.",
             "A viewer that keeps frames in memory, so scrubbing backwards is as quick as forwards, and shows HDR. It shows the frame under the Blade's line, and a clip being moved as it reaches the playhead.",
-            "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",
             "J, K and L play backwards, stop and play forwards, faster with each press. With K held, J and L step a frame.",
             "The Trim tool: ripple, roll, slip and slide. Holding Option on an edge makes J and L cuts.",
             "Markers: M adds one at the playhead, and they drag, snap and take a name.",
-            "Comments, as in Twine. With the Comment tool (C), click the picture to leave a note on that frame, or drag to draw a line with it. A pin grows into its comment under the pointer; click it to edit, resolve or delete it. The inspector lists every comment while the tool is in hand, dots on the ruler mark the frames that have some, and Shift-C hides them. Comments are never in an export. Claude and other AI apps can read them, see what was drawn, do what they ask, resolve them and leave their own.",
             "W inserts the library's selection at the playhead and D overwrites there. Holding Command while dropping inserts too.",
             "Ripple Delete with Shift-Delete, and Close Gap on empty time.",
             "Hold Option while dragging a clip to drag out a copy. Command-D puts a copy right after the clip, on the next track with room when there is none beside it, or on a new track.",
@@ -82,15 +93,10 @@ enum VersionHistory {
             "Project Settings also choose where copied files, proxies and the cache are kept, and move a project to a Home folder, anywhere on the Mac or to another disk, with its copied media.",
             "Settings, at the foot of Home's sidebar or with Command-comma: the projects folder, how long the Trash keeps projects, what a new project starts with, what the viewer reads, sound while scrubbing, where exports go, and the theme.",
             "New projects can start at a resolution, frame rate and colour of your choice, or match the first clip, and can copy their files in from the start.",
-            "Claude and other AI apps can work in your projects through MCP: import files, look through footage, cut, arrange, add transitions and export. Each thing they do is one undo step. Connect Claude Code from Settings, or turn it off there.",
-            "Claude's mark shows beside a project's name while it is working on it.",
             "Light and dark: match the Mac, or keep to one. The panels can take a fine grain.",
             "Version History, from Settings or the Thread menu.",
         ], fixes: [
-            "Exports are as bright as their footage. SDR exports came out a little lighter, most in the dark parts.",
-            "Twine projects with video in them no longer leave their small pictures empty in the timeline and the media library.",
             "Scrubbing with sound on no longer freezes the app.",
-            "The Home and End keys work while playing.",
             "The viewer keeps the last whole picture while scrubbing, where it flashed black.",
             "A jump to a new place shows its picture sooner: about 40% in 4K H.264, three times as fast in 4K ProRes.",
             "Playing and scrubbing stay smooth with thousands of clips in view.",
@@ -110,7 +116,6 @@ enum VersionHistory {
             "Command-comma opens Thread's Settings from inside a project, where it opened Project Settings.",
         ], misc: [
             "The app icon is the designer's artwork.",
-            "Thread's accent is purple. Every other colour is Twine's, the timeline's tracks and the colour picker's card included.",
         ]),
     ]
 }

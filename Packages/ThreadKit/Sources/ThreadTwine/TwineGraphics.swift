@@ -5,7 +5,7 @@ internal import MotionEditing
 internal import MotionEvaluation
 internal import MotionModel
 
-/// The Twine project Add Graphics in Twine makes for a clip: the size and
+/// The Twine project Stitch in Twine makes for a clip: the size and
 /// rate of the sequence, the clip's length, nothing behind it, and the
 /// clip's footage at the back as a guide, locked, sitting in the frame as
 /// the clip does. A guide shows on Twine's canvas and never in Thread.

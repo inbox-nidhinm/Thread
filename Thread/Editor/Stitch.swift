@@ -5,7 +5,7 @@ import ThreadMedia
 import ThreadModel
 import ThreadTwine
 
-/// Add Graphics in Twine and Open in Twine (`docs/decisions/twine.md`).
+/// Stitch in Twine and Open in Twine (`docs/decisions/twine.md`).
 extension EditorModel {
     /// The one picture clip selected, its sound aside.
     private var selectedPicture: (clip: Clip, asset: MediaAsset)? {
@@ -14,8 +14,8 @@ extension EditorModel {
         return (clips[0], asset)
     }
 
-    /// The clip Add Graphics in Twine acts on: footage or a picture.
-    var graphicsTarget: Clip? {
+    /// The clip Stitch in Twine acts on: footage or a picture.
+    var stitchTarget: Clip? {
         guard version == nil, work == nil, let (clip, asset) = selectedPicture, asset.kind != .twine else { return nil }
         return clip
     }
@@ -29,8 +29,8 @@ extension EditorModel {
     /// Makes a Twine project the size, rate and length of the selected clip,
     /// with the clip's footage in it as a guide, puts it on the timeline
     /// above the clip, and opens it in Twine. The clip stays as it is.
-    func addGraphics() {
-        guard let target = graphicsTarget, let asset = asset(target.mediaID), let file = url(of: asset), let placement else { return }
+    func stitch() {
+        guard let target = stitchTarget, let asset = asset(target.mediaID), let file = url(of: asset), let placement else { return }
         guard let folder = placement.copiesFolder?.appending(path: MediaKind.twine.folderName, directoryHint: .isDirectory) else {
             notice = MediaPlacementError.noFolder.errorDescription
             return
@@ -39,7 +39,7 @@ extension EditorModel {
         let name = (asset.name as NSString).deletingPathExtension + " Graphics"
         let format = sequence.format, sequenceID = sequence.id
         let isHeard = target.linkID.map { link in sequence.audioTracks.contains { $0.clips.contains { $0.linkID == link } } } ?? false
-        work = "Making graphics"
+        work = "Stitching"
         notice = nil
         Task {
             let made = await Task.detached(priority: .userInitiated) { () -> Result<(URL, MediaAsset), Error> in
@@ -54,7 +54,7 @@ extension EditorModel {
             work = nil
             switch made {
             case .failure(let error):
-                notice = "The graphics could not be made: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
+                notice = "The clip could not be stitched: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
             case .success((let package, let graphics)):
                 // Where the clip is by now, if it is still there at all.
                 guard version == nil, let clip = sequence.clip(target.id), let place = sequence.place(of: clip.id) else {
@@ -64,7 +64,7 @@ extension EditorModel {
                 let track = sequence.graphicsTrack(above: place.track, from: clip.start, to: clip.end)
                 let above = Clip(mediaID: graphics.id, start: clip.start, duration: clip.duration)
                 store.perform([.addMedia([graphics]), .sequence(sequenceID, .place([PlacedClip(clip: above, kind: .video, track: track)]))],
-                              named: "Add Graphics")
+                              named: "Stitch")
                 selection = [above.id]
                 openTwine(package)
             }
