@@ -282,7 +282,7 @@ private struct CommentBody<Words: View>: View {
                 Text(CommentDates.ago(comment.created, now: context.date))
                     .font(ThemeFont.label)
                     .foregroundStyle(Theme.inkTertiary)
-                    .help(CommentDates.written(comment.created))
+                    .tip(CommentDates.written(comment.created))
             }
         }
         .padding(Theme.panelPad)
@@ -374,7 +374,7 @@ struct CommentsPanel: View {
                 Text("\(comments.filter { !$0.isResolved }.count)")
                     .font(ThemeFont.label)
                     .foregroundStyle(Theme.inkTertiary)
-                    .help("Open comments")
+                    .tip("Open comments")
             }
             .padding(.horizontal, Theme.panelPad)
             .frame(height: Theme.cardHeader)
@@ -426,7 +426,7 @@ private struct CommentRow: View {
                         .font(ThemeFont.caption)
                         .foregroundStyle(Theme.inkTertiary)
                         .lineLimit(1)
-                        .help(CommentDates.written(comment.created))
+                        .tip(CommentDates.written(comment.created))
                 }
             }
             .padding(.horizontal, Theme.panelPad)

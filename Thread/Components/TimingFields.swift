@@ -160,7 +160,7 @@ struct ColourField: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .help("Opens the colour picker")
+            .tip("Edit colour")
             .accessibilityLabel(title)
             TextField("", text: $text)
                 .textFieldStyle(.plain)

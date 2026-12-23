@@ -68,7 +68,7 @@ struct ColourBadge: View {
             .padding(.horizontal, Theme.space6)
             .frame(minWidth: Theme.badgeHeight, minHeight: Theme.badgeHeight)
             .background(Theme.fillHighlightStrong, in: Capsule())
-            .help(detail)
+            .tip(detail)
     }
 }
 

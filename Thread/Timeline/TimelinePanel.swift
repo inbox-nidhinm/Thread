@@ -27,7 +27,7 @@ struct TimelinePanel: View {
             button(.stepForward, "Next Frame (→)") { editor.step(1) }
             button(.jumpEnd, "Go to End (End)") { editor.goToEnd() }
             // Where Twine has Loop.
-            BarButton(icon: .magnet, help: editor.snapping ? "Snapping is on (N)" : "Snapping is off (N)", isOn: editor.snapping,
+            BarButton(icon: .magnet, help: "Snapping (N)", isOn: editor.snapping,
                       size: Theme.transportButton, iconBox: Theme.transportIcon, onFill: Theme.fillHighlight) {
                 editor.snapping.toggle()
             }

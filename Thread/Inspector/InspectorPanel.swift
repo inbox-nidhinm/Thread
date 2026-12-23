@@ -90,9 +90,9 @@ private struct InspectorHead: View {
     var body: some View {
         HStack(spacing: Theme.space6) {
             PillButton(title: "Project Settings", kind: .outline, wide: true) { editor.openSettings() }
-                .help("Project Settings (⌥⌘,)")
+                .tip("Project Settings (⌥⌘,)")
             HeadButton(title: "Export", disabled: editor.isMoving || editor.sequenceEnd <= .zero) { editor.openExport() }
-                .help("Export (⌘E)")
+                .tip("Export (⌘E)")
         }
         .padding(.horizontal, Theme.panelPad)
         .padding(.vertical, Theme.space10)
@@ -149,15 +149,21 @@ private struct Fact: View {
 
     var body: some View {
         LabeledRow(label: label) {
-            Text(value)
-                .font(ThemeFont.label)
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(value)
+            // Whole in its tooltip only where the row cuts it short.
+            ViewThatFits(in: .horizontal) {
+                words
+                words.truncationMode(.middle).tip(value)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var words: some View {
+        Text(value)
+            .font(ThemeFont.label)
+            .monospacedDigit()
+            .foregroundStyle(tint)
+            .lineLimit(1)
     }
 }
 
@@ -178,37 +184,32 @@ private struct TransformSection: View {
         VStack(alignment: .leading, spacing: 0) {
             HeaderRow(title: "Transform") {
                 if clips.contains(where: { !$0.transform.isIdentity }) {
-                    IconButton(icon: .undo, help: "Reset the transform and crop") {
+                    IconButton(icon: .undo, help: "Reset transform") {
                         editor.setTransform(ids, "Reset Transform") { $0 = ClipTransform() }
                     }
                 }
             }
             VStack(alignment: .leading, spacing: Theme.space8) {
                 LabeledRow(label: "Position") {
-                    TransformField(editor: editor, clips: clips, path: \.x, name: "Move", unit: "X")
-                        .help("How far right of the middle, in the sequence's pixels")
-                    TransformField(editor: editor, clips: clips, path: \.y, name: "Move", unit: "Y")
-                        .help("How far below the middle, in the sequence's pixels")
+                    TransformField(editor: editor, clips: clips, path: \.x, name: "Move", unit: "X", tip: "X position")
+                    TransformField(editor: editor, clips: clips, path: \.y, name: "Move", unit: "Y", tip: "Y position")
                 }
                 LabeledRow(label: "Scale") {
                     TransformField(editor: editor, clips: clips, path: \.scale, name: "Change Scale", times: 100, suffix: "%",
                                    accepts: { ClipTransform.scales.contains($0) })
-                        .help("100% fits the clip in the frame")
                 }
                 LabeledRow(label: "Rotation") {
                     TransformField(editor: editor, clips: clips, path: \.rotation, name: "Rotate", suffix: "°")
-                        .help("Clockwise, about the clip's middle")
                 }
                 LabeledRow(label: "Opacity") {
                     TransformField(editor: editor, clips: clips, path: \.opacity, name: "Change Opacity", times: 100, suffix: "%",
                                    accepts: { (0...1).contains($0) })
-                        .help("100% is solid; lower shows the tracks below")
                 }
                 LabeledRow(label: "Flip") {
-                    flip(.flipHorizontal, "Flip left to right", clips.allSatisfy(\.transform.isFlippedHorizontally)) {
+                    flip(.flipHorizontal, "Flip horizontal", clips.allSatisfy(\.transform.isFlippedHorizontally)) {
                         $0.setFlippedHorizontally($1)
                     }
-                    flip(.flipVertical, "Flip top to bottom", clips.allSatisfy(\.transform.isFlippedVertically)) {
+                    flip(.flipVertical, "Flip vertical", clips.allSatisfy(\.transform.isFlippedVertically)) {
                         $0.setFlippedVertically($1)
                     }
                     Spacer(minLength: 0)
@@ -250,9 +251,8 @@ private struct CropSection: View {
     private func side(_ icon: Icon, _ path: WritableKeyPath<ClipTransform, Double>, against other: KeyPath<ClipTransform, Double>,
                       _ name: String) -> some View {
         let room = 1 - (clips.map { $0.transform[keyPath: other] }.max() ?? 0)
-        return TransformField(editor: editor, clips: clips, path: path, name: "Crop", icon: icon, times: 100, suffix: "%",
+        return TransformField(editor: editor, clips: clips, path: path, name: "Crop", icon: icon, tip: "Crop \(name)", times: 100, suffix: "%",
                               accepts: { $0 >= 0 && $0 <= room + 1e-9 })
-            .help("Cut away from the \(name)")
     }
 }
 
@@ -265,6 +265,8 @@ private struct TransformField: View {
     let name: String
     var unit = ""
     var icon: Icon?
+    /// What the field is, where no name stands beside it.
+    var tip = ""
     /// How the number is shown: 100 for a share as a percentage.
     var times = 1.0
     var suffix = ""
@@ -273,7 +275,7 @@ private struct TransformField: View {
     var body: some View {
         let ids = Set(clips.map(\.id))
         let values = clips.map { $0.transform[keyPath: path] }
-        UnitField(unit: unit, icon: icon, value: values[0] * times, decimals: 1, suffix: suffix, step: 1,
+        UnitField(unit: unit, icon: icon, name: tip, value: values[0] * times, decimals: 1, suffix: suffix, step: 1,
                   accepts: { accepts($0 / times) }, mixed: Set(values).count > 1,
                   commitEach: { change in
                       editor.setTransform(ids, name) { $0[keyPath: path] = change($0[keyPath: path] * times) / times }
@@ -306,14 +308,13 @@ private struct SoundSection: View {
                           mixed: Set(clips.map(\.volume)).count > 1) {
                     editor.setVolume(sounds, $0 / 100)
                 }
-                .help("How loud the sound is: 100% as the file has it, 0% silent, up to 200%")
             }
             if linked {
                 PanelButton(title: "Detach Audio") { editor.detachAudio(ids) }
-                    .help("Parts the picture from its sound, so each moves on its own (⌃⇧S)")
+                    .tip("Detach Audio (⌃⇧S)")
             } else if !editor.pictureClips(ids).isEmpty, !sounds.isDisjoint(with: ids) {
                 PanelButton(title: "Link") { editor.link(ids) }
-                    .help("Joins the selected clips, so they move together")
+                    .tip("Link (⌘L)")
             }
         }
     }
@@ -348,7 +349,6 @@ private struct SpeedSection: View {
                           accepts: { $0 >= 1 && $0 <= 1000 }, mixed: speeds.count > 1) {
                     editor.setSpeed(ids, Rational(Int64(($0 * 10).rounded()), 1000))
                 }
-                .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
             }
             LabeledRow(label: "Duration") {
                 TimecodeField(value: timed[0].duration, rate: editor.rate, hours: editor.showsHours, isSet: timed.allSatisfy(\.hasTypedDuration),
@@ -356,12 +356,10 @@ private struct SpeedSection: View {
                               accepts: { length in timed.allSatisfy { $0.speed(lasting: length) != nil } }) {
                     editor.setDuration(Set(timed.map(\.id)), $0)
                 }
-                .help("How long the clip lasts. Changing it changes the speed, and moves the clips after it.")
             }
             // Some reversed and some not reads Off; turning it on reverses
             // them all (settled 22 December 2026).
             ToggleRow(label: "Reverse", isOn: reversed) { editor.setReversed(ids, !reversed) }
-                .help("Plays the clip backwards.")
         }
     }
 }
@@ -378,7 +376,6 @@ private struct FreezeSection: View {
                               accepts: { $0 >= editor.rate.frameDuration }) {
                     editor.ripple(clip.id, .end, by: $0 - clip.duration)
                 }
-                .help("How long the still is held. Changing it moves the clips after it.")
             }
         }
     }
@@ -405,7 +402,6 @@ private struct TransitionSection: View {
                         }
                     }
                 }
-                .help("How one clip becomes the next")
             }
             LabeledRow(label: "Duration") {
                 TimecodeField(value: transition.duration, rate: editor.rate, hours: editor.showsHours,
@@ -414,7 +410,6 @@ private struct TransitionSection: View {
                     changed.duration = $0
                     editor.updateTransition(changed)
                 }
-                .help("How long it lasts, half before the cut and half after")
             }
             if transition.kind == .dipToColour {
                 LabeledRow(label: "Colour") {
@@ -425,7 +420,6 @@ private struct TransitionSection: View {
                                     editor.updateTransition(changed)
                                 },
                                 onBegin: { editor.beginLive() }, onEnd: { editor.endLive() })
-                        .help("The colour it dips to")
                 }
             }
             if transition.kind == .wipe {
@@ -440,7 +434,6 @@ private struct TransitionSection: View {
                         editor.updateTransition(changed)
                     }
                     .frame(width: Theme.directionSegments)
-                    .help("Left, Right, Up, Down: the way the wipe travels")
                 }
                 .padding(.vertical, Theme.space4)
             }
@@ -488,7 +481,6 @@ private struct MarkerSection: View {
             Fact(label: "Time", value: editor.timecode(marker.time))
             HStack(spacing: Theme.space8) {
                 PanelButton(title: "Delete") { editor.deleteSelection() }
-                    .help("Removes the marker (Delete)")
             }
             .padding(.top, Theme.space8)
         }
@@ -532,10 +524,9 @@ private struct FileSection: View {
             if let proxy { Fact(label: "Proxy", value: proxy, tint: proxy == "Failed" ? Theme.inkDanger : Theme.inkPrimary) }
             HStack(spacing: Theme.space8) {
                 PanelButton(title: "Append") { editor.append([asset.id]) }
-                    .help("Adds it to the end of the timeline (E)")
+                    .tip("Append (E)")
                 if missing {
                     PanelButton(title: "Locate\u{2026}", disabled: editor.work != nil) { editor.locate(asset.id) }
-                        .help("Choose the file, or a folder to look for it in")
                 } else {
                     PanelButton(title: "Show in Finder") { editor.showInFinder([asset.id]) }
                 }

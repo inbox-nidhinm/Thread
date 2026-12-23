@@ -15,7 +15,7 @@ struct VersionsPanel: View {
                     .font(ThemeFont.labelStrong)
                     .foregroundStyle(Theme.inkPrimary)
                 Spacer(minLength: 0)
-                IconButton(icon: .close, help: "Close (Escape)") { editor.closeVersions() }
+                IconButton(icon: .close, help: "Close (Esc)") { editor.closeVersions() }
             }
             .padding(.leading, Theme.panelPad)
             .padding(.trailing, Theme.space8)
@@ -37,7 +37,6 @@ struct VersionsPanel: View {
             }
             PanelDivider()
             PanelButton(title: "Restore", disabled: editor.version == nil) { editor.restoreVersion() }
-                .help("Makes this version the project. The project as it is now is kept as a version, and Undo brings it back.")
                 .padding(Theme.panelPad)
         }
     }

@@ -120,12 +120,12 @@ struct ExportPanel: View {
                 .font(ThemeFont.label)
                 .foregroundStyle(Theme.inkSecondary)
             MenuField(value: sizeTitle, entries: sizeEntries)
-                .help("Size")
+                .tip("Size")
             HStack(spacing: Theme.space8) {
                 MenuField(value: session.kind.title, entries: formatEntries)
-                    .help(formatHelp)
+                    .tip("Format")
                 MenuField(value: "\(format.frameRate) fps", entries: { [] }, isEnabled: false)
-                    .help("Frame rate: the sequence's own")
+                    .tip("Frame rate")
             }
         }
         .padding(Theme.panelPad)
@@ -136,19 +136,17 @@ struct ExportPanel: View {
             MenuRow(label: "Range", value: session.range == nil ? "Whole sequence" : "Part of the sequence", entries: rangeEntries)
             if let range = session.range {
                 HStack(spacing: Theme.space8) {
-                    UnitField(icon: .spanStart, value: range.lowerBound.seconds, decimals: 2, suffix: "s",
+                    UnitField(icon: .spanStart, name: "From", value: range.lowerBound.seconds, decimals: 2, suffix: "s",
                               accepts: { $0 >= 0 && $0 < range.upperBound.seconds }) { v in
                         // Snapping to a frame can round up to the end.
                         let from = snapped(v)
                         if from < range.upperBound { session.range = from..<range.upperBound }
                     }
-                    .help("From")
-                    UnitField(icon: .spanEnd, value: range.upperBound.seconds, decimals: 2, suffix: "s",
+                    UnitField(icon: .spanEnd, name: "To", value: range.upperBound.seconds, decimals: 2, suffix: "s",
                               accepts: { $0 > range.lowerBound.seconds }) { v in
                         let to = min(snapped(v), end)
                         if to > range.lowerBound { session.range = range.lowerBound..<to }
                     }
-                    .help("To")
                 }
             }
         }
@@ -165,7 +163,7 @@ struct ExportPanel: View {
                     editor.export(in: MainWindow.window)
                 }
             }
-            .help(session.isExporting ? "Cancel export" : "Export (⌘E)")
+            .tip(session.isExporting ? "Cancel export" : "Export (⌘E)")
             if let url = session.completed, !session.isExporting {
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -180,7 +178,7 @@ struct ExportPanel: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(url.lastPathComponent)
+                .tip(url.lastPathComponent)
             }
         }
         .padding(Theme.panelPad)
@@ -233,14 +231,6 @@ struct ExportPanel: View {
     private func formatEntries() -> [MenuEntry] {
         ExportSettings.Kind.allCases.map { kind in
             .item(kind.title, checked: session.kind == kind) { session.kind = kind }
-        }
-    }
-
-    private var formatHelp: String {
-        switch session.kind {
-        case .h264: "H.264 in an MP4: small and plays anywhere. Always SDR: an HDR sequence is brought down to SDR"
-        case .hevc: "HEVC in an MP4: smaller for its quality than H.264, and keeps HDR"
-        case .proRes: "ProRes 422 HQ in a MOV: large, for other editing apps. Keeps HDR"
         }
     }
 
@@ -314,7 +304,7 @@ private struct PreviewControls: View {
             .buttonStyle(.plain)
             .keyboardShortcut(.space, modifiers: [])
             .onHover { hovering = $0 }
-            .help(editor.isPlaying ? "Pause (Space)" : "Play (Space)")
+            .tip(editor.isPlaying ? "Pause (Space)" : "Play (Space)")
 
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -465,7 +455,7 @@ struct ExportStatus: View {
                         .frame(width: Theme.exportPercentWidth, alignment: .trailing)
                     IconButton(icon: .close, help: "Cancel export") { session.cancel() }
                 }
-                .help("Exporting")
+                .tip("Exporting")
             } else if let url = session.finished {
                 HStack(spacing: Theme.space8) {
                     IconView(.check, size: Theme.iconRow)

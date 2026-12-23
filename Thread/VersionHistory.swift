@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 70
+    static let pushes = 71
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -52,6 +52,7 @@ enum VersionHistory {
             "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",
             "Keyboard Shortcuts, in the Help menu or with Command-/, lists every shortcut in groups, as Twine's does. The up and down arrows go through the groups.",
             "Right-click menus show each command's shortcut on a key cap at the end of its row, a clip's menu included.",
+            "Tooltips are Thread's own, as Twine's are: a small dark box with a pointer towards the control, half a second after the pointer comes onto it, and at once on the next control. A press, a key or a scroll puts it away. Each says only what the control is, in a word or two, with its shortcut; a control with its name beside it has none.",
             "Toggle app appearance, in the Command-K search, switches between light and dark.",
             "Times leave out the hours while the timeline is under an hour long: a minute and a half reads 01:30:00, in minutes, seconds and frames.",
             "Click the minutes, seconds or frames in a Duration field to change just that part. The length is always there to edit, never to type again from nothing.",
@@ -194,7 +195,7 @@ struct VersionHistoryCard: View {
                 ForEach(VersionHistory.builds) { build in
                     SheetSidebarRow(title: build.title, number: "\(VersionHistory.number(of: build))",
                                     isOn: build.id == shown) { shown = build.id }
-                        .help("Build \(VersionHistory.number(of: build)), \(build.title), \(build.date)")
+                        .tip("Build \(VersionHistory.number(of: build)), \(build.title), \(build.date)")
                         .accessibilityLabel("Build \(VersionHistory.number(of: build)), \(build.title)")
                 }
             }

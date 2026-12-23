@@ -20,7 +20,7 @@ struct AgentMark: View {
                 // Taller than the name's line by a little: it overhangs it
                 // rather than moving the panel down when it comes.
                 .padding(.vertical, -Theme.space2)
-                .help("Claude is working on this project")
+                .tip("Claude")
                 .accessibilityElement()
                 .accessibilityLabel("Claude is working on this project")
         }

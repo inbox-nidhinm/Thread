@@ -362,7 +362,7 @@ private struct Segment: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(icon == nil ? spoken ?? "" : title)
+        .tip(icon == nil ? spoken ?? "" : title)
         .accessibilityLabel(spoken ?? title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
@@ -378,6 +378,9 @@ struct UnitField: View {
     var unit: String = ""
     /// Drawn in place of the name, such as the arc on a joined arc field.
     var icon: Icon? = nil
+    /// What the field is, in one or two words: its tooltip, which points at
+    /// the letters or the icon. None for a field with its name beside it.
+    var name: String = ""
     /// Square inside a `JoinedFields`, which rounds the whole.
     var corner: CGFloat = Theme.radiusControl
     let value: Double
@@ -411,12 +414,14 @@ struct UnitField: View {
             if let icon {
                 IconView(icon, size: Theme.iconRow)
                     .foregroundStyle(Theme.inkTertiary)
+                    .tip(name)
             } else if !unit.isEmpty {
                 // Never cut short: the number gives way first.
                 Text(unit)
                     .font(ThemeFont.unit)
                     .foregroundStyle(Theme.inkTertiary)
                     .fixedSize()
+                    .tip(name)
             }
             TextField("", text: $text)
                 .textFieldStyle(.plain)
@@ -462,7 +467,8 @@ struct UnitField: View {
         .overlay {
             if !focused {
                 ScrubSurface(start: { value }, step: step ?? ScrubSurface.step(for: suffix), accepts: accepts,
-                             commit: commit, focus: { ScrubSurface.focus { focused = true } }, scrubbing: scrubbing)
+                             commit: commit, focus: { ScrubSurface.focus { focused = true } }, scrubbing: scrubbing,
+                             name: name, identifier: icon != nil ? Theme.iconRow + Theme.space10 * 2 : unit.isEmpty ? nil : Theme.control)
             }
         }
     }
@@ -806,7 +812,7 @@ struct SwapButton: View {
     let action: () -> Void
 
     var body: some View {
-        IconButton(icon: .swap, help: "Swap From and To", action: action)
+        IconButton(icon: .swap, help: "Swap", action: action)
     }
 }
 
@@ -1145,6 +1151,11 @@ struct ScrubSurface: NSViewRepresentable {
     let commit: (Double) -> Void
     let focus: () -> Void
     let scrubbing: Scrubbing?
+    /// What the field is, in a word or two: the tooltip over all of it.
+    var name = ""
+    /// How much of the field's start its letters or icon take, which the
+    /// tooltip points at. Nil points at the whole field.
+    var identifier: CGFloat? = nil
 
     /// Seconds move by hundredths a point; everything else by whole units:
     /// pixels, degrees, percent.
@@ -1214,7 +1225,11 @@ final class ClickToTypeView: NSView {
 }
 
 final class ScrubView: NSView {
-    var surface: ScrubSurface?
+    var surface: ScrubSurface? {
+        didSet { if surface?.name != oldValue?.name || surface?.identifier != oldValue?.identifier { setTip() } }
+    }
+    /// The pointer is on the field, where a press would reach it.
+    private var pointerInside = false
 
     private var pressX: CGFloat = 0
     private var lastX: CGFloat = 0
@@ -1233,14 +1248,47 @@ final class ScrubView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited,
+                                                              .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
     }
 
     // SwiftUI puts its arrow back as the pointer moves, so the pointer is set
     // on every move, not only by a cursor rect.
     override func cursorUpdate(with event: NSEvent) { Cursors.resizeHorizontal.set() }
-    override func mouseMoved(with event: NSEvent) { Cursors.resizeHorizontal.set() }
+    override func mouseMoved(with event: NSEvent) {
+        Cursors.resizeHorizontal.set()
+        followTip(event)
+    }
+
+    override func mouseEntered(with event: NSEvent) { followTip(event) }
+
+    override func mouseExited(with event: NSEvent) {
+        pointerInside = false
+        setTip()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            pointerInside = false
+            Tips.shared.leave(self)
+        }
+    }
+
+    /// The field's name as its tooltip. The drag surface lies over the field,
+    /// so it shows the tooltip itself, and only while a press here would reach
+    /// it: not under a menu or a card drawn over it.
+    private func followTip(_ event: NSEvent) {
+        pointerInside = (window as? ChromelessWindow).map { $0.viewUnder(event.locationInWindow) === self } ?? true
+        setTip()
+    }
+
+    private func setTip() {
+        guard pointerInside, let surface, !surface.name.isEmpty, window != nil else { return Tips.shared.leave(self) }
+        let target = surface.identifier.map { NSRect(x: 0, y: 0, width: min($0, bounds.width), height: bounds.height) }
+        Tips.shared.enter(self, view: self, text: surface.name, target: target, isField: true)
+    }
 
     override func mouseDown(with event: NSEvent) {
         pressX = event.locationInWindow.x

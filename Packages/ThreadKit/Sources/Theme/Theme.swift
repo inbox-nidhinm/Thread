@@ -463,6 +463,22 @@ public enum Theme {
     /// for ticks and chevrons.
     public static let iconRow: CGFloat = 16
     public static let iconSmall: CGFloat = 13
+    /// The tooltip ("Thread / Tooltip, small"): it shows half a second after
+    /// the pointer comes onto a control (at once when the pointer left a
+    /// showing one under `tipCarry` ago), 2 from it, 6 round, with a pointer
+    /// 10 wide and 5 high in its edge.
+    public static let tipDelay: TimeInterval = 0.5
+    public static let tipCarry: TimeInterval = 0.5
+    public static let tipFade: TimeInterval = 0.12
+    public static let tipGap: CGFloat = 2
+    public static let radiusTip: CGFloat = 6
+    public static let tipPointerWidth: CGFloat = 10
+    public static let tipPointerHeight: CGFloat = 5
+    /// How far a field's tooltip may hang over the field's start before it
+    /// starts where the field does instead, and how near a window's edge
+    /// any tooltip may come.
+    public static let tipReach: CGFloat = 10
+    public static let tipMargin: CGFloat = 4
     /// The small swatches a closed Selection colours section shows in its
     /// header, as Figma's do.
     public static let swatchPeek: CGFloat = 16

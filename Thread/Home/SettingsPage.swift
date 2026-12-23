@@ -12,7 +12,7 @@ import ThreadModel
 /// the title's line to the foot's, and one across between sections, the
 /// whole width of its column, so the lines meet. At the foot is the
 /// version, which is read rather than set. Every change is kept at once
-/// (`AppSettings`); there is nothing to apply. Explanations are tooltips.
+/// (`AppSettings`); there is nothing to apply. Explanations are for VoiceOver only.
 struct SettingsPage: View {
     @Bindable var library: Library
     let margin: CGFloat
@@ -337,7 +337,7 @@ struct SettingsPage: View {
     }
 
     /// An icon on its tile, a name, and the control at the right. The
-    /// explanation is the row's tooltip.
+    /// explanation is read by VoiceOver and shown nowhere.
     private func row<Control: View>(_ icon: Icon, _ label: String, help: String,
                                     @ViewBuilder _ control: () -> Control) -> some View {
         row(tile: AnyView(IconView(icon, size: Theme.settingsTileIcon)), label, help: help, control)
@@ -355,7 +355,7 @@ struct SettingsPage: View {
             control()
         }
         .frame(height: Theme.settingsRow)
-        .help(help)
+        .accessibilityHint(help)
     }
 
     private func toggle(_ icon: Icon, _ label: String, isOn: Bool, help: String,
@@ -377,7 +377,7 @@ struct SettingsPage: View {
                 .padding(.horizontal, Theme.space8)
                 .frame(maxWidth: .infinity, minHeight: Theme.control, alignment: .leading)
                 .fieldGround()
-                .help(folder.standardizedFileURL.path)
+                .tip(folder.standardizedFileURL.path)
             HStack(spacing: Theme.columnGap) {
                 PanelButton(title: "Change…", action: change)
                 PanelButton(title: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }

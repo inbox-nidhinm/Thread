@@ -340,7 +340,7 @@ struct HomeView: View {
                 // The order, as an icon whose menu ticks the one in force
                 // (9 December 2026: it was a field naming it).
                 HeaderMenuButton(icon: .swap,
-                                 help: "The order the projects are shown in: \(library.order.title)") {
+                                 help: "Sort order") {
                     Library.Order.allCases.map { order in
                         .item(order.title, checked: library.order == order) { library.order = order }
                     }
@@ -348,8 +348,8 @@ struct HomeView: View {
                 // Cards or a list, beside the order: a switch whose chosen
                 // side names itself.
                 HStack(spacing: 0) {
-                    ViewModeButton(icon: .group, title: "Cards", help: "Show as cards", on: !library.showsList) { library.showsList = false }
-                    ViewModeButton(icon: .textAlignLeft, title: "List", help: "Show as a list", on: library.showsList) { library.showsList = true }
+                    ViewModeButton(icon: .group, title: "Cards", help: "Card view", on: !library.showsList) { library.showsList = false }
+                    ViewModeButton(icon: .textAlignLeft, title: "List", help: "List view", on: library.showsList) { library.showsList = true }
                 }
                 .background(Capsule().fill(Theme.surfaceSunken))
                 .overlay(Capsule().strokeBorder(Theme.borderControl, lineWidth: Theme.hairline))
@@ -359,7 +359,6 @@ struct HomeView: View {
                     // Asks before deleting anything.
                     PanelButton(title: "Empty Trash", icon: .trash, disabled: library.trashed.isEmpty) { library.emptyTrash() }
                         .fixedSize()
-                        .help("Delete every project in the Trash for good")
                 } else {
                     // The one button that starts a project, a primary pill split
                     // in two (the re-DS page): its words make a blank project,
@@ -423,7 +422,7 @@ struct HomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("New Project (⌘N)")
+        .tip("New Project (⌘N)")
     }
 
     /// A project (Thread DS's Project card): an elevated card,
@@ -691,7 +690,7 @@ private struct HeaderMenuButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(help)
+        .tip(help)
         .accessibilityLabel(help)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
     }
@@ -730,7 +729,7 @@ private struct CreateButton: View {
             }
             .buttonStyle(.plain)
             .onHover { hoveringMain = $0 }
-            .help("A new blank project (⌘N)")
+            .tip("New Project (⌘N)")
             .accessibilityLabel("Create new")
 
             Rectangle().fill(Theme.fillHighlightStrongInverse)
@@ -748,7 +747,7 @@ private struct CreateButton: View {
             }
             .buttonStyle(.plain)
             .onHover { hoveringMore = $0 }
-            .help("Ways to start a project")
+            .tip("More")
             .accessibilityLabel("More ways to start a project")
         }
         .foregroundStyle(Theme.inkPrimaryInverse)

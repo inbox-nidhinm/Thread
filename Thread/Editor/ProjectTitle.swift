@@ -52,7 +52,7 @@ struct ProjectTitle: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Rename")
+        .tip("Rename")
     }
 
     private var field: some View {

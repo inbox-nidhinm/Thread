@@ -82,15 +82,14 @@ private struct SequencePage: View {
         }
         Option(label: "Size") {
             HStack(spacing: Theme.space8) {
-                UnitField(unit: "W", value: Double(format.width), step: 2, accepts: Self.sides.contains) { side in
+                UnitField(unit: "W", name: "Width", value: Double(format.width), step: 2, accepts: Self.sides.contains) { side in
                     change { $0.width = Self.even(side, from: $0.width) }
                 }
-                UnitField(unit: "H", value: Double(format.height), step: 2, accepts: Self.sides.contains) { side in
+                UnitField(unit: "H", name: "Height", value: Double(format.height), step: 2, accepts: Self.sides.contains) { side in
                     change { $0.height = Self.even(side, from: $0.height) }
                 }
             }
             .environment(\.scrubbing, Scrubbing(begin: { _ in editor.beginLive() }, end: { editor.endLive() }))
-            .help("In pixels, 16 to 8192, in even numbers as video needs")
         }
         Option(label: "Frame rate") {
             MenuField(value: "\(format.frameRate) fps") {
@@ -105,7 +104,6 @@ private struct SequencePage: View {
                     .item(range.label, checked: format.dynamicRange == range) { change { $0.dynamicRange = range } }
                 }
             }
-            .help("SDR is Rec. 709. HDR is Rec. 2100, with HLG or PQ.")
         }
         Option(label: "Length") {
             Text(editor.timecode(editor.sequenceEnd))
@@ -139,16 +137,10 @@ private struct MediaPage: View {
                 editor.setMediaFiles(mode)
             }
             .disabled(editor.work != nil)
-            .help("Leave in place: files stay where they are in the Finder. Copy into project: files are copied to the media location, in Video, Audio and Images.")
         }
         LocationOption(editor: editor, label: "Media location", kept: .media, isEnabled: editor.project.settings.mediaFiles == .copyIntoProject)
-            .help(editor.project.settings.mediaFiles == .copyIntoProject
-                  ? "Where copied media are kept. Changing it copies them to the new place; the earlier copies stay where they were."
-                  : "Where copied media are kept, once Files is Copy into project")
         LocationOption(editor: editor, label: "Proxy location", kept: .proxies)
-            .help("Where the small copies the viewer reads are kept. Changing it moves them.")
         LocationOption(editor: editor, label: "Cache location", kept: .cache)
-            .help("Where thumbnails and waveforms are kept, so the project opens with them ready")
     }
 }
 
@@ -213,7 +205,6 @@ private struct SoundPage: View {
                     .item(Self.name(length), checked: now == Rational(length, 1000)) { editor.setSoftFade(Rational(length, 1000)) }
                 }
             }
-            .help("Every sound clip rises from silence at its start and falls to it at its end over this long, so cuts do not click. In exports too.")
         }
     }
 }
@@ -233,18 +224,15 @@ private struct PlaybackPage: View {
                         .item("\(rate) fps", checked: editor.playbackRate == rate) { editor.setPlaybackRate(rate) }
                     }
             }
-            .help("How many pictures a second the viewer shows while playing. Fewer is easier on the Mac; speed and sound stay the same. Exports are not changed.")
         }
         Option(label: "Viewer reads") {
             SegmentRow(selection: ProxyLibrary.shared.isOn, options: [false, true],
                        title: { $0 ? "Proxies" : "Originals" }) { on in
                 ProxyLibrary.shared.isOn = on
             }
-            .help("For every project. Originals: the viewer reads your files. Proxies: it reads small copies made in the background, which are quicker. Exports always use the originals.")
         }
         Option(label: "Proxy resolution") {
             SegmentRow(selection: editor.project.settings.proxySize, options: ProxySize.allCases, title: \.label) { editor.setProxySize($0) }
-                .help("How large proxies are: smaller is quicker and takes less room. Changing it makes them again.")
         }
     }
 }
@@ -271,7 +259,6 @@ private struct LocationPage: View {
                         .item(folder.name, checked: parent.path == folder.url.path) { editor.move(to: folder.url) }
                     }
                 }, isEnabled: !busy)
-                .help("The folder it is in on Home")
             }
             Option(label: "Place") {
                 Text((container.path as NSString).abbreviatingWithTildeInPath)
@@ -279,11 +266,10 @@ private struct LocationPage: View {
                     .foregroundStyle(Theme.inkPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(container.path)
+                    .tip(container.path)
             }
             HStack(spacing: Theme.space8) {
                 PillButton(title: "Move To\u{2026}", disabled: busy, small: true) { editor.chooseWhereToMove() }
-                    .help("Moves the project, its folder and its copied media anywhere on this Mac or another disk. Linked files stay where they are.")
                 PillButton(title: "Show in Finder", small: true) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
             }
             .padding(.leading, Theme.projectSettingsLabel + Theme.space8)

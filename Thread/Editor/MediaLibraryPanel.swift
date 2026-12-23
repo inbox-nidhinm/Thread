@@ -63,7 +63,7 @@ struct MediaLibraryPanel: View {
                 .foregroundStyle(Theme.inkPrimary)
             Spacer(minLength: 0)
             SegmentRow(selection: editor.libraryShowsList, options: [false, true],
-                       title: { $0 ? "Show as a list" : "Show as tiles" }, icon: { $0 ? .textAlignLeft : .group },
+                       title: { $0 ? "List view" : "Tile view" }, icon: { $0 ? .textAlignLeft : .group },
                        height: Theme.mediaViewTab, iconSize: Theme.mediaViewIcon) {
                 editor.libraryShowsList = $0
             }
@@ -77,7 +77,7 @@ struct MediaLibraryPanel: View {
         PillButton(title: "Import media", icon: .fileImport, kind: .outline, wide: true, disabled: editor.work != nil, small: true) {
             editor.chooseFilesToImport()
         }
-        .help("Import Media (⌘I)")
+        .tip("Import Media (⌘I)")
         .padding(Theme.panelPad)
     }
 
@@ -87,7 +87,7 @@ struct MediaLibraryPanel: View {
                 .foregroundStyle(Theme.inkTertiary)
             PillButton(title: "Import media", icon: nil, kind: .outline) { editor.chooseFilesToImport() }
                 .disabled(editor.work != nil)
-                .help("Videos, sounds and pictures. Files can also be dropped here or on the timeline.")
+                .tip("Import Media (⌘I)")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -122,7 +122,6 @@ struct MediaLibraryPanel: View {
                 .foregroundStyle(Theme.inkDanger)
             Spacer(minLength: 0)
             PillButton(title: "Locate\u{2026}") { editor.locate(editor.firstMissing(of: editor.selectedMedia) ?? editor.firstMissing()) }
-                .help("Choose a missing file, or a folder to look in. Others that moved with it are found too.")
         }
         .font(ThemeFont.label)
         .padding(.leading, Theme.panelPad)
@@ -143,7 +142,6 @@ struct MediaLibraryPanel: View {
         .foregroundStyle(Theme.inkSecondary)
         .padding(.horizontal, Theme.panelPad)
         .padding(.vertical, Theme.space6)
-        .help("Small copies of the videos, quicker for the viewer to read. Making them waits while the project plays.")
     }
 
     private var status: some View {
@@ -215,8 +213,7 @@ private struct MediaActions: ViewModifier {
             }
             .onDrag { dragItem(asset, in: editor) }
             .rightClickMenu { menu(for: asset, in: editor) }
-            .help(editor.missing.contains(asset.id)
-                ? "The file could not be found. It was last at \(MediaText.lastPath(asset))." : asset.originalPath)
+            .tip(((editor.missing.contains(asset.id) ? MediaText.lastPath(asset) : asset.originalPath) as NSString).abbreviatingWithTildeInPath)
     }
 }
 

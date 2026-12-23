@@ -118,7 +118,7 @@ struct TabBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(name)
+                .tip(name)
                 .accessibilityLabel(name)
 
                 if closes {
@@ -264,7 +264,7 @@ private struct IconCell: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(help)
+        .tip(help)
         .accessibilityLabel(help)
     }
 }

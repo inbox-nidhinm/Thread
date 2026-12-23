@@ -328,7 +328,7 @@ struct SearchCard: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, Theme.panelPad - Theme.menuPad - 2)
-                .help("More (Tab)")
+                .tip("More (Tab)")
             }
         }
         .padding(.horizontal, Theme.menuPad)
