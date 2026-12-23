@@ -48,8 +48,8 @@ struct HomeView: View {
                 sidebarColumn
                 if library.showsSettings {
                     SettingsPage(library: library, margin: margin, titleBlock: titleBlock)
-                } else if let folder = emptyFolder {
-                    startPage(folder)
+                } else if let startTitle {
+                    startPage(startTitle)
                 } else {
                     shelf
                 }
@@ -328,21 +328,23 @@ struct HomeView: View {
         return true
     }
 
-    // MARK: An empty folder
+    // MARK: Nothing here yet
 
-    /// The folder the shelf would show, when nothing is in it yet.
-    private var emptyFolder: Library.Folder? {
-        guard library.filter.isEmpty, library.shownItems.isEmpty else { return nil }
-        return library.folders.first { $0.url == library.selectedFolder }
+    /// What the start page says, while the folder showing, or All Projects,
+    /// has nothing in it. Nil with something to show, and in the Trash.
+    private var startTitle: String? {
+        guard !library.showsTrash, library.filter.isEmpty, library.shownItems.isEmpty else { return nil }
+        guard let folder = library.folders.first(where: { $0.url == library.selectedFolder }) else { return "Start a new project" }
+        return "Start a new project in \(folder.name)"
     }
 
-    /// An empty folder's page (the user, 23 December 2026): the New project
+    /// An empty folder's page, and All Projects' (the user, 23 December 2026): the New project
     /// tab's two ways to start, in the middle, with no title band over them,
     /// as there is nothing to sort or show another way. The title is as wide
     /// as the buttons, so a long folder name goes on to more lines.
-    private func startPage(_ folder: Library.Folder) -> some View {
+    private func startPage(_ title: String) -> some View {
         VStack(spacing: Theme.space20) {
-            Text("Start a new project in \(folder.name)")
+            Text(title)
                 .displayTitle(24)
                 .foregroundStyle(Theme.inkPrimary)
                 .multilineTextAlignment(.center)
@@ -424,9 +426,6 @@ struct HomeView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: card), spacing: gutter,
                                                  alignment: .topLeading)],
                               alignment: .leading, spacing: gutter) {
-                        // An empty shelf shows where a project starts, in the
-                        // place the first card will take.
-                        if library.shownItems.isEmpty && library.filter.isEmpty { newProjectTile }
                         ForEach(library.shownItems) { item in projectCard(item) }
                     }
                     .padding(margin)
@@ -435,26 +434,6 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// A card's worth of dashed outline with a plus: New Project, on an
-    /// empty shelf, in the place the first card will take.
-    private var newProjectTile: some View {
-        Button { library.newProject() } label: {
-            VStack(spacing: Theme.space8) {
-                IconView(.plus, size: Theme.icon)
-                Text("New Project").font(ThemeFont.label)
-            }
-            .foregroundStyle(Theme.inkSecondary)
-            .frame(maxWidth: .infinity)
-            .aspectRatio(Theme.homeThumbAspect, contentMode: .fit)
-            .padding(Theme.homeCardPad)
-            .background(RoundedRectangle(cornerRadius: Theme.radiusCard)
-                .strokeBorder(Theme.borderControl, style: StrokeStyle(lineWidth: Theme.hairline * 2, dash: [5, 4])))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .tip("New Project (⌘N)")
     }
 
     /// A project (Thread DS's Project card): an elevated card,
