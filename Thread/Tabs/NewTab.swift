@@ -214,8 +214,9 @@ struct NewTabView: View {
     }
 }
 
-/// One of the page's two ways to start: an icon over its name.
-private struct OptionTile: View {
+/// One of the two ways to start a project, here and on an empty folder's page
+/// on Home: an icon over its name.
+struct OptionTile: View {
     let title: String
     let icon: Icon
     let action: () -> Void

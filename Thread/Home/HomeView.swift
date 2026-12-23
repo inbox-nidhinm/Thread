@@ -48,6 +48,8 @@ struct HomeView: View {
                 sidebarColumn
                 if library.showsSettings {
                     SettingsPage(library: library, margin: margin, titleBlock: titleBlock)
+                } else if let folder = emptyFolder {
+                    startPage(folder)
                 } else {
                     shelf
                 }
@@ -324,6 +326,36 @@ struct HomeView: View {
         guard !projects.isEmpty else { return false }
         for url in projects { library.move(url, to: folder) }
         return true
+    }
+
+    // MARK: An empty folder
+
+    /// The folder the shelf would show, when nothing is in it yet.
+    private var emptyFolder: Library.Folder? {
+        guard library.filter.isEmpty, library.shownItems.isEmpty else { return nil }
+        return library.folders.first { $0.url == library.selectedFolder }
+    }
+
+    /// An empty folder's page (the user, 23 December 2026): the New project
+    /// tab's two ways to start, in the middle, with no title band over them,
+    /// as there is nothing to sort or show another way. The title is as wide
+    /// as the buttons, so a long folder name goes on to more lines.
+    private func startPage(_ folder: Library.Folder) -> some View {
+        VStack(spacing: Theme.space20) {
+            Text("Start a new project in \(folder.name)")
+                .displayTitle(24)
+                .foregroundStyle(Theme.inkPrimary)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity)
+            HStack(spacing: Theme.space12) {
+                OptionTile(title: "Blank project", icon: .plus) { library.newProject() }
+                OptionTile(title: "Start from footage", icon: .fileImport) { library.newProject(fromFootage: true) }
+            }
+        }
+        .frame(maxWidth: Theme.newTabColumn)
+        .padding(margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Shelf
