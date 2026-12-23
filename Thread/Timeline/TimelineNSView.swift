@@ -134,11 +134,17 @@ final class TimelineNSView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let window = window as? ChromelessWindow {
-            window.preferredResponder = self
-            window.makeFirstResponder(self)
-        }
+        takesSpareKeys()
+        if let window = window as? ChromelessWindow { window.makeFirstResponder(window.preferredResponder) }
         updateTrackingAreas()
+    }
+
+    /// The timeline has the keyboard when nothing else wants it, unless a
+    /// card stands over it: leaving a field in the export panel must not
+    /// have the next Delete take a clip behind it.
+    func takesSpareKeys() {
+        guard let window = window as? ChromelessWindow else { return }
+        window.preferredResponder = editor.showExport || editor.showSettings ? nil : self
     }
 
     override func updateTrackingAreas() {
@@ -678,7 +684,7 @@ final class TimelineNSView: NSView {
         }
         let sign = delta < .zero ? "\u{2212}" : "+"
         let magnitude = delta < .zero ? Rational.zero - delta : delta
-        drawTag(sign + Timecode.string(magnitude, rate: rate), at: NSPoint(x: at, y: r.minY + Theme.clipTagTop),
+        drawTag(sign + editor.timecode(magnitude), at: NSPoint(x: at, y: r.minY + Theme.clipTagTop),
                 centred: true, fill: Theme.fillClipHandle)
     }
 
@@ -694,7 +700,7 @@ final class TimelineNSView: NSView {
         let delta = length - before
         let sign = delta < .zero ? "\u{2212}" : "+"
         let magnitude = delta < .zero ? Rational.zero - delta : delta
-        drawTag(sign + Timecode.string(magnitude, rate: rate), at: NSPoint(x: right ? r.maxX : r.minX, y: r.minY + Theme.clipTagTop),
+        drawTag(sign + editor.timecode(magnitude), at: NSPoint(x: right ? r.maxX : r.minX, y: r.minY + Theme.clipTagTop),
                 centred: true, fill: Theme.fillClipHandle)
     }
 

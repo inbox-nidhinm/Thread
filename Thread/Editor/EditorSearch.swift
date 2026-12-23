@@ -90,7 +90,7 @@ extension EditorModel {
                     guard let file = files[clip.mediaID] else { return nil }
                     let id = clip.id
                     return SearchItem(id: "clip.\(id.uuidString)", title: file.name,
-                                      detail: "\(letter)\(index + 1) at \(Timecode.string(clip.start, rate: rate))",
+                                      detail: "\(letter)\(index + 1) at \(timecode(clip.start))",
                                       icon: Self.icon(of: file.kind), onlyWhenSearching: true, run: { [weak self] in
                         guard let self, let clip = sequence.clip(id) else { return }
                         goTo(clip.start)
@@ -109,7 +109,7 @@ extension EditorModel {
         sequence.markers.map { marker in
             let id = marker.id
             return SearchItem(id: "marker.\(id.uuidString)", title: marker.name.isEmpty ? "Marker" : marker.name,
-                              detail: Timecode.string(marker.time, rate: rate), icon: .keyframe, onlyWhenSearching: true, run: { [weak self] in
+                              detail: timecode(marker.time), icon: .keyframe, onlyWhenSearching: true, run: { [weak self] in
                 guard let self, let marker = sequence.markers.first(where: { $0.id == id }) else { return }
                 goTo(marker.time)
                 focus = .timeline
@@ -134,7 +134,7 @@ extension EditorModel {
     private func typedItems(_ text: String) -> [SearchItem] {
         func going(to time: Rational, _ title: String? = nil) -> SearchItem {
             let time = min(max(time.rounded(to: rate), .zero), max(sequenceEnd, .zero)).floored(to: rate)
-            return SearchItem(id: "typed.time", title: title ?? "Go to \(Timecode.string(time, rate: rate))", icon: .play,
+            return SearchItem(id: "typed.time", title: title ?? "Go to \(timecode(time))", icon: .play,
                               run: { [weak self] in self?.goTo(time) })
         }
         return TypedEntry.parse(text).compactMap { entry in
@@ -218,7 +218,7 @@ extension EditorModel {
         switch property {
         case .scale, .opacity, .volume, .speed: return number + "%"
         case .rotation: return number + "°"
-        case .duration: return Timecode.string(typedLength(v), rate: rate)
+        case .duration: return timecode(typedLength(v))
         case .x, .y: return number + " px"
         }
     }

@@ -57,13 +57,19 @@ nonisolated struct RGBA: Hashable, Sendable {
     var opaque: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: 1) }
 }
 
-/// A length typed as timecode (`00:00:01:12`, or `112`), committed on
-/// Return or on leaving the field; what is not a time puts the old one back.
+/// A length typed as timecode (`01:32:12`, or `112`), committed on Return or
+/// on leaving the field; what is not a time puts the old one back. A click
+/// selects the part it lands on, the minutes, seconds or frames, so one can
+/// be typed over without the rest (the user, 23 December 2026).
 struct TimecodeField: View {
     let value: Rational
     let rate: FrameRate
+    /// Whether hours show. The project's own answer, so every time in it
+    /// reads the same way (`EditorModel.showsHours`).
+    var hours = true
     /// Whether the length was set here. One that only follows from something
-    /// else is greyed, as a placeholder, until one is typed.
+    /// else is greyed until the field is typed in, but is there to be edited
+    /// all the same.
     var isSet = true
     /// Several clips with different lengths: greyed `Mixed`.
     var mixed = false
@@ -77,15 +83,15 @@ struct TimecodeField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("", text: $text, prompt: Text(mixed ? UnitField.mixedText : Timecode.string(value, rate: rate)).foregroundStyle(Theme.inkTertiary))
+        TextField("", text: $text, prompt: Text(UnitField.mixedText).foregroundStyle(Theme.inkTertiary))
             .textFieldStyle(.plain)
             .font(ThemeFont.label)
             .monospacedDigit()
-            .foregroundStyle(Theme.inkPrimary)
+            .foregroundStyle(isSet || focused ? Theme.inkPrimary : Theme.inkTertiary)
             .autocorrectionDisabled()
             .liftedFieldText()
             .focused($focused)
-            .onSubmit(apply)
+            .onSubmit(UnitField.returned)
             .onExitCommand {
                 text = shown
                 UnitField.leaveField()
@@ -101,15 +107,19 @@ struct TimecodeField: View {
             .fieldGround()
             .focusRing(focused)
             .overlay {
-                if !focused { ClickToType { ScrubSurface.focus { focused = true } } }
+                if !focused {
+                    ClickToType(focus: { ScrubSurface.focus { focused = true } }, part: { Timecode.part(of: $0, at: $1) })
+                }
             }
     }
 
-    /// What was typed and taken; empty shows the placeholder.
-    private var shown: String { isSet && !mixed ? Timecode.string(value, rate: rate) : "" }
+    private var shown: String { mixed ? "" : Timecode.string(value, rate: rate, hours: hours) }
 
     private func apply() {
-        if let typed = Timecode.time(text, rate: rate), typed != value || mixed, accepts(typed) { commit(typed) }
+        // Left reading what it was showing, nothing was typed. A length that
+        // is not a whole number of frames shows rounded down, so committing
+        // it would change the clip on a mere click in and out.
+        if text != shown, let typed = Timecode.time(text, rate: rate), typed != value || mixed, accepts(typed) { commit(typed) }
         commits += 1
     }
 }
@@ -159,7 +169,7 @@ struct ColourField: View {
                 .autocorrectionDisabled()
                 .liftedFieldText()
                 .focused($focused)
-                .onSubmit(apply)
+                .onSubmit(UnitField.returned)
                 .onExitCommand {
                     text = color.hex6
                     UnitField.leaveField()
@@ -213,7 +223,7 @@ struct HexField: View {
                 .autocorrectionDisabled()
                 .liftedFieldText()
                 .focused($focused)
-                .onSubmit(apply)
+                .onSubmit(UnitField.returned)
                 .onExitCommand {
                     text = color.hex6
                     UnitField.leaveField()

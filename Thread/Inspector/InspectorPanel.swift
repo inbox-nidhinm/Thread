@@ -351,7 +351,7 @@ private struct SpeedSection: View {
                 .help("How fast the clip plays. Slower makes it longer and pushes the clips after it later.")
             }
             LabeledRow(label: "Duration") {
-                TimecodeField(value: timed[0].duration, rate: editor.rate, isSet: timed.allSatisfy(\.hasTypedDuration),
+                TimecodeField(value: timed[0].duration, rate: editor.rate, hours: editor.showsHours, isSet: timed.allSatisfy(\.hasTypedDuration),
                               mixed: Set(timed.map(\.duration)).count > 1,
                               accepts: { length in timed.allSatisfy { $0.speed(lasting: length) != nil } }) {
                     editor.setDuration(Set(timed.map(\.id)), $0)
@@ -374,7 +374,8 @@ private struct FreezeSection: View {
     var body: some View {
         Section(title: "Freeze Frame") {
             LabeledRow(label: "Duration") {
-                TimecodeField(value: clip.duration, rate: editor.rate, accepts: { $0 >= editor.rate.frameDuration }) {
+                TimecodeField(value: clip.duration, rate: editor.rate, hours: editor.showsHours,
+                              accepts: { $0 >= editor.rate.frameDuration }) {
                     editor.ripple(clip.id, .end, by: $0 - clip.duration)
                 }
                 .help("How long the still is held. Changing it moves the clips after it.")
@@ -407,7 +408,8 @@ private struct TransitionSection: View {
                 .help("How one clip becomes the next")
             }
             LabeledRow(label: "Duration") {
-                TimecodeField(value: transition.duration, rate: editor.rate, accepts: { $0 >= editor.rate.frameDuration }) {
+                TimecodeField(value: transition.duration, rate: editor.rate, hours: editor.showsHours,
+                              accepts: { $0 >= editor.rate.frameDuration }) {
                     var changed = transition
                     changed.duration = $0
                     editor.updateTransition(changed)
@@ -473,7 +475,7 @@ private struct MarkerSection: View {
                     .foregroundStyle(Theme.inkPrimary)
                     .liftedFieldText()
                     .focused($typing)
-                    .onSubmit { editor.renameMarker(marker.id, to: name) }
+                    .onSubmit(UnitField.returned)
                     .onChange(of: typing) { _, now in if !now { editor.renameMarker(marker.id, to: name) } }
                     .onAppear { name = marker.name }
                     .onChange(of: marker) { _, now in if !typing { name = now.name } }
@@ -483,7 +485,7 @@ private struct MarkerSection: View {
                     .fieldGround()
                     .focusRing(typing)
             }
-            Fact(label: "Time", value: Timecode.string(marker.time, rate: editor.rate))
+            Fact(label: "Time", value: editor.timecode(marker.time))
             HStack(spacing: Theme.space8) {
                 PanelButton(title: "Delete") { editor.deleteSelection() }
                     .help("Removes the marker (Delete)")

@@ -346,7 +346,7 @@ private struct OpenComment: View {
                     .focused($focused)
                     .onAppear { draft = comment.text }
                     .onChange(of: comment.text) { was, now in if !focused || draft == was { draft = now } }
-                    .onSubmit { editor.setCommentText(comment.id, draft) }
+                    .onSubmit(UnitField.returned)
                     .onChange(of: focused) { _, now in if !now { editor.setCommentText(comment.id, draft) } }
                     .onExitCommand(perform: close)
             }
@@ -410,7 +410,7 @@ private struct CommentRow: View {
             // Its moment first, then its words, then how long ago (the
             // user's order, 12 December 2026), with its states beside that.
             VStack(alignment: .leading, spacing: Theme.space3) {
-                Text(Timecode.string(comment.time, rate: editor.rate))
+                Text(editor.timecode(comment.time))
                     .monospacedDigit()
                     .font(ThemeFont.caption)
                     .foregroundStyle(Theme.inkTertiary)

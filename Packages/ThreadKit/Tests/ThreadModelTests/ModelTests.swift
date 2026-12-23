@@ -82,6 +82,16 @@ import Testing
 }
 
 @Suite struct TimecodeTests {
+    @Test func aClickMeansThePartItLandsIn() {
+        let parts = (0...9).map { place in
+            (("01:32:00" as NSString).substring(with: Timecode.part(of: "01:32:00", at: place)), place)
+        }
+        #expect(parts.map(\.0) == ["01", "01", "01", "32", "32", "32", "00", "00", "00", "00"])
+        #expect(Timecode.part(of: "1::2", at: 2) == NSRange(location: 3, length: 1))
+        #expect(Timecode.part(of: "", at: 3) == NSRange(location: 0, length: 0))
+        #expect(Timecode.part(of: "Mixed", at: 2) == NSRange(location: 0, length: 5))
+    }
+
     @Test func typed() {
         #expect(Timecode.time("00:00:01:12", rate: .fps25) == Rational(1) + Rational(12, 25))
         #expect(Timecode.time("1:12", rate: .fps25) == Rational(1) + Rational(12, 25))
@@ -97,6 +107,8 @@ import Testing
         #expect(Timecode.string(.zero, rate: .fps25) == "00:00:00:00")
         #expect(Timecode.string(Rational(62) + Rational(12, 25), rate: .fps25) == "00:01:02:12")
         #expect(Timecode.string(Rational(3600), rate: .fps25) == "01:00:00:00")
+        #expect(Timecode.string(Rational(62) + Rational(12, 25), rate: .fps25, hours: false) == "01:02:12")
+        #expect(Timecode.string(Rational(3600), rate: .fps25, hours: false) == "01:00:00:00")
         // 24 frames at 23.976 is one second of timecode.
         #expect(Timecode.string(Rational(24 * 1001, 24000), rate: .film) == "00:00:01:00")
         #expect(Timecode.string(Rational(23 * 1001, 24000), rate: .film) == "00:00:00:23")

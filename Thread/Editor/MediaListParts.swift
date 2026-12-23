@@ -4,17 +4,11 @@ import ThreadModel
 
 /// How a file's facts read in the library and the inspector.
 enum MediaText {
+    /// Its hours only where it has some.
     static func length(_ asset: MediaAsset) -> String {
         guard let duration = asset.info.duration else { return "" }
-        if let rate = asset.info.frameRate { return Timecode.string(duration, rate: rate) }
+        if let rate = asset.info.frameRate { return Timecode.string(duration, rate: rate, hours: false) }
         return Timecode.clock(duration)
-    }
-
-    /// The length without its hours, where there are none, for a place too
-    /// narrow for all of it.
-    static func shortLength(_ asset: MediaAsset) -> String {
-        let full = length(asset)
-        return full.hasPrefix("00:") && full.count == 11 ? String(full.dropFirst(3)) : full
     }
 
     static func sound(_ info: MediaInfo) -> String {

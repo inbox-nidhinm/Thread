@@ -277,10 +277,7 @@ private struct MediaCaption: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             HStack(spacing: Theme.space4) {
-                ViewThatFits(in: .horizontal) {
-                    Text(detail)
-                    Text(shortDetail)
-                }
+                Text(detail)
                 .font(ThemeFont.caption)
                 .monospacedDigit()
                 .foregroundStyle(missing ? Theme.inkDanger : Theme.inkSecondary)
@@ -302,8 +299,6 @@ private struct MediaCaption: View {
         if asset.kind == .image, let w = asset.info.pixelWidth, let h = asset.info.pixelHeight { return "\(w) × \(h)" }
         return MediaText.length(asset)
     }
-
-    private var shortDetail: String { missing || asset.kind == .image ? detail : MediaText.shortLength(asset) }
 }
 
 /// A file's picture, or its sound as a waveform, 16 to 9. What does not fit

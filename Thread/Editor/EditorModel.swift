@@ -243,6 +243,14 @@ final class EditorModel {
     var sequence: EditSequence { project.sequences[0] }
     var rate: FrameRate { sequence.format.frameRate }
 
+    /// Whether the project's times show hours: only once its timeline is an
+    /// hour long, so a short video reads `01:32:12` (the user, 23 December
+    /// 2026).
+    var showsHours: Bool { sequenceEnd >= Rational(3600) }
+
+    /// A moment or length in the project, as it is written everywhere.
+    func timecode(_ time: Rational) -> String { Timecode.string(time, rate: rate, hours: showsHours) }
+
     var placement: MediaPlacement? { placement(copies: store.project.settings.mediaLocation) }
 
     private func placement(copies: FileLocation) -> MediaPlacement? {
@@ -418,6 +426,7 @@ final class EditorModel {
         HomeWindowController.shared.library.refresh()
         let window = MainWindow.window
         beforeSettings = window.firstResponder is NSText ? timelineView : window.firstResponder
+        window.preferredResponder = nil
         window.makeFirstResponder(nil)
         showSettings = true
     }
@@ -425,6 +434,7 @@ final class EditorModel {
     func closeSettings() {
         guard showSettings else { return }
         showSettings = false
+        timelineView?.takesSpareKeys()
         if let beforeSettings { MainWindow.window.makeFirstResponder(beforeSettings) }
     }
 
@@ -769,6 +779,8 @@ final class EditorModel {
         isPlaying = false
         let window = MainWindow.window
         beforeExport = window.firstResponder
+        // Nor after typing in one of its fields.
+        window.preferredResponder = nil
         window.makeFirstResponder(nil)
         showExport = true
     }
@@ -779,6 +791,7 @@ final class EditorModel {
         isPlaying = false
         exports.forgetCompleted()
         showExport = false
+        timelineView?.takesSpareKeys()
         if let beforeExport { MainWindow.window.makeFirstResponder(beforeExport) }
     }
 

@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 68
+    static let pushes = 69
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -51,7 +51,10 @@ enum VersionHistory {
             "Comments, as in Twine. With the Comment tool (C), click the picture to leave a note on that frame, or drag to draw a line with it. A pin grows into its comment under the pointer; click it to edit, resolve or delete it. The inspector lists every comment while the tool is in hand, dots on the ruler mark the frames that have some, and Shift-C hides them. Comments are never in an export. Claude and other AI apps can read them, see what was drawn, do what they ask, resolve them and leave their own.",
             "Press F to watch the video on the whole screen, with a playback bar: play and pause, a frame back or on, the start and the end, and a seek bar to drag. The bar goes away after two seconds and comes back when you move the pointer. F or Escape goes back.",
             "Toggle app appearance, in the Command-K search, switches between light and dark.",
+            "Times leave out the hours while the timeline is under an hour long: a minute and a half reads 01:30:00, in minutes, seconds and frames.",
+            "Click the minutes, seconds or frames in a Duration field to change just that part. The length is always there to edit, never to type again from nothing.",
         ], fixes: [
+            "Return in a field saves what you typed and leaves the field, so the next key is a shortcut again.",
             "Exports are as bright as their footage. SDR exports came out a little lighter, most in the dark parts.",
             "Twine projects with video in them no longer leave their small pictures empty in the timeline and the media library.",
             "The Home and End keys work while playing.",

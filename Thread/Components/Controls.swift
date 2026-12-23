@@ -425,7 +425,7 @@ struct UnitField: View {
                 .foregroundStyle(Theme.inkPrimary)
                 .liftedFieldText()
                 .focused($focused)
-                .onSubmit(apply)
+                .onSubmit(UnitField.returned)
                 .onExitCommand {
                     text = shown(value)
                     Self.leaveField()
@@ -568,12 +568,20 @@ struct UnitField: View {
         return rounded
     }
 
-    /// Escape in a field: what was typed is dropped, and the keyboard goes
-    /// back to the canvas, so the next key is a shortcut again.
+    /// Return or Escape in a field: the keyboard goes back to the timeline,
+    /// so the next key is a shortcut again. Leaving is what commits, as a
+    /// click elsewhere does, so Return only leaves (committing first as well
+    /// would add a typed `+10` twice), and Escape puts the old value back
+    /// before it does.
     static func leaveField() {
         let window = MainWindow.window
         window.makeFirstResponder(window.preferredResponder)
     }
+
+    /// Return in a field, a turn later: AppKit gives a field its keyboard
+    /// back after Return when nothing else has taken it, as in the cards,
+    /// where nothing behind may.
+    static func returned() { DispatchQueue.main.async { leaveField() } }
 }
 
 /// A number that may be left empty. Empty shows `placeholder` greyed, the
@@ -619,7 +627,7 @@ struct OptionalField: View {
                 .foregroundStyle(Theme.inkPrimary)
                 .liftedFieldText()
                 .focused($focused)
-                .onSubmit(apply)
+                .onSubmit(UnitField.returned)
                 .onExitCommand {
                     text = value.map(format) ?? ""
                     UnitField.leaveField()
@@ -1159,14 +1167,21 @@ struct ScrubSurface: NSViewRepresentable {
 /// `ScrubSurface.focus`), rather than a caret where the click landed.
 struct ClickToType: NSViewRepresentable {
     let focus: () -> Void
+    /// Which part of the text a click selects, given the text and the place
+    /// in it nearest the pointer. Nil selects everything.
+    var part: ((String, Int) -> NSRange)?
 
     func makeNSView(context: Context) -> ClickToTypeView { ClickToTypeView() }
 
-    func updateNSView(_ view: ClickToTypeView, context: Context) { view.focus = focus }
+    func updateNSView(_ view: ClickToTypeView, context: Context) {
+        view.focus = focus
+        view.part = part
+    }
 }
 
 final class ClickToTypeView: NSView {
     var focus: (() -> Void)?
+    var part: ((String, Int) -> NSRange)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -1184,7 +1199,18 @@ final class ClickToTypeView: NSView {
 
     override func mouseDown(with event: NSEvent) {}
 
-    override func mouseUp(with event: NSEvent) { focus?() }
+    override func mouseUp(with event: NSEvent) {
+        // Kept from here: the view goes as soon as the field has the keyboard.
+        let window = window, point = event.locationInWindow, part = part
+        focus?()
+        guard let part else { return }
+        // After `ScrubSurface.focus` has selected everything.
+        DispatchQueue.main.async {
+            guard let editor = window?.firstResponder as? NSTextView else { return }
+            let place = editor.characterIndexForInsertion(at: editor.convert(point, from: nil))
+            editor.setSelectedRange(part(editor.string, place))
+        }
+    }
 }
 
 final class ScrubView: NSView {

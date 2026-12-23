@@ -108,7 +108,7 @@ private struct SequencePage: View {
             .help("SDR is Rec. 709. HDR is Rec. 2100, with HLG or PQ.")
         }
         Option(label: "Length") {
-            Text(Timecode.string(editor.sequenceEnd, rate: format.frameRate))
+            Text(editor.timecode(editor.sequenceEnd))
                 .font(ThemeFont.label)
                 .monospacedDigit()
                 .foregroundStyle(Theme.inkPrimary)

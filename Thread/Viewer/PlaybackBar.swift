@@ -68,7 +68,7 @@ struct PlaybackBar: View {
     }
 
     private func time(_ time: Rational) -> some View {
-        Text(Timecode.string(time, rate: editor.rate))
+        Text(editor.timecode(time))
             .font(ThemeFont.labelMedium)
             .monospacedDigit()
             .fixedSize()
@@ -143,7 +143,7 @@ private struct SeekBar: View {
         .focusEffectDisabled()
         .accessibilityElement()
         .accessibilityLabel("Seek")
-        .accessibilityValue(Timecode.string(preview.editor.playhead, rate: preview.editor.rate))
+        .accessibilityValue(preview.editor.timecode(preview.editor.playhead))
         .accessibilityAdjustableAction { preview.editor.step($0 == .increment ? 1 : -1) }
     }
 }
