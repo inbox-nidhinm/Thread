@@ -7,6 +7,7 @@ Icons Thread needed that Thread DS does not have yet, taken from Hugeicons' free
 | blade | `Tools/blade.svg` | ScissorIcon | The Blade tool |
 | trimTool | `Tools/trim-tool.svg` | BracketsIcon | The Trim tool |
 | reverse | `Timeline/reverse.svg` | ArrowTurnBackwardIcon | A reversed clip's mark (Thread DS Icon / reverse 245:6) |
+| appearance | `Commands/appearance.svg` | DarkModeIcon | Toggle app appearance in search |
 | freeze | `Timeline/freeze.svg` | SnowflakeIcon | A freeze frame's mark (Thread DS Icon / freeze 245:8) |
 
 ## Pointers

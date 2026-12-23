@@ -44,6 +44,14 @@ extension MainMenu {
             let items = found(in: menu)
             if !items.isEmpty { sections.append(SearchSection(title: menu.title, items: items)) }
         }
+        // Thread's own, though no menu has it.
+        let toggle = SearchItem(id: "app.appearance", title: "Toggle app appearance", icon: .appearance,
+                                keywords: ["theme", "dark mode", "light mode"], run: { AppSettings.shared.toggleAppearance() })
+        if let i = sections.firstIndex(where: { $0.title == "Thread" }) {
+            sections[i] = SearchSection(title: "Thread", items: sections[i].items + [toggle])
+        } else {
+            sections.append(SearchSection(title: "Thread", items: [toggle]))
+        }
         // The menus in the order the card lists them: editing first.
         let order = ["Clip", "Edit", "Playback", "View", "File", "Help", "Thread"]
         return sections.sorted { (order.firstIndex(of: $0.title) ?? order.count) < (order.firstIndex(of: $1.title) ?? order.count) }

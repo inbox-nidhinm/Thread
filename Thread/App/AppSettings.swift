@@ -73,6 +73,13 @@ final class AppSettings {
 
     func applyAppearance() { NSApp.appearance = appearance.nsAppearance }
 
+    /// Light if the app looks dark now, dark if it looks light: from Match
+    /// the Mac, to the one the Mac is not in.
+    func toggleAppearance() {
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        appearance = isDark ? .light : .dark
+    }
+
     /// Whether panels take the grain or are flat. Kept by the theme, which
     /// draws it.
     var showsGrain: Bool {
