@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 75
+    static let pushes = 76
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -59,6 +59,7 @@ enum VersionHistory {
             "Times leave out the hours while the timeline is under an hour long: a minute and a half reads 01:30:00, in minutes, seconds and frames.",
             "Click the minutes, seconds or frames in a Duration field to change just that part. The length is always there to edit, never to type again from nothing.",
         ], fixes: [
+            "Sound on clips at another speed keeps to its picture. With the Mac busy, a sped-up or slowed clip could export with its sound up to a fifth of a second late.",
             "Return in a field saves what you typed and leaves the field, so the next key is a shortcut again.",
             "Exports are as bright as their footage. SDR exports came out a little lighter, most in the dark parts.",
             "Twine projects with video in them no longer leave their small pictures empty in the timeline and the media library.",
