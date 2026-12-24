@@ -60,7 +60,7 @@ struct ColourBadge: View {
     let range: DynamicRange
     let detail: String
 
-    /// Thread DS's Badge (Word, Neutral): HDR, its kind in the tooltip.
+    /// Weave DS's Badge (Word, Neutral): HDR, its kind in the tooltip.
     var body: some View {
         Text(range.isHDR ? "HDR" : range.label)
             .font(ThemeFont.unit)

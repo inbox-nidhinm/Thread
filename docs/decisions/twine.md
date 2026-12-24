@@ -53,4 +53,4 @@ Checked 23 December 2026 in a test copy with copies of real projects: 60 picture
 
 ## The icon
 
-The media library's list, search and the like show the easing curve for a Twine project, until Thread DS has one for it.
+The media library's list, search and the like show the easing curve for a Twine project, until Weave DS has one for it.

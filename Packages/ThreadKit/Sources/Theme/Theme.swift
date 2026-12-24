@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// Every colour, size, radius and type style in Thread, in one place:
-/// Thread DS (the "Thread DS - WIP" Figma file, `yxLuTrGTRc9qemFLeZ7brL`,
+/// Weave DS (the "Weave DS - WIP" Figma file, `yxLuTrGTRc9qemFLeZ7brL`,
 /// where it names a token; the Thread-DS folder's app tokens elsewhere).
 ///
 /// Colours are the "Twine Colours" collection on the re-DS page of the Twine
@@ -110,7 +110,7 @@ public enum Theme {
     public static let borderField = pair("#47432a1f", "#ffffff12")
 
     /// The ring round a focused control, quieter than `inkAccent` in both
-    /// appearances (Thread DS WIP, 15 December 2026, in olive there).
+    /// appearances (Weave DS WIP, 15 December 2026, in olive there).
     public static let borderFocus = pair("#9b72d6", "#b08be7")
     public static let borderFocusDanger = pair("#C4705D", "#CF8876")
     /// A field's own fill, and a field with a problem.
@@ -463,7 +463,7 @@ public enum Theme {
     /// for ticks and chevrons.
     public static let iconRow: CGFloat = 16
     public static let iconSmall: CGFloat = 13
-    /// The tooltip ("Thread / Tooltip, small"): it shows half a second after
+    /// The tooltip ("Weave / Tooltip, small"): it shows half a second after
     /// the pointer comes onto a control (at once when the pointer left a
     /// showing one under `tipCarry` ago), 2 from it, 6 round, with a pointer
     /// 10 wide and 5 high in its edge.
@@ -548,7 +548,7 @@ public enum Theme {
     public static let searchList: CGFloat = 392
     public static let searchThumb = CGSize(width: 36, height: 24)
     /// The box an icon sits in, in that place: the raised surface on a
-    /// hairline, this round (Thread DS's search card).
+    /// hairline, this round (Weave DS's search card).
     public static let radiusSearchThumb: CGFloat = 6
     /// Between two of the card's rows. Half of it is inside each row, so
     /// the pointer is always over one and the highlight never drops between

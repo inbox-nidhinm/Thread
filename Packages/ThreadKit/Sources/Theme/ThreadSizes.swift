@@ -15,10 +15,10 @@ extension Theme {
 
     // MARK: The full-screen preview
 
-    // From the page "Video Playback Overlay" in the Thread DS - WIP file,
+    // From the page "Video Playback Overlay" in the Weave DS - WIP file,
     // approved by the user on 23 December 2026.
 
-    /// Thread / Playback bar: its width at most, its height, and how far it
+    /// Weave / Playback bar: its width at most, its height, and how far it
     /// stands from the screen's foot and sides.
     public static let playbackBar: CGFloat = 880
     public static let playbackBarHeight: CGFloat = 48
@@ -26,7 +26,7 @@ extension Theme {
     /// duration/quick and duration/slow.
     public static let playbackBarIn = Animation.easeOut(duration: 0.12)
     public static let playbackBarOut = Animation.easeOut(duration: 0.4)
-    /// Thread / Seek bar: the height that takes a press, the track and the
+    /// Weave / Seek bar: the height that takes a press, the track and the
     /// knob at rest and under the pointer, and the pointer's mark.
     public static let seekBar: CGFloat = 24
     public static let seekTrack: CGFloat = 4
@@ -44,7 +44,7 @@ extension Theme {
 
     // MARK: Clips, tracks and tiles
 
-    // From the page "Video editing, proposed" in the Thread DS - WIP file,
+    // From the page "Video editing, proposed" in the Weave DS - WIP file,
     // approved by the user on 22 December 2026: each named as its variable
     // there (fill/clip-video is `fillClipVideo`).
 
@@ -70,7 +70,7 @@ extension Theme {
     public static let transitionCrossOpacity: CGFloat = 0.5
     /// A clip mark's icon (reverse, freeze).
     public static let clipMarkIcon: CGFloat = 10
-    /// Thread / Swatch: a colour field's square, and its corners.
+    /// Weave / Swatch: a colour field's square, and its corners.
     public static let swatch: CGFloat = 12
     public static let radiusSwatch: CGFloat = 3
     /// How far above its field the colour picker's card opens, so the
@@ -121,12 +121,12 @@ extension Theme {
     public static let radiusTilePicture: CGFloat = 4
     /// A picture in the list, 16 to 9.
     public static let mediaRowPicture: CGFloat = 56
-    /// The Tiles and List switch, at Thread DS's XS button size: 24 high,
+    /// The Tiles and List switch, at Weave DS's XS button size: 24 high,
     /// each side as wide as it is high, icons 12.
     public static let mediaViewTab: CGFloat = 24
     public static let mediaViewIcon: CGFloat = 12
 
-    /// Thread DS's S button (size/button-s): 28 high, its icon 14, standing
+    /// Weave DS's S button (size/button-s): 28 high, its icon 14, standing
     /// 7 in and 5 from the words, which stand 12 in from an end.
     public static let buttonSmall: CGFloat = 28
     public static let buttonSmallIcon: CGFloat = 14
@@ -140,12 +140,12 @@ extension Theme {
     public static let agentMarkGlyph: CGFloat = 14
     public static let claudeMark = pair("#D97757", "#D97757")
 
-    // MARK: Trims and markers, approved in Thread DS (22 December 2026)
+    // MARK: Trims and markers, approved in Weave DS (22 December 2026)
 
     /// Words on the pale purple of a trim handle: the delta tag, and a marker's
-    /// name tag (Thread DS's control/text-on-fill, the same in both modes).
+    /// name tag (Weave DS's control/text-on-fill, the same in both modes).
     public static let inkOnHandle = pair("#525252", "#525252")
-    /// Thread DS's fill/marker (amber/40, amber/30) and fill/marker-selected
+    /// Weave DS's fill/marker (amber/40, amber/30) and fill/marker-selected
     /// (amber/50, amber/20), approved on page 218:2.
     public static let fillMarker = pair("#BF9150", "#D4A96F")
     public static let fillMarkerSelected = pair("#A97930", "#E8C290")
@@ -212,7 +212,7 @@ extension Theme {
     public static let homeLogo: CGFloat = 20
     public static let readingBullet: CGFloat = 3
 
-    // MARK: Timeline, not in Thread DS yet
+    // MARK: Timeline, not in Weave DS yet
 
     /// The strip above the tracks, as Twine's: play controls and the ruler.
     public static let ruler: CGFloat = 44
@@ -245,12 +245,12 @@ extension ThemeFont {
 }
 
 /// The type the timeline draws itself with (an AppKit view, which takes
-/// fonts, not SwiftUI's styles), as Thread DS names it.
+/// fonts, not SwiftUI's styles), as Weave DS names it.
 @MainActor
 public enum TimelineType {
-    /// Thread/Label/S Medium: a clip's name, in its tag or its strip.
+    /// Weave/Label/S Medium: a clip's name, in its tag or its strip.
     public static let clipName = NSFont.systemFont(ofSize: 10, weight: .medium)
-    /// Thread/Label/M Medium.
+    /// Weave/Label/M Medium.
     public static let trackName = NSFont.systemFont(ofSize: 11, weight: .medium)
     public static let ruler = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
     /// The time in the playhead's pill.

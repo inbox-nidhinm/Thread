@@ -217,7 +217,7 @@ private struct MediaActions: ViewModifier {
     }
 }
 
-/// A file as a tile: Thread DS's Media tile (approved 22 December 2026).
+/// A file as a tile: Weave DS's Media tile (approved 22 December 2026).
 /// Its picture, or its sound as a waveform; under it the name, and the
 /// length or picture size with an HDR badge.
 private struct MediaTile: View {

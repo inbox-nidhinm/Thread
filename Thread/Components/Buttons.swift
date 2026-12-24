@@ -118,7 +118,7 @@ enum PillKind {
 
 /// A pill: 32 high, 14 in at each end, an icon and a word 6 apart.
 /// `wide` stretches it across its column with the words centred. `small` is
-/// Thread DS's S size.
+/// Weave DS's S size.
 struct PillButton: View {
     let title: String
     var icon: Icon?

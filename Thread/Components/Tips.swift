@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 import Theme
 
-// Thread's own tooltip, Twine's (the user, 23 December 2026; "Thread /
-// Tooltip, small" in Thread DS). A dark box with a small pointer towards the
+// Thread's own tooltip, Twine's (the user, 23 December 2026; "Weave /
+// Tooltip, small" in Weave DS). A dark box with a small pointer towards the
 // control, saying what the control is in one or two words, half a second after
 // the pointer comes onto it, and at once when the pointer comes from a control
 // whose tooltip was showing. Every tooltip in the app is this one:

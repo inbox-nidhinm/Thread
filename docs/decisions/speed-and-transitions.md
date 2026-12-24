@@ -31,7 +31,7 @@ Milestone 8, 22 December 2026. The model is in `ThreadModel` (`ClipFootage.swift
 
 ## How it looks and is used
 
-From the Thread DS page "Transitions and speed" (245:2), approved by the user on 22 December 2026.
+From the Weave DS page "Transitions and speed" (245:2), approved by the user on 22 December 2026.
 
 - **On the timeline** a transition is a dark bar (`fillTransition`) with a cross, as tall as the clips: both diagonals at a cut, one on a fade, which is drawn as long as it plays. Under the pointer it shows its name and pale purple handles on the ends that drag; selected, a purple line inside. It sits over the clips' edges, so a click there selects it and its ends change its length (at a cut, both ways at once), with the pale purple tag showing how much. The Trim tool still trims the edges under it. Delete removes it.
 - **Clip marks**, at a clip's top right and always shown: its speed when not 100%, a reverse mark, a freeze mark (stand-in icons from Hugeicons, `Icons/STAND-INS.md`). They keep clear of a transition over the clip's end, and are left out on a clip too short for them.

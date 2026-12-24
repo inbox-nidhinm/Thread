@@ -10,7 +10,7 @@ The user chose to share Twine's sound code rather than copy it. What is shared i
 
 Thread is meant to be simple to use (the user, 22 December 2026, on seeing the first version): no decibels, no pan and no audio meter. Volume is a percentage. A first version with a dB field, a Pan field and a stereo meter was built and taken out the same day.
 
-The inspector's Sound section, one Volume row, is on Thread DS page 232:2, approved by the user on 22 December 2026. Open questions noted there: whether the section shows when clips with and without sound are selected together (it shows now, for the ones with sound), and whether the line between the Clip and Sound sections stays.
+The inspector's Sound section, one Volume row, is on Weave DS page 232:2, approved by the user on 22 December 2026. Open questions noted there: whether the section shows when clips with and without sound are selected together (it shows now, for the ones with sound), and whether the line between the Clip and Sound sections stays.
 
 ## The mix
 

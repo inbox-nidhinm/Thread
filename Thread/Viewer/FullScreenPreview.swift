@@ -5,7 +5,7 @@ import Theme
 import ThreadModel
 
 /// The viewer's picture on the whole screen, with the playback bar over its
-/// foot (F; the page "Video Playback Overlay" in the Thread DS - WIP file,
+/// foot (F; the page "Video Playback Overlay" in the Weave DS - WIP file,
 /// approved by the user on 23 December 2026).
 ///
 /// It is a window of its own over the editor's, which stays as it was

@@ -430,7 +430,7 @@ final class TimelineNSView: NSView {
     }
 
     /// Where a transition is drawn in its row: across its time, as high as
-    /// the clips (Thread DS, Thread / Transition 245:98).
+    /// the clips (Weave DS, Weave / Transition 245:98).
     func rect(of placed: PlacedTransition, in row: Row) -> NSRect {
         let left = x(placed.range.lowerBound), right = x(placed.range.upperBound)
         if row.rect.height == Theme.collapsedTrack {
@@ -898,7 +898,7 @@ final class TimelineNSView: NSView {
         context.restoreGState()
     }
 
-    /// A transition (Thread DS, Thread / Transition 245:98): a dark bar
+    /// A transition (Weave DS, Weave / Transition 245:98): a dark bar
     /// with a cross, both diagonals between clips, one on a fade. Under the
     /// pointer, its name and pale purple handles on the ends that drag; selected,
     /// a purple line inside.
@@ -958,8 +958,8 @@ final class TimelineNSView: NSView {
         context.restoreGState()
     }
 
-    /// What has been done to a clip's timing, at its top right (Thread DS,
-    /// Thread / Clip marks 245:23): its speed when not 100%, a reverse mark,
+    /// What has been done to a clip's timing, at its top right (Weave DS,
+    /// Weave / Clip marks 245:23): its speed when not 100%, a reverse mark,
     /// a freeze mark. Left out when the clip is too short to hold it beside
     /// its name.
     private func drawMarks(_ clip: Clip, kind: TrackKind, in r: NSRect, end: CGFloat) {

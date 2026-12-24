@@ -3,7 +3,7 @@ import SwiftUI
 import Theme
 import ThreadModel
 
-/// The full-screen preview's controls (Thread / Playback bar): to the start,
+/// The full-screen preview's controls (Weave / Playback bar): to the start,
 /// a frame back, play, a frame on, to the end, the time, the seek bar, the
 /// length, and out again at the far end.
 struct PlaybackBar: View {
@@ -93,7 +93,7 @@ struct PlaybackBar: View {
     }
 }
 
-/// Thread / Seek bar: how far the video has got, dragged to go elsewhere.
+/// Weave / Seek bar: how far the video has got, dragged to go elsewhere.
 /// White, not the accent, as it lies over footage.
 private struct SeekBar: View {
     let preview: FullScreenPreview

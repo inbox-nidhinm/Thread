@@ -2,7 +2,7 @@
 
 ## Twine's export window
 
-Export at the inspector's head, or File > Export (⌘E), brings up Twine's export panel over the project (the user, 22 December 2026: "use twine's export window", in place of a small dialog drawn for Thread DS on page 240:2, which is no longer used). The tabs stay above it. Down the left, under the project's name:
+Export at the inspector's head, or File > Export (⌘E), brings up Twine's export panel over the project (the user, 22 December 2026: "use twine's export window", in place of a small dialog drawn for Weave DS on page 240:2, which is no longer used). The tabs stay above it. Down the left, under the project's name:
 
 - **Export format**: the size (the sequence's own, or brought down to 1920 × 1080 or 1280 × 720, never up; only sizes smaller than the sequence are offered), then the format beside the frame rate. Formats are H.264 (MP4, always SDR: an HDR sequence is brought down to SDR), HEVC (MP4, keeps HDR) and ProRes 422 HQ (MOV, keeps HDR); the tooltip says which. The frame rate is the sequence's own and is shown greyed: Thread does not export at another rate yet.
 - **Range**: Whole sequence, or Part of the sequence with From and To in seconds, snapped to frames. While clips are selected the menu also offers Selected clips, which sets From and To to the first selected clip's start and the last one's end.

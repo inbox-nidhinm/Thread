@@ -184,7 +184,7 @@ struct HomeView: View {
         .flushPanel(edge: .trailing)
     }
 
-    /// One line in the sidebar (Thread DS's Sidebar row): 28
+    /// One line in the sidebar (Weave DS's Sidebar row): 28
     /// tall and 8 round, its fill `homeSidebarInset` in from the sidebar's
     /// sides, its icon and words `homeRowPad` further in and
     /// `homeSidebarIconGap` apart; the words in the strong secondary ink,
@@ -436,7 +436,7 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// A project (Thread DS's Project card): an elevated card,
+    /// A project (Weave DS's Project card): an elevated card,
     /// 12 round, with a half-point line and a faint shadow; its picture in a
     /// 16 by 9 box, 8 round, the whole of it showing on the highlight; its
     /// name, the Prod tag, and its folder and date under it.

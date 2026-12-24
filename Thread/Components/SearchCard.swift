@@ -165,7 +165,7 @@ struct SearchCard: View {
 
     /// What shows, under headings: with nothing typed, Recent and then each
     /// section; with something typed, what it asks for directly and then
-    /// the matches under their sections' names (as Thread
+    /// the matches under their sections' names (as Weave
     /// DS draws it), the section holding the best match first and each
     /// best first within, so the top result is still the first row.
     private var groups: [(title: String?, items: [SearchItem])] {
@@ -272,7 +272,7 @@ struct SearchCard: View {
                             .overlay(RoundedRectangle(cornerRadius: Theme.radiusSwatchMark).strokeBorder(Theme.edge, lineWidth: Theme.hairline))
                             .frame(width: Theme.searchThumb.width, height: Theme.searchThumb.height)
                     } else if let icon = item.icon {
-                        // In a box of its own, as Thread DS draws it.
+                        // In a box of its own, as Weave DS draws it.
                         IconView(icon, size: Theme.iconRow)
                             .foregroundStyle(lit ? Theme.inkPrimary : Theme.inkSecondary)
                             .frame(width: Theme.searchThumb.width, height: Theme.searchThumb.height)

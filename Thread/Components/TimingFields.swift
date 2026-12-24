@@ -124,7 +124,7 @@ struct TimecodeField: View {
     }
 }
 
-/// A colour's field (Thread DS, the Field with Thread / Swatch 245:10 as
+/// A colour's field (Weave DS, the Field with Weave / Swatch 245:10 as
 /// its identifier): the swatch opens Twine's colour picker beside the
 /// inspector, and the hex can be typed.
 struct ColourField: View {
