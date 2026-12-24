@@ -30,16 +30,14 @@ struct InspectorPanel: View {
                     let clips = editor.sequence.clips(ids)
                     let pictures = editor.pictureClips(ids)
                     let texts = pictures.filter { $0.text != nil }
-                    if !texts.isEmpty {
-                        TextSection(editor: editor, clips: texts)
-                        PanelDivider()
-                    }
                     if !pictures.isEmpty {
                         TransformSection(editor: editor, clips: pictures)
+                        PanelDivider()
                         // A text has no picture to cut away from.
                         if texts.isEmpty {
-                            PanelDivider()
                             CropSection(editor: editor, clips: pictures)
+                        } else {
+                            TextSection(editor: editor, clips: texts)
                         }
                     }
                     if let freeze = clips.first, clips.count == 1, freeze.isFreeze {

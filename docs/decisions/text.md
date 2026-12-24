@@ -23,7 +23,7 @@ Twine's engine draws the words and does the typing's geometry, behind `TextPaint
 
 ## The inspector
 
-The Text section: font, weight and size, alignment, colour and its opacity. Several texts that differ read Mixed. The font list, the alignment tray and the order are Twine's.
+The Text section, after Transform (the user, 24 December 2026): font, weight and size, alignment, colour and its opacity. Several texts that differ read Mixed. The font list, the alignment tray and the order are Twine's.
 
 ## Not built
 
