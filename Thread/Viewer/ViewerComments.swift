@@ -133,6 +133,16 @@ final class CommentsNSView: NSView {
         editor.tool == .comment && !editor.isPlaying && editor.version == nil && picture.contains(p)
     }
 
+    /// It takes only what is a comment's: a pin, its card, or while one is
+    /// open or the Comment tool is in hand, any press. The rest go to the
+    /// text under it (`TextNSView`).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        guard hit === self else { return hit }
+        if press != nil || editor.tool == .comment || editor.openComment != nil || editor.commentDraft != nil { return self }
+        return comment(at: convert(point, from: superview)) == nil ? nil : self
+    }
+
     // MARK: Pressing
 
     /// A press on a pin opens it in place, whatever tool is in hand; a press
@@ -269,8 +279,9 @@ final class CommentsNSView: NSView {
 
     override func resetCursorRects() {
         discardCursorRects()
+        guard editor.tool == .comment else { return }
         addCursorRect(bounds, cursor: Cursors.arrow)
-        if editor.tool == .comment, !editor.isPlaying, editor.version == nil { addCursorRect(picture, cursor: Cursors.comment) }
+        if !editor.isPlaying, editor.version == nil { addCursorRect(picture, cursor: Cursors.comment) }
     }
 
     // MARK: Drawing

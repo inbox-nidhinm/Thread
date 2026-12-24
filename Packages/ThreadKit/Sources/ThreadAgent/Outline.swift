@@ -134,8 +134,15 @@ struct Outline {
     private func clip(_ clip: Clip, links: [UUID: [UUID]], track: String? = nil) -> JSONValue {
         var m: [Member] = [.init("id", ids.short(clip.id))]
         if let track { m.append(.init("track", .string(track))) }
-        m += [.init("media", ids.short(clip.mediaID)), .init("start", Self.seconds(clip.start)), .init("end", Self.seconds(clip.end)),
-              .init("in", Self.seconds(clip.sourceStart))]
+        // A text has words in place of a file.
+        if let text = clip.text {
+            m.append(.init("text", ["words": .string(text.words), "font": .string(text.fontFamily), "weight": .number(Double(text.fontWeight)),
+                                    "size": Self.number(text.fontSize), "align": .string(text.alignment.rawValue), "colour": .string(text.colour)]))
+        } else {
+            m.append(.init("media", ids.short(clip.mediaID)))
+        }
+        m += [.init("start", Self.seconds(clip.start)), .init("end", Self.seconds(clip.end))]
+        if clip.text == nil { m.append(.init("in", Self.seconds(clip.sourceStart))) }
         let others = clip.linkID.flatMap { links[$0] }?.filter { $0 != clip.id } ?? []
         if !others.isEmpty { m.append(.init("linked", .array(others.map(ids.short)))) }
         if clip.isFreeze { m.append(.init("freeze", true)) } else if clip.speed != Rational(1) { m.append(.init("speed", Self.number(clip.speed.seconds))) }

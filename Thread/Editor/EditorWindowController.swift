@@ -39,6 +39,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         menus.dismiss()
         editor.search = nil
         editor.finishCommentDraft()
+        editor.endTyping()
         editor.closeVersions()
         editor.closeCards()
         editor.isPlaying = false
@@ -48,6 +49,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     func leave() {
         editor.fullScreen?.close()
         menus.dismiss()
+        editor.endTyping()
         editor.isPlaying = false
         editor.player?.close()
         editor.viewerView?.close()
@@ -93,6 +95,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         guard canSearch else { return }
         menus.dismiss()
         editor.closeCards()
+        editor.endTyping()
         // Ends the typing in a field, as a click away from it does.
         window.makeFirstResponder(window.preferredResponder)
         editor.search = editor.searchSource()
@@ -147,6 +150,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
     @objc func pickSelectTool(_ sender: Any?) { editor.tool = .select }
     @objc func pickBladeTool(_ sender: Any?) { editor.tool = .blade }
     @objc func pickTrimTool(_ sender: Any?) { editor.tool = .trim }
+    @objc func pickTextTool(_ sender: Any?) { editor.tool = .text }
     @objc func pickCommentTool(_ sender: Any?) { editor.tool = .comment }
     @objc func toggleComments(_ sender: Any?) { editor.toggleComments() }
     @objc func addMarker(_ sender: Any?) { editor.addMarker() }
@@ -208,12 +212,12 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
             return !sequence.clips(editor.selection, .video).isEmpty
                 || (editor.selection.isEmpty && sequence.videoTracks.contains { !$0.clips.isEmpty })
         case #selector(setSpeedFromMenu(_:)):
-            let clips = sequence.clips(editor.selection).filter { !$0.isFreeze }
+            let clips = sequence.clips(editor.selection).filter(\.hasSpeed)
             let speeds = Set(clips.map(\.speed))
             item.state = speeds == [Rational(Int64(item.tag), 100)] ? .on : .off
             return !clips.isEmpty
         case #selector(toggleReverse(_:)):
-            let clips = sequence.clips(editor.selection).filter { !$0.isFreeze }
+            let clips = sequence.clips(editor.selection).filter(\.hasSpeed)
             item.state = !clips.isEmpty && clips.allSatisfy(\.isReversed) ? .on : .off
             return !clips.isEmpty
         case #selector(freezeFrame(_:)): return editor.freezeTarget != nil
@@ -222,6 +226,7 @@ final class EditorWindowController: NSWindowController, NSMenuItemValidation {
         case #selector(pickSelectTool(_:)): item.state = editor.tool == .select ? .on : .off
         case #selector(pickBladeTool(_:)): item.state = editor.tool == .blade ? .on : .off
         case #selector(pickTrimTool(_:)): item.state = editor.tool == .trim ? .on : .off
+        case #selector(pickTextTool(_:)): item.state = editor.tool == .text ? .on : .off
         case #selector(pickCommentTool(_:)): item.state = editor.tool == .comment ? .on : .off
         case #selector(toggleComments(_:)): item.title = (editor.showsComments ? "Hide Comments" : "Show Comments") + "    \u{21E7}C"
         case #selector(nextMarker(_:)): return sequence.markers.contains { $0.time > editor.playhead }

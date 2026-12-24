@@ -28,6 +28,8 @@ enum Cursors {
 
     static let arrow = make("cursor-arrow", hotSpot: CGPoint(x: 11.5, y: 11.5), fallback: .arrow)
     static let crosshair = make("cursor-shape", fallback: .crosshair)
+    /// The Text tool, and typing on the viewer (the designer's, from Twine).
+    static let text = make("cursor-text", fallback: .iBeam)
     /// The Comment tool, where a new comment would go (the designer's, from
     /// Twine): a speech bubble, its hot spot where the artwork marks it.
     static let comment = make("cursor-comment", hotSpot: CGPoint(x: 12, y: 12), fallback: .crosshair)

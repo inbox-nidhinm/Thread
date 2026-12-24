@@ -98,13 +98,14 @@ enum MainMenu {
         return menu
     }
 
-    /// The timeline's edits. Single keys (V, T, B, C, N, W, D, E, M) are the timeline's
+    /// The timeline's edits. Single keys (V, T, B, X, C, N, W, D, E, M) are the timeline's
     /// own, shown in the titles as Twine shows its tool keys.
     private static func clipMenu() -> NSMenu {
         let menu = NSMenu(title: "Clip")
         menu.addItem(item("Select Tool    V", #selector(EditorWindowController.pickSelectTool(_:))))
         menu.addItem(item("Trim Tool    T", #selector(EditorWindowController.pickTrimTool(_:))))
         menu.addItem(item("Blade Tool    B", #selector(EditorWindowController.pickBladeTool(_:))))
+        menu.addItem(item("Text Tool    X", #selector(EditorWindowController.pickTextTool(_:))))
         menu.addItem(item("Comment Tool    C", #selector(EditorWindowController.pickCommentTool(_:))))
         menu.addItem(item("Snapping    N", #selector(EditorWindowController.toggleSnapping(_:))))
         menu.addItem(.separator())

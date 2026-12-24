@@ -130,6 +130,8 @@ struct TimecodeField: View {
 struct ColourField: View {
     let color: RGBA
     var title = "Colour"
+    /// Several clips with different colours: reads `Mixed`.
+    var mixed = false
     let onChange: (RGBA) -> Void
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
@@ -162,7 +164,7 @@ struct ColourField: View {
             .onHover { hovering = $0 }
             .tip("Edit colour")
             .accessibilityLabel(title)
-            TextField("", text: $text)
+            TextField("", text: $text, prompt: Text(UnitField.mixedText).foregroundStyle(Theme.inkPrimary))
                 .textFieldStyle(.plain)
                 .font(ThemeFont.label)
                 .foregroundStyle(Theme.inkPrimary)
@@ -171,12 +173,12 @@ struct ColourField: View {
                 .focused($focused)
                 .onSubmit(UnitField.returned)
                 .onExitCommand {
-                    text = color.hex6
+                    text = shown
                     UnitField.leaveField()
                 }
                 .onChange(of: focused) { _, now in if !now { apply() } }
-                .onAppear { text = color.hex6 }
-                .onChange(of: color) { _, now in if !focused { text = now.hex6 } }
+                .onAppear { text = shown }
+                .onChange(of: shown) { _, now in if !focused { text = now } }
                 .overlay {
                     if !focused { ClickToType { ScrubSurface.focus { focused = true } } }
                 }
@@ -189,13 +191,15 @@ struct ColourField: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
     }
 
+    private var shown: String { mixed ? "" : color.hex6 }
+
     private func apply() {
         if var parsed = RGBA(typed: text) {
-            parsed.a = 1
-            if parsed.hex6 != color.hex6 { onChange(parsed) }
+            parsed.a = color.a
+            if parsed.hex6 != color.hex6 || mixed { onChange(parsed) }
             text = parsed.hex6
         } else {
-            text = color.hex6
+            text = shown
         }
     }
 }

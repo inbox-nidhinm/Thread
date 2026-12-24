@@ -160,6 +160,7 @@ extension EditorModel {
         guard canFillScreen else { return }
         // The playhead's moment, not the Blade's.
         skim = nil
+        endTyping()
         fullScreen = FullScreenPreview(editor: self, over: MainWindow.window)
     }
 }

@@ -179,7 +179,7 @@ public final class ThreadAgent {
     private func stitch(_ a: Arguments, _ editor: any AgentEditor) async throws -> JSONValue {
         try await editor.ready()
         let find = Finder(editor), clip = try find.clip(a.needed("clip_id"))
-        guard find.sequence.place(of: clip.id)?.kind == .video, let asset = find.project.asset(clip.mediaID) else { throw AgentError("Only a video or picture clip can be stitched, not a sound.") }
+        guard find.sequence.place(of: clip.id)?.kind == .video, let asset = find.project.asset(clip.mediaID) else { throw AgentError("Only a video or picture clip can be stitched, not a sound or a text.") }
         guard asset.kind != .twine else { throw AgentError("That clip is a Twine project already. Open \(editor.file(of: asset)?.url.path ?? asset.name) in Twine to change it.") }
         guard editor.file(of: asset) != nil else { throw AgentError("\(asset.name) cannot be found. The person can point Thread at it with Locate.") }
         let finished = Waiting<Result<AgentStitch, AgentError>>()

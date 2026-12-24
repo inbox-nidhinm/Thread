@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ThreadEditing
 import ThreadModel
 @testable import ThreadAgent
 
@@ -44,5 +45,17 @@ struct StitchToolTests {
         b.editor.stitched = nil
         #expect(try await b.call("stitch", ["clip_id": .string(b.id(video.id))])["stitching"] == true)
         #expect(try await b.call("get_status")["projects"]?.array?[0]["working"]?.string == "Stitching")
+    }
+}
+
+/// A text on the timeline as the tools show it.
+@MainActor @Suite struct TextOutlineTests {
+    @Test func aTextShowsItsWordsAndNoMedia() async throws {
+        let bench = Bench()
+        let clip = Clip(text: ClipText(words: "Hello", fontSize: 72), start: .zero, duration: Rational(5))
+        bench.editor.store.perform(.sequence(bench.editor.sequence.id, .place([PlacedClip(clip: clip, kind: .video, track: 1)])))
+        let shown = try await bench.call("get_project").text
+        #expect(shown.contains("\"words\":\"Hello\""))
+        #expect(await bench.refusal("stitch_in_twine", ["clip_id": .string(bench.id(clip.id))]) != nil)
     }
 }

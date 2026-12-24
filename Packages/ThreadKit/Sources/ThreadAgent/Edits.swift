@@ -44,7 +44,7 @@ extension ThreadAgent {
             let asset = try find.asset(item.needed("media_id")), only = try item.choice("only", Only.self)
             var sequence = steps.project.sequences[0]
             // As the first video placed by hand does.
-            if sequence.isEmpty, !sequence.keepsFormat, asset.kind == .video {
+            if sequence.awaitsFootage, asset.kind == .video {
                 let format = Placement.format(from: asset, keeping: sequence.format)
                 if format != sequence.format { steps.apply(.sequence(id, .setFormat(format))) }
                 sequence = steps.project.sequences[0]

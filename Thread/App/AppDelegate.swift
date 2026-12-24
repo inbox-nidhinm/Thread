@@ -1,4 +1,5 @@
 import AppKit
+import ThreadTwine
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !MainWindowController.shared.hasContent { OpenProjects.shared.showHome() }
         FrameMemory.shared.start()
+        TextFonts.readAhead()
         AgentService.shared.update()
     }
 
@@ -53,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Quitting waits for every project to be saved: a save is written in the
     /// background, so one begun a moment ago may still be going.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for project in OpenProjects.shared.tabs { project.editor.endTyping() }
         // Nothing to wait for is the usual case, and quits at once.
         var left = 1, waits = false, answered = false
         func oneDone() {

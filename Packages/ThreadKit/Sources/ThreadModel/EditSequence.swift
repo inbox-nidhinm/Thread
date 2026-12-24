@@ -158,6 +158,9 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// The transition at its end, into nothing: only where no clip touches
     /// its end (a cut's transition belongs to the clip after it).
     public var transitionOut: Transition?
+    /// The words, for a text clip. It has no file, and its `mediaID` is an
+    /// id no media has.
+    public var text: ClipText?
 
     public static let loudest = 2.0
 
@@ -178,11 +181,17 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         self.transitionOut = transitionOut
     }
 
+    /// A text clip, which has words in place of a file.
+    public init(text: ClipText, start: Rational, duration: Rational, transform: ClipTransform = ClipTransform()) {
+        self.init(mediaID: UUID(), start: start, duration: duration, transform: transform)
+        self.text = text
+    }
+
     public var end: Rational { start + duration }
 
     private enum CodingKeys: String, CodingKey {
         case id, mediaID, start, sourceStart, duration, linkID, volume = "level", speed, typedDuration, isReversed = "reversed",
-             transform, transitionIn, transitionOut
+             transform, transitionIn, transitionOut, text
     }
 
     // Volume, speed, reversing, the transform and transitions are written only when set,
@@ -202,6 +211,7 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         transform = try c.decodeIfPresent(ClipTransform.self, forKey: .transform) ?? ClipTransform()
         transitionIn = try c.decodeIfPresent(Transition.self, forKey: .transitionIn)
         transitionOut = try c.decodeIfPresent(Transition.self, forKey: .transitionOut)
+        text = try c.decodeIfPresent(ClipText.self, forKey: .text)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -219,5 +229,6 @@ public struct Clip: Codable, Sendable, Equatable, Identifiable {
         if !transform.isIdentity { try c.encode(transform, forKey: .transform) }
         try c.encodeIfPresent(transitionIn, forKey: .transitionIn)
         try c.encodeIfPresent(transitionOut, forKey: .transitionOut)
+        try c.encodeIfPresent(text, forKey: .text)
     }
 }

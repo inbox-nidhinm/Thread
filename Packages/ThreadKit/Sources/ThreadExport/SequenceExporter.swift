@@ -61,7 +61,7 @@ public enum SequenceExporter {
         // Every clip the stretch shows or plays must have its file.
         let needed = sequence.videoTracks.filter { !$0.isHidden }.flatMap(\.clips)
             + (settings.sound ? sequence.audioTracks.flatMap(\.clips) : [])
-        for clip in needed where clip.start < range.upperBound && clip.end > range.lowerBound && media[clip.mediaID] == nil {
+        for clip in needed where clip.start < range.upperBound && clip.end > range.lowerBound && media[clip.mediaID] == nil && clip.text == nil {
             throw ExportError.missing("A file")
         }
 
@@ -111,7 +111,7 @@ public enum SequenceExporter {
         let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!,
                                           .cacheIntermediates: false])
         let frame = CGRect(x: 0, y: 0, width: width, height: height)
-        let pictures = Pictures(media: media, frame: rate.frameDuration, size: frame.size)
+        let pictures = Pictures(media: media, format: format, size: frame.size)
         // Opened before anything is written, so one that cannot be read
         // stops the export rather than leaving its place empty.
         for clip in needed where clip.start < range.upperBound && clip.end > range.lowerBound {
@@ -305,6 +305,8 @@ final class Pictures {
     private let frameLength: Rational
     /// The size of the picture being made.
     private let size: CGSize
+    /// How big one of the sequence's pixels is drawn.
+    private let density: Double
     private var readers: [UUID: ClipFrames] = [:]
     private var stills: [URL: CIImage] = [:]
     /// Twine projects open, by clip: two clips of one project each keep
@@ -314,14 +316,17 @@ final class Pictures {
     /// The clips asked for since the last frame was drawn.
     private var shown: Set<UUID> = []
 
-    init(media: [UUID: ExportMedia], frame: Rational, size: CGSize) {
+    init(media: [UUID: ExportMedia], format: SequenceFormat, size: CGSize) {
+        density = size.width / Double(max(format.width, 1))
         self.media = media
         self.size = size
-        frameLength = frame
+        frameLength = format.frameRate.frameDuration
     }
 
-    /// For a Twine clip, the media its project shows; nil for any other.
+    /// For a Twine clip, the media its project shows, and for a text, which
+    /// is laid over as Twine's are, none; nil for any other.
     func twine(_ clip: Clip) -> Set<UUID>? {
+        if clip.text != nil { return [] }
         guard let file = media[clip.mediaID], file.kind == .twine else { return nil }
         return project(file.url)?.footage ?? []
     }
@@ -339,6 +344,7 @@ final class Pictures {
     }
 
     func image(for clip: Clip, at time: Rational) -> CIImage? {
+        if let text = clip.text { return TextPainter.picture(of: text, density: density * clip.transform.held.scale) }
         guard let file = media[clip.mediaID] else { return nil }
         switch file.kind {
         case .image:

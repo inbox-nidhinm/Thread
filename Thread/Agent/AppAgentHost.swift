@@ -58,6 +58,7 @@ extension EditorModel: AgentEditor {
     }
 
     func undo(redo: Bool) -> String? {
+        endTyping()
         let undo = store.undoManager
         guard redo ? undo.canRedo : undo.canUndo else { return nil }
         let name = redo ? undo.redoActionName : undo.undoActionName

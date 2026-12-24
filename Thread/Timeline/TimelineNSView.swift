@@ -144,7 +144,8 @@ final class TimelineNSView: NSView {
     /// have the next Delete take a clip behind it.
     func takesSpareKeys() {
         guard let window = window as? ChromelessWindow else { return }
-        window.preferredResponder = editor.showExport || editor.showSettings || editor.showShortcuts ? nil : self
+        window.preferredResponder = editor.showExport || editor.showSettings || editor.showShortcuts ? nil
+            : editor.editingText != nil ? editor.textView : self
     }
 
     override func updateTrackingAreas() {
@@ -855,9 +856,9 @@ final class TimelineNSView: NSView {
 
         context.saveGState()
         shape.addClip()
-        if track.isCollapsed || missing {
+        if track.isCollapsed || missing || clip.text != nil {
             // A collapsed track's clips are strips carrying their names; a
-            // missing file has nothing else to show.
+            // missing file has nothing else to show, nor has a text.
             drawName(clip, asset: asset, in: r, missing: missing)
         } else if let asset, let url {
             switch row.kind {
@@ -1032,7 +1033,7 @@ final class TimelineNSView: NSView {
             .foregroundColor: color(missing ? Theme.inkDanger : Theme.inkOnClip),
         ]
         let left = r.minX + Theme.space10
-        let name = (missing ? "\(asset?.name ?? "File") missing" : asset?.name ?? "") as NSString
+        let name = (missing ? "\(asset?.name ?? "File") missing" : clip.text?.name ?? asset?.name ?? "") as NSString
         let size = name.size(withAttributes: attributes)
         let box = NSRect(x: left, y: r.midY - size.height / 2, width: max(r.maxX - left - Theme.space10, 0), height: size.height)
         if box.width > Theme.space8 {
@@ -1043,7 +1044,7 @@ final class TimelineNSView: NSView {
     /// The clip under the pointer and the clips linked to it: they show
     /// their trim handles and name tags together.
     private func hoveredClips(_ sequence: EditSequence) -> [UUID] {
-        guard drag == nil, editor.tool == .select || editor.tool == .comment, let hoveredClip, let hovered = sequence.clip(hoveredClip) else { return [] }
+        guard drag == nil, [.select, .comment, .text].contains(editor.tool), let hoveredClip, let hovered = sequence.clip(hoveredClip) else { return [] }
         return hovered.linkID.map { link in sequence.allClips.filter { $0.linkID == link }.map(\.id) } ?? [hoveredClip]
     }
 
@@ -1056,6 +1057,8 @@ final class TimelineNSView: NSView {
                   !editor.missing.contains(sequence.tracks(place.kind)[place.track].clips[place.index].mediaID),
                   let row = rows.first(where: { $0.kind == place.kind && $0.index == place.track }) else { continue }
             let clip = sequence.tracks(place.kind)[place.track].clips[place.index]
+            // A text carries its name already.
+            guard clip.text == nil else { continue }
             let r = rect(of: clip, in: row)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: TimelineType.clipName,
@@ -1349,6 +1352,7 @@ final class TimelineNSView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        editor.endTyping()
         window?.makeFirstResponder(self)
         editor.focus = .timeline
         let p = convert(event.locationInWindow, from: nil)
@@ -1433,6 +1437,7 @@ final class TimelineNSView: NSView {
         if let (clip, row) = clip(at: p) {
             editor.select(clip.id, adding: adding)
             guard editor.selection.contains(clip.id) else { return }
+            if event.clickCount == 2, clip.text != nil, !adding { return editor.editText(clip.id) }
             drag = .move(grabbed: clip.id, kind: row.kind, track: row.index, ids: editor.selection, start: p, startTime: clip.start)
             return
         }
@@ -1751,8 +1756,8 @@ final class TimelineNSView: NSView {
                 .item("Detach Audio", disabled: !linked, shortcut: "⌃⇧S") { [editor] in editor.detachAudio(selection) },
                 .item("Link", disabled: linked || !both, shortcut: "⌘L") { [editor] in editor.link(selection) },
                 .separator,
-                .item("Show in Finder") { [editor] in
-                    editor.showInFinder(Set(clips.map(\.mediaID)))
+                .item("Show in Finder", disabled: clips.allSatisfy { $0.text != nil }) { [editor] in
+                    editor.showInFinder(Set(clips.filter { $0.text == nil }.map(\.mediaID)))
                 },
                 .separator,
                 .item("Delete", shortcut: "⌫") { [editor] in editor.deleteSelection() },
@@ -1845,7 +1850,8 @@ final class TimelineNSView: NSView {
         switch (event.keyCode, flags) {
         case (53, []) where editor.openComment != nil || editor.commentDraft != nil: editor.commentsView?.closeCard()
         case (53, []) where editor.versions != nil: editor.closeVersions()
-        case (53, []) where editor.tool == .comment: editor.tool = .select
+        case (53, []) where editor.tool == .comment || editor.tool == .text: editor.tool = .select
+        case (36, []) where editor.textTarget != nil, (76, []) where editor.textTarget != nil: editor.editText(editor.textTarget!)
         case (51, []), (117, []): editor.deleteSelection()
         case (51, [.shift]), (117, [.shift]): editor.rippleDeleteSelection()
         case (8, [.shift]): editor.toggleComments()
@@ -1861,6 +1867,7 @@ final class TimelineNSView: NSView {
             case "t": editor.tool = .trim
             case "m": editor.addMarker()
             case "b": editor.tool = .blade
+            case "x": editor.tool = .text
             case "c": editor.tool = .comment
             case "n": editor.snapping.toggle()
             case "e": editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains))

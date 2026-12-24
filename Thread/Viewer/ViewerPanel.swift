@@ -18,6 +18,7 @@ struct ViewerPanel: View {
                 .padding(.top, Theme.floatInset)
                 .padding(.bottom, Theme.floatInset * 2 + Theme.barHeight)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TextSurface(editor: editor)
             CommentsSurface(editor: editor)
             ToolBar(editor: editor)
                 .padding(.bottom, Theme.floatInset)

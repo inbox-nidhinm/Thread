@@ -78,6 +78,10 @@ extension Theme {
     public static let pickerLift: CGFloat = 40
     /// A wipe's four direction buttons, stacked under their label.
     public static let directionSegments: CGFloat = 154
+    /// The font list: twelve rows showing, each name in its own font at this
+    /// size, as in Twine.
+    public static let fontList: CGFloat = control * 12
+    public static let fontSample: CGFloat = 13
     /// A selected tile, and a track switch that is on.
     public static let fillAccentHighlight = pair("#eee7fd", "#cbabfe26")
 

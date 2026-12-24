@@ -9,7 +9,8 @@ import ThreadModel
 public enum Compositor {
     /// The picture at `time`, `frame` large. `image` gives a clip's picture
     /// at a moment (upright, at any size; it is fitted here), or nil while
-    /// it is not read yet, which makes the result incomplete. `twine` is
+    /// it is not read yet, which makes the result incomplete. A text's is in
+    /// the sequence's pixels about its own middle, and is not fitted. `twine` is
     /// nil but for Twine's clips, which are laid over what is below as Twine
     /// would; for them it says which media the project shows, whose own
     /// clips below are not drawn (`Graphics.swift`).
@@ -31,7 +32,7 @@ public enum Compositor {
                 complete = false
                 return clear(frame)
             }
-            return placed(found, clip.transform, into: frame, unit: unit).composited(over: clear(frame))
+            return placed(found, clip.transform, into: frame, unit: unit, isText: clip.text != nil).composited(over: clear(frame))
         }
         for (i, track) in sequence.videoTracks.enumerated() where !track.isHidden {
             if let placed = track.placedTransitions.first(where: { $0.range.contains(time) }) {
@@ -88,14 +89,18 @@ public enum Compositor {
     /// Fitted, then as the clip's transform has it: mirrored and cropped,
     /// then sized and turned about its middle, moved, and made see-through.
     /// `unit` is how big one of the sequence's pixels is drawn.
-    static func placed(_ image: CIImage, _ transform: ClipTransform, into frame: CGRect, unit: CGFloat) -> CIImage {
-        guard !transform.isIdentity else { return fitted(image, into: frame) }
+    static func placed(_ image: CIImage, _ transform: ClipTransform, into frame: CGRect, unit: CGFloat, isText: Bool = false) -> CIImage {
+        func sized(_ image: CIImage) -> CIImage {
+            guard isText else { return fitted(image, into: frame) }
+            return image.transformed(by: CGAffineTransform(scaleX: unit, y: unit).concatenating(.init(translationX: frame.midX.rounded(), y: frame.midY.rounded())))
+        }
+        guard !transform.isIdentity else { return sized(image).cropped(to: frame) }
         let t = transform.held
         var picture = image
         if t.isFlippedHorizontally || t.isFlippedVertically {
             picture = picture.transformed(by: CGAffineTransform(scaleX: t.isFlippedHorizontally ? -1 : 1, y: t.isFlippedVertically ? -1 : 1))
         }
-        picture = fitted(picture, into: frame)
+        picture = sized(picture)
         let box = picture.extent
         guard box.width > 0, box.height > 0, box.width.isFinite else { return picture }
         // Core Image's y runs up the picture: the foot is at minY.
@@ -103,10 +108,13 @@ public enum Compositor {
                           width: box.width * (1 - t.cropLeft - t.cropRight), height: box.height * (1 - t.cropTop - t.cropBottom))
         guard kept.width > 0.01, kept.height > 0.01, t.opacity > 0 else { return clear(frame) }
         if kept != box { picture = picture.cropped(to: kept) }
+        // An upright text lands on whole pixels, as it was drawn, or its
+        // letters would be smeared over two.
+        func whole(_ v: CGFloat) -> CGFloat { isText && t.rotation == 0 ? v.rounded() : v }
         let place = CGAffineTransform(translationX: -box.midX, y: -box.midY)
             .concatenating(CGAffineTransform(scaleX: t.scale, y: t.scale))
             .concatenating(CGAffineTransform(rotationAngle: -t.rotation * .pi / 180))
-            .concatenating(CGAffineTransform(translationX: box.midX + t.x * unit, y: box.midY - t.y * unit))
+            .concatenating(CGAffineTransform(translationX: whole(box.midX + t.x * unit), y: whole(box.midY - t.y * unit)))
         if !place.isIdentity { picture = picture.transformed(by: place) }
         if t.opacity < 1 {
             picture = picture.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: t.opacity)])

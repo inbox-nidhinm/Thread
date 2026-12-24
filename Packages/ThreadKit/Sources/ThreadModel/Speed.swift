@@ -28,7 +28,7 @@ extension EditSequence {
         var done = Set<UUID>()
         // Latest first, so a change never moves a clip still to do.
         let order = ids.compactMap { clip($0) }.sorted { $1.start < $0.start }
-        for first in order where !done.contains(first.id) && !first.isFreeze {
+        for first in order where !done.contains(first.id) && first.hasSpeed {
             let speed = min(max(speedOf(first), Self.speeds.lowerBound), Self.speeds.upperBound)
             let group = withLinked([first.id]).filter { id in
                 place(of: id).map { !tracks($0.kind)[$0.track].isLocked } ?? false
@@ -62,7 +62,7 @@ extension EditSequence {
     /// Plays the clips (and their linked clips) backwards, or forwards
     /// again: the same footage, the other way round.
     public mutating func setReversed(_ ids: Set<UUID>, _ on: Bool) {
-        updateClips(withLinked(ids)) { $0.isReversed = on }
+        updateClips(withLinked(ids)) { if $0.text == nil { $0.isReversed = on } }
     }
 
     /// The length of a freeze frame: 2 seconds, as Final Cut Pro's.
@@ -121,6 +121,9 @@ extension EditSequence {
 }
 
 extension Clip {
+    /// Whether it plays at a speed: a freeze frame and a text do not.
+    public var hasSpeed: Bool { !isFreeze && text == nil }
+
     /// The speed at which the footage the clip shows lasts `length`. Nil
     /// when that is slower or faster than a clip can play.
     public func speed(lasting length: Rational) -> Rational? {

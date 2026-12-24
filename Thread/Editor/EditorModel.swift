@@ -9,13 +9,14 @@ import Theme
 
 /// The tools in the tool bar.
 enum Tool: String, CaseIterable {
-    case select, trim, blade, comment
+    case select, trim, blade, text, comment
 
     var icon: Icon {
         switch self {
         case .select: .select
         case .trim: .trimTool
         case .blade: .blade
+        case .text: .text
         case .comment: .comment
         }
     }
@@ -25,17 +26,19 @@ enum Tool: String, CaseIterable {
         case .select: "Select"
         case .trim: "Trim"
         case .blade: "Blade"
+        case .text: "Text"
         case .comment: "Comment"
         }
     }
 
     /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (T, B),
-    /// and in Twine (C).
+    /// and in Twine (C). Text is X, as T is Trim's.
     var key: String {
         switch self {
         case .select: "V"
         case .trim: "T"
         case .blade: "B"
+        case .text: "X"
         case .comment: "C"
         }
     }
@@ -99,6 +102,14 @@ final class EditorModel {
     @ObservationIgnored var holdingK = false
     /// The comments over it.
     @ObservationIgnored weak var commentsView: CommentsNSView?
+
+    /// The text on the viewer, where it is typed into and moved.
+    @ObservationIgnored weak var textView: TextNSView?
+    /// The text clip being typed into.
+    var editingText: UUID?
+    /// That clip, when the Text tool has just made it: it goes, without a
+    /// trace, if nothing is typed.
+    @ObservationIgnored var newText: UUID?
 
     var tool: Tool = .select {
         didSet {
@@ -368,6 +379,7 @@ final class EditorModel {
         closeCards()
         // Nothing can be added while a version shows.
         finishCommentDraft()
+        endTyping()
         isPlaying = false
         showInspector = true
         versions = document.versions()
@@ -458,6 +470,7 @@ final class EditorModel {
 
     /// Nothing behind a card takes keys while it is up.
     private func takeKeysForCard() {
+        endTyping()
         let window = MainWindow.window
         beforeCard = window.firstResponder is NSText ? timelineView : window.firstResponder
         window.preferredResponder = nil
@@ -778,7 +791,7 @@ final class EditorModel {
 
     // MARK: The timeline
 
-    private func change(_ change: SequenceChange) {
+    func change(_ change: SequenceChange) {
         store.perform(.sequence(sequence.id, change))
     }
 
@@ -807,6 +820,7 @@ final class EditorModel {
     func openExport() {
         guard !showExport, !isMoving, versions == nil, sequenceEnd > .zero else { return }
         closeCards()
+        endTyping()
         isPlaying = false
         let window = MainWindow.window
         beforeExport = window.firstResponder
@@ -859,7 +873,20 @@ final class EditorModel {
     @ObservationIgnored private var liveName: String?
     @ObservationIgnored private var isLive = false
 
-    func beginLive() { isLive = true }
+    func beginLive() {
+        if !joinsNewText { store.endOpenLive() }
+        isLive = true
+    }
+
+    /// One change, or a step of the drag under way.
+    func changeOrDrag(_ change: SequenceChange) {
+        if isLive {
+            liveName = change.actionName
+            store.performLive([.sequence(sequence.id, change)])
+        } else {
+            self.change(change)
+        }
+    }
 
     func endLive() {
         if let liveName { store.endLive(actionName: liveName) }
@@ -912,11 +939,11 @@ final class EditorModel {
         var at = max(time, .zero)
         var format = sequence.format
         var placed: [PlacedClip] = []
-        let wasEmpty = sequence.isEmpty
+        let awaitsFootage = sequence.awaitsFootage
         var skipped: [String] = []
         for id in ids {
             guard let asset = asset(id) else { continue }
-            if wasEmpty, !sequence.keepsFormat, placed.isEmpty, asset.kind == .video { format = Placement.format(from: asset, keeping: format) }
+            if awaitsFootage, placed.isEmpty, asset.kind == .video { format = Placement.format(from: asset, keeping: format) }
             let clips = Placement.clips(for: asset, at: at, videoTrack: videoTrack, audioTrack: audioTrack, rate: format.frameRate)
             if clips.isEmpty {
                 skipped.append(asset.name)

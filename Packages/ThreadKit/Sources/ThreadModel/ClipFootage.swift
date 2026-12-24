@@ -24,9 +24,9 @@ extension Clip {
 
     /// How much longer the clip's start can be made, in sequence time,
     /// before its footage runs out. Nil: no end (a freeze frame, or a
-    /// reversed picture).
+    /// reversed picture, or a text, which has no footage).
     public func headRoom(file: Rational?) -> Rational? {
-        guard speed > .zero else { return nil }
+        guard speed > .zero, text == nil else { return nil }
         if isReversed { return file.map { max(.zero, ($0 - sourceEnd) / speed) } }
         return sourceStart / speed
     }
@@ -44,7 +44,7 @@ extension Clip {
     public mutating func trimStart(_ offset: Rational) {
         start = start + offset
         duration = duration - offset
-        if !isReversed { sourceStart = sourceStart + offset * speed }
+        if !isReversed, text == nil { sourceStart = sourceStart + offset * speed }
     }
 
     /// Moves the end by `offset` (later lengthens).
@@ -69,6 +69,7 @@ extension Clip {
         left.transitionOut = nil
         var right = Clip(mediaID: mediaID, start: start, sourceStart: sourceStart, duration: duration, linkID: nil, volume: volume,
                          speed: speed, isReversed: isReversed, transform: transform, transitionIn: nil, transitionOut: transitionOut)
+        right.text = text
         right.trimStart(time - start)
         return (left, right)
     }

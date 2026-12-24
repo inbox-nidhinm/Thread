@@ -343,7 +343,13 @@ final class ViewerNSView: NSView {
         drawnSmall = false
         drawnRough = false
         let backwards = editor.isPlaying && editor.playRate < 0
-        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame, twine: { editor.asset($0.mediaID)?.kind == .twine ? editor.footage[$0.mediaID] ?? [] : nil }) { clip, time in
+        let (picture, complete) = Compositor.picture(of: sequence, at: time, frame: frame, twine: { clip in
+            // A text is laid over as Twine's graphics are.
+            clip.text != nil ? [] : editor.asset(clip.mediaID)?.kind == .twine ? editor.footage[clip.mediaID] ?? [] : nil
+        }) { clip, time in
+            if let text = clip.text {
+                return TextPainter.picture(of: text, density: frame.width / CGFloat(max(format.width, 1)) * clip.transform.held.scale)
+            }
             // A missing file shows nothing, and is not waited for.
             guard let (url, kind) = file(of: clip) else { return CIImage.empty() }
             if kind == .image { return still(url) }

@@ -16,6 +16,7 @@ extension EditorModel {
         sections += MainMenu.searchSections(except: [#selector(EditorWindowController.pickSelectTool(_:)),
                                                      #selector(EditorWindowController.pickTrimTool(_:)),
                                                      #selector(EditorWindowController.pickBladeTool(_:)),
+                                                     #selector(EditorWindowController.pickTextTool(_:)),
                                                      #selector(EditorWindowController.pickCommentTool(_:))])
         sections.append(SearchSection(title: "Media", items: mediaItems()))
         sections.append(SearchSection(title: "Clips", items: clipItems()))
@@ -50,7 +51,7 @@ extension EditorModel {
             }
         }
         if project.thumbnailTime != nil { add("Use First Frame as Thumbnail", icon: .image) { $0.setThumbnailFrame(nil) } }
-        let files = Set(sequence.clips(selection).map(\.mediaID))
+        let files = Set(sequence.clips(selection).filter { $0.text == nil }.map(\.mediaID))
         if !files.isEmpty { add("Show Clip in Finder", icon: .folderOpen, keywords: ["reveal"]) { $0.showInFinder(files) } }
         return items
     }
@@ -87,11 +88,11 @@ extension EditorModel {
         func items(_ tracks: [Track], _ letter: String, _ wanted: (Clip) -> Bool) -> [SearchItem] {
             tracks.enumerated().flatMap { index, track in
                 track.clips.filter(wanted).compactMap { clip -> SearchItem? in
-                    guard let file = files[clip.mediaID] else { return nil }
+                    guard let name = clip.text?.name ?? files[clip.mediaID]?.name else { return nil }
                     let id = clip.id
-                    return SearchItem(id: "clip.\(id.uuidString)", title: file.name,
+                    return SearchItem(id: "clip.\(id.uuidString)", title: name,
                                       detail: "\(letter)\(index + 1) at \(timecode(clip.start))",
-                                      icon: Self.icon(of: file.kind), onlyWhenSearching: true, run: { [weak self] in
+                                      icon: files[clip.mediaID].map { Self.icon(of: $0.kind) } ?? .text, onlyWhenSearching: true, run: { [weak self] in
                         guard let self, let clip = sequence.clip(id) else { return }
                         goTo(clip.start)
                         focus = .timeline
@@ -151,7 +152,7 @@ extension EditorModel {
                 // A picture and its sound are one clip to whoever reads this.
                 let count = Set(clips.map { $0.linkID ?? $0.id }).count
                 return SearchItem(id: "typed.\(property.rawValue)", title: "Set \(property.title) to \(reading(property, v))",
-                                  detail: count == 1 ? asset(clips[0].mediaID)?.name : "\(count) clips",
+                                  detail: count == 1 ? clips[0].text?.name ?? asset(clips[0].mediaID)?.name : "\(count) clips",
                                   icon: Self.icon(of: property), run: { [weak self] in self?.setTyped(property, v) })
             }
         }
@@ -190,7 +191,7 @@ extension EditorModel {
     /// The clips among `ids` that have a speed: video and sound, not
     /// pictures or freeze frames.
     private func timedClips(_ ids: Set<UUID>) -> [Clip] {
-        sequence.clips(ids).filter { !$0.isFreeze && asset($0.mediaID)?.kind != .image }
+        sequence.clips(ids).filter { $0.hasSpeed && asset($0.mediaID)?.kind != .image }
     }
 
     private func typedLength(_ seconds: Double) -> Rational { max(Self.fraction(seconds).rounded(to: rate), rate.frameDuration) }

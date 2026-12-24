@@ -56,6 +56,9 @@ public enum SequenceChange: Sendable {
     /// Picture clips' places in the frame, each its own, and what the step
     /// is called.
     case setTransforms([UUID: ClipTransform], name: String)
+    /// Text clips' words and type, each its own, with where they then sit,
+    /// and what the step is called.
+    case setTexts([UUID: PlacedText], name: String)
     /// A 2 second hold of the frame at a time in a picture clip, inserted.
     case freezeFrame(UUID, at: Rational)
     /// Transitions put at clips' edges, each its own.
@@ -107,7 +110,7 @@ public enum SequenceChange: Sendable {
         case .setSpeed: "Change Speed"
         case .setDuration: "Change Duration"
         case .setReversed(_, let on): on ? "Reverse Clip" : "Play Forwards"
-        case .setTransforms(_, let name): name
+        case .setTransforms(_, let name), .setTexts(_, let name): name
         case .freezeFrame: "Freeze Frame"
         case .addTransitions(let added): added.count == 1 ? "Add Transition" : "Add Transitions"
         case .updateTransition: "Change Transition"
@@ -172,6 +175,7 @@ public enum SequenceChange: Sendable {
         case .link(let ids):
             sequence.link(ids)
         case .setFormat(let format):
+            sequence.refitTexts(to: format)
             sequence.format = format
         case .chooseFormat(let format):
             sequence.format = format
@@ -207,6 +211,12 @@ public enum SequenceChange: Sendable {
             sequence.setReversed(ids, on)
         case .setTransforms(let transforms, _):
             sequence.updateClips(Set(transforms.keys)) { $0.transform = (transforms[$0.id] ?? $0.transform).held }
+        case .setTexts(let texts, _):
+            sequence.updateClips(Set(texts.keys)) { clip in
+                guard clip.text != nil, let new = texts[clip.id] else { return }
+                clip.text = new.text
+                clip.transform = new.transform.held
+            }
         case .freezeFrame(let id, let time):
             sequence.freezeFrame(id, at: time, rate: rate)
         case .addTransitions(let added):
@@ -216,6 +226,17 @@ public enum SequenceChange: Sendable {
         case .removeTransitions(let ids):
             sequence.removeTransitions(ids)
         }
+    }
+}
+
+/// A text and where its box sits.
+public struct PlacedText: Sendable, Equatable {
+    public var text: ClipText
+    public var transform: ClipTransform
+
+    public init(_ text: ClipText, _ transform: ClipTransform) {
+        self.text = text
+        self.transform = transform
     }
 }
 

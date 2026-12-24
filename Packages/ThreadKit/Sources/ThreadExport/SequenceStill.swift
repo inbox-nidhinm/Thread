@@ -56,11 +56,11 @@ public struct SequenceStill: Sendable {
     public func image(longSide: Int) -> CGImage? {
         autoreleasepool {
             let format = content.format
-            guard format.width > 0, format.height > 0, content.clips.allSatisfy({ media[$0.mediaID] != nil }) else { return nil }
+            guard format.width > 0, format.height > 0, content.clips.allSatisfy({ media[$0.mediaID] != nil || $0.text != nil }) else { return nil }
             let scale = min(Double(longSide) / Double(max(format.width, format.height)), 1)
             let frame = CGRect(x: 0, y: 0, width: max((Double(format.width) * scale).rounded(), 1),
                                height: max((Double(format.height) * scale).rounded(), 1))
-            let pictures = Pictures(media: media, frame: format.frameRate.frameDuration, size: frame.size)
+            let pictures = Pictures(media: media, format: format, size: frame.size)
             var (picture, complete) = Compositor.picture(of: sequence, at: content.time, frame: frame, twine: pictures.twine) { clip, time in
                 pictures.image(for: clip, at: time)
             }

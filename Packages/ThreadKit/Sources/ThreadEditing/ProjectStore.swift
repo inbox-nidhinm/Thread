@@ -107,6 +107,7 @@ public final class ProjectStore {
     /// a name.
     public func perform(_ commands: [EditorCommand], named name: String? = nil) {
         guard preview == nil, let first = commands.first else { return }
+        endOpenLive()
         var next = project
         for command in commands { command.apply(to: &next) }
         guard next != project else { return }
@@ -118,7 +119,8 @@ public final class ProjectStore {
     /// Takes in facts about files that changed on disk (a Twine project made
     /// longer), which no one did here and Undo has no part in.
     public func refreshMedia(_ assets: [MediaAsset]) {
-        guard preview == nil, liveFrom == nil else { return }
+        guard preview == nil, !isLive else { return }
+        endOpenLive()
         var next = project
         EditorCommand.updateMedia(assets).apply(to: &next)
         guard next != project else { return }
@@ -131,6 +133,7 @@ public final class ProjectStore {
     /// here once: a split makes new ids every time it is applied, so ones
     /// read from a copy would not be the project's.
     public func perform<T>(named name: String, _ steps: (inout Steps) throws -> T) rethrows -> T {
+        endOpenLive()
         var draft = Steps(project: project)
         let result = try steps(&draft)
         if preview == nil, draft.project != project { replace(with: draft.project, actionName: name) }
@@ -143,16 +146,34 @@ public final class ProjectStore {
         public mutating func apply(_ command: EditorCommand) { command.apply(to: &project) }
     }
 
-    /// A live change (a drag on a number) is under way.
-    public var isLive: Bool { liveFrom != nil }
+    /// A live change (a drag on a number) is under way, and nothing else
+    /// can change until it ends. Typing has a name, and gives way.
+    public var isLive: Bool { liveFrom != nil && liveName == nil }
 
     /// The project as a live change (a drag on a number) began.
     @ObservationIgnored private var liveFrom: Project?
+    /// The step it becomes when something else changes the project before
+    /// it ends. Typing stays live from the first letter to the last, long
+    /// enough for that to happen.
+    @ObservationIgnored private var liveName: String?
+
+    public func endOpenLive() { if let liveName { endLive(actionName: liveName) } }
+
+    /// Puts the project back as it was when the live change under way began.
+    public func cancelLive() {
+        liveName = nil
+        guard let from = liveFrom else { return }
+        liveFrom = nil
+        guard project != from else { return }
+        project = from
+        didChange?()
+    }
 
     /// Applies a step of a live change at once, with no undo step of its
     /// own: `endLive` makes the whole change one.
-    public func performLive(_ commands: [EditorCommand]) {
+    public func performLive(_ commands: [EditorCommand], named name: String? = nil) {
         guard preview == nil else { return }
+        if let name { liveName = name }
         if liveFrom == nil { liveFrom = project }
         var next = project
         for command in commands { command.apply(to: &next) }
@@ -163,6 +184,7 @@ public final class ProjectStore {
 
     /// Ends a live change as one undo step named `actionName`.
     public func endLive(actionName: String) {
+        liveName = nil
         guard let from = liveFrom else { return }
         liveFrom = nil
         let now = project
@@ -187,7 +209,11 @@ public final class ProjectStore {
             undoManager.beginUndoGrouping()
         }
         undoManager.registerUndo(withTarget: self) { store in
-            MainActor.assumeIsolated { store.replace(with: before, actionName: actionName) }
+            MainActor.assumeIsolated {
+                // Undoing over an open change takes it along.
+                (store.liveFrom, store.liveName) = (nil, nil)
+                store.replace(with: before, actionName: actionName)
+            }
         }
         undoManager.setActionName(actionName)
         if ownStep {

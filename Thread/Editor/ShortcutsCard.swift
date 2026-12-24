@@ -48,6 +48,8 @@ struct ShortcutsCard: View {
             s("Select", "V"),
             s("Trim", "T"),
             s("Blade", "B"),
+            s("Text", "X"),
+            s("Type into the selected text", "↩"),
             s("Comment", "C"),
             s("Put the Comment tool away", "Esc"),
             s("Snapping", "N"),
