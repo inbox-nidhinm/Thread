@@ -1205,8 +1205,8 @@ final class ClickToTypeView: NSView {
 
     // Set on every move too, as `ScrubView` does, since SwiftUI puts its
     // arrow back.
-    override func cursorUpdate(with event: NSEvent) { NSCursor.iBeam.set() }
-    override func mouseMoved(with event: NSEvent) { NSCursor.iBeam.set() }
+    override func cursorUpdate(with event: NSEvent) { Cursors.text.set() }
+    override func mouseMoved(with event: NSEvent) { Cursors.text.set() }
 
     override func mouseDown(with event: NSEvent) {}
 

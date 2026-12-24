@@ -1322,7 +1322,7 @@ final class TimelineNSView: NSView {
     private func setCursor(at p: NSPoint) {
         if p.x >= clipsLeft, p.y >= Theme.ruler {
             if editor.tool == .blade {
-                NSCursor.crosshair.set()
+                Cursors.crosshair.set()
                 return
             }
             if editor.tool == .trim {
@@ -1336,11 +1336,11 @@ final class TimelineNSView: NSView {
                 return
             }
             if let (_, end) = transition(at: p) {
-                (end == nil ? Cursors.arrow : NSCursor.resizeLeftRight).set()
+                (end == nil ? Cursors.arrow : Cursors.resizeHorizontal).set()
                 return
             }
             if edge(at: p) != nil {
-                NSCursor.resizeLeftRight.set()
+                Cursors.resizeHorizontal.set()
                 return
             }
         }

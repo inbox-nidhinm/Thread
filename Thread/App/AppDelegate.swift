@@ -3,7 +3,7 @@ import ThreadTwine
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
-        Cursors.useAppArrowEverywhere()
+        Cursors.useAppCursorsEverywhere()
         AppSettings.shared.applyAppearance()
         ExportNotice.start()
         NSApp.mainMenu = MainMenu.build()

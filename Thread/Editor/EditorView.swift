@@ -91,7 +91,7 @@ private struct TimelineGrip: View {
         Color.clear
             .frame(height: Theme.resizeEdge)
             .contentShape(Rectangle())
-            .pointerStyle(.frameResize(position: .top))
+            .pointerStyle(.image(Image(nsImage: Cursors.resizeVertical.image), hotSpot: .center))
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
                     let from = start ?? editor.timelineHeight
