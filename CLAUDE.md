@@ -47,7 +47,7 @@ One file a topic in `docs/decisions/`. Read the file before working in its area,
 | `docs/decisions/speed-and-transitions.md` | Speed as a factor with the ripple after it, reverse, freeze frames, the three transitions and where they sit, what is shown past the footage, sound under a transition |
 | `docs/decisions/comments.md` | Comments: pins and drawn lines on the viewer, the card, the list, the ruler's dots, what differs from Twine's |
 | `docs/decisions/ai-apps.md` | AI apps through MCP: connecting, one connection a call, the avatar, working beside the person |
-| `docs/decisions/text.md` | Text clips: the Text tool (X), typing on the picture, one undo step, the Text section with the colour in it, how a text is drawn, file format 4 |
+| `docs/decisions/text.md` | Text clips: the Text tool (T), typing on the picture, one undo step, the Text section with the colour in it, how a text is drawn, file format 4 |
 | `docs/decisions/timeline.md` | Tracks, linked picture and sound, overwrite, moving, trimming, the blade, snapping, the drawing, playback |
 | `docs/decisions/twine.md` | Stitching (the user's name for the link with Twine), Twine projects as clips: the engine inside Thread, the size drawn, colours over footage, the viewer's frames, Stitch in Twine, the footage as a guide, changes as they are saved |
 

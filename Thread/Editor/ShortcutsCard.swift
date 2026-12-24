@@ -46,9 +46,9 @@ struct ShortcutsCard: View {
     static let groups: [Group] = [
         Group(title: "Tools", items: [
             s("Select", "V"),
-            s("Trim", "T"),
+            s("Trim", "X"),
             s("Blade", "B"),
-            s("Text", "X"),
+            s("Text", "T"),
             s("Type into the selected text", "↩"),
             s("Comment", "C"),
             s("Put the Comment tool away", "Esc"),

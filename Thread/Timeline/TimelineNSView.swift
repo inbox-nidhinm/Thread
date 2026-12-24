@@ -1864,10 +1864,10 @@ final class TimelineNSView: NSView {
             switch key {
             case "f": if !event.isARepeat { editor.toggleFullScreen() }
             case "v": editor.tool = .select
-            case "t": editor.tool = .trim
+            case "x": editor.tool = .trim
             case "m": editor.addMarker()
             case "b": editor.tool = .blade
-            case "x": editor.tool = .text
+            case "t": editor.tool = .text
             case "c": editor.tool = .comment
             case "n": editor.snapping.toggle()
             case "e": editor.append(editor.project.media.map(\.id).filter(editor.selectedMedia.contains))

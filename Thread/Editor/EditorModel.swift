@@ -31,14 +31,14 @@ enum Tool: String, CaseIterable {
         }
     }
 
-    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (T, B),
-    /// and in Twine (C). Text is X, as T is Trim's.
+    /// The key that picks it, as in Premiere Pro (V) and Final Cut Pro (B),
+    /// and in Twine (C). Text is T, as in Twine, and Trim X.
     var key: String {
         switch self {
         case .select: "V"
-        case .trim: "T"
+        case .trim: "X"
         case .blade: "B"
-        case .text: "X"
+        case .text: "T"
         case .comment: "C"
         }
     }

@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 81
+    static let pushes = 82
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -42,7 +42,7 @@ enum VersionHistory {
 
     static let builds: [Build] = [
         .init(date: "23 December 2026", title: "Stitching and AI apps", features: [
-            "Text, with the Text tool (X). Click the picture and type: the text is a clip on a track above, to move, trim, cut and fade like any other. The inspector has its font, weight, size, alignment and colour. Double-click a text, or press Return with it selected, to type into it again.",
+            "Text, with the Text tool (T). Click the picture and type: the text is a clip on a track above, to move, trim, cut and fade like any other. The inspector has its font, weight, size, alignment and colour. Double-click a text, or press Return with it selected, to type into it again.",
             "Stitching: Thread and Twine work on one video together. Choose Stitch in Twine on a clip's right-click menu or in the Clip menu, and Twine opens a see-through project of the clip's size and length with the footage in it as a guide. What you make there shows on the track above the clip, and the clip stays as it is.",
             "Changes made in Twine show in Thread as they are saved, about a second after you make them. Open in Twine, on a Twine clip or in the media library, takes you back to one.",
             "Footage can become part of its graphics: remove its guide in Twine, and Thread hides the clip under them and dims it in the timeline. Its sound stays.",
@@ -59,6 +59,7 @@ enum VersionHistory {
             "Toggle app appearance, in the Command-K search, switches between light and dark.",
             "Times leave out the hours while the timeline is under an hour long: a minute and a half reads 01:30:00, in minutes, seconds and frames.",
             "Click the minutes, seconds or frames in a Duration field to change just that part. The length is always there to edit, never to type again from nothing.",
+            "The Trim tool's key is X, as T is now Text.",
             "Every cursor is a fifth larger, as in Twine, and text fields, clip edges, the Blade and the timeline's top edge have Twine's cursors in place of the Mac's.",
         ], fixes: [
             "Sound on clips at another speed keeps to its picture. With the Mac busy, a sped-up or slowed clip could export with its sound up to a fifth of a second late.",

@@ -103,9 +103,9 @@ enum MainMenu {
     private static func clipMenu() -> NSMenu {
         let menu = NSMenu(title: "Clip")
         menu.addItem(item("Select Tool    V", #selector(EditorWindowController.pickSelectTool(_:))))
-        menu.addItem(item("Trim Tool    T", #selector(EditorWindowController.pickTrimTool(_:))))
+        menu.addItem(item("Trim Tool    X", #selector(EditorWindowController.pickTrimTool(_:))))
         menu.addItem(item("Blade Tool    B", #selector(EditorWindowController.pickBladeTool(_:))))
-        menu.addItem(item("Text Tool    X", #selector(EditorWindowController.pickTextTool(_:))))
+        menu.addItem(item("Text Tool    T", #selector(EditorWindowController.pickTextTool(_:))))
         menu.addItem(item("Comment Tool    C", #selector(EditorWindowController.pickCommentTool(_:))))
         menu.addItem(item("Snapping    N", #selector(EditorWindowController.toggleSnapping(_:))))
         menu.addItem(.separator())
