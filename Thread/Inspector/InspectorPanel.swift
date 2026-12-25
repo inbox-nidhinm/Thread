@@ -105,15 +105,17 @@ private struct InspectorHead: View {
     }
 }
 
-/// Rows of a section, under its name.
+/// Rows of a section, under its name: 8 apart, as every section with fields
+/// has them, or closed up for a list of facts.
 private struct Section<Content: View>: View {
     let title: String
+    var gap: CGFloat = Theme.space8
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: title)
-            SectionRows(gap: 0, content: content)
+            SectionRows(gap: gap, content: content)
         }
     }
 }
@@ -441,7 +443,6 @@ private struct TransitionSection: View {
                     }
                     .frame(width: Theme.directionSegments)
                 }
-                .padding(.vertical, Theme.space4)
             }
         }
     }
@@ -488,7 +489,6 @@ private struct MarkerSection: View {
             HStack(spacing: Theme.space8) {
                 PanelButton(title: "Delete") { editor.deleteSelection() }
             }
-            .padding(.top, Theme.space8)
         }
     }
 }
@@ -513,7 +513,7 @@ private struct FileSection: View {
     var body: some View {
         let info = asset.info
         let missing = editor.missing.contains(asset.id)
-        Section(title: asset.name) {
+        Section(title: asset.name, gap: 0) {
             Fact(label: "Kind", value: asset.kind.title)
             if info.duration != nil { Fact(label: "Length", value: MediaText.length(asset)) }
             if let w = info.pixelWidth, let h = info.pixelHeight { Fact(label: "Size", value: "\(w) × \(h)") }
