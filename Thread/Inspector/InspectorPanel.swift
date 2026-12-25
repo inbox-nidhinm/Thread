@@ -421,13 +421,13 @@ private struct TransitionSection: View {
             }
             if transition.kind == .dipToColour {
                 LabeledRow(label: "Colour") {
-                    ColourField(color: RGBA(hex: transition.colour) ?? RGBA(0, 0, 0),
-                                onChange: { picked in
-                                    var changed = transition
-                                    changed.colour = "#" + picked.hex6
-                                    editor.updateTransition(changed)
-                                },
-                                onBegin: { editor.beginLive() }, onEnd: { editor.endLive() })
+                    ColourFields(color: RGBA(hex: transition.colour) ?? RGBA(0, 0, 0),
+                                 onChange: { picked in
+                                     var changed = transition
+                                     changed.colour = "#" + picked.hex6
+                                     editor.updateTransition(changed)
+                                 },
+                                 onBegin: { editor.beginLive() }, onEnd: { editor.endLive() })
                 }
             }
             if transition.kind == .wipe {

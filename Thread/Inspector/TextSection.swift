@@ -44,21 +44,17 @@ struct TextSection: View {
     /// have them. The picker changes both.
     private func colour(_ text: ClipText) -> some View {
         let now = RGBA(hex: text.colour) ?? RGBA(1, 1, 1)
-        return HStack(spacing: Theme.space8) {
-            ColourField(color: now, mixed: texts.shared { RGBA(hex: $0.colour)?.hex6 } == nil,
-                        onChange: { picked in edit("Change Colour") { $0.colour = Self.written(picked) } },
-                        onBegin: { editor.beginLive() }, onEnd: { editor.endLive() })
-            UnitField(value: now.a * 100, decimals: 0, suffix: "%", accepts: { (0...100).contains($0) },
-                      mixed: texts.shared { RGBA(hex: $0.colour)?.a } == nil) { share in
-                edit("Change Colour") {
-                    var colour = RGBA(hex: $0.colour) ?? now
-                    colour.a = share / 100
-                    $0.colour = Self.written(colour)
-                }
-            }
-            .frame(width: Theme.textSideColumn)
-            .accessibilityLabel("Colour opacity")
-        }
+        return ColourFields(color: now, mixed: texts.shared { RGBA(hex: $0.colour)?.hex6 } == nil,
+                            mixedOpacity: texts.shared { RGBA(hex: $0.colour)?.a } == nil,
+                            setOpacity: { opacity in
+                                edit("Change Colour") {
+                                    var colour = RGBA(hex: $0.colour) ?? now
+                                    colour.a = opacity
+                                    $0.colour = Self.written(colour)
+                                }
+                            },
+                            onChange: { picked in edit("Change Colour") { $0.colour = Self.written(picked) } },
+                            onBegin: { editor.beginLive() }, onEnd: { editor.endLive() })
     }
 
     private static func written(_ colour: RGBA) -> String {

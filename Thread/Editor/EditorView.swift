@@ -79,6 +79,7 @@ struct EditorView: View {
         .animation(.easeOut(duration: 0.18), value: editor.exports.isExporting || editor.exports.finished != nil)
         .ignoresSafeArea()
         .tint(Theme.fillAccent)
+        .environment(\.projectColours, ProjectColours { [weak editor] in editor?.project.colours().compactMap(RGBA.init(hex:)) ?? [] })
     }
 }
 

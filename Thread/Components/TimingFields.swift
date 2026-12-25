@@ -124,47 +124,119 @@ struct TimecodeField: View {
     }
 }
 
-/// A colour's field (Weave DS, the Field with Weave / Swatch 245:10 as
-/// its identifier): the swatch opens Twine's colour picker beside the
-/// inspector, and the hex can be typed.
-struct ColourField: View {
+/// A colour's fields, Twine's: the square of it, which opens the picker, its
+/// hex, and how see-through it is where it can be.
+struct ColourFields: View {
     let color: RGBA
     var title = "Colour"
-    /// Several clips with different colours: reads `Mixed`.
+    /// Several clips with different colours, or different opacities: the
+    /// field reads `Mixed`.
     var mixed = false
+    var mixedOpacity = false
+    /// Sets the opacity, 0 to 1. Nil for a colour that is always solid.
+    var setOpacity: ((Double) -> Void)? = nil
+    let onChange: (RGBA) -> Void
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: Theme.space6) {
+            ColorWell(color: color, title: title, onChange: onChange, onBegin: onBegin, onEnd: onEnd)
+            HexField(color: color, mixed: mixed, commit: onChange)
+            if let setOpacity {
+                // Too narrow for `Mixed` and the unit both.
+                UnitField(value: color.a * 100, decimals: 0, suffix: mixedOpacity ? "" : "%", accepts: { (0...100).contains($0) },
+                          mixed: mixedOpacity) { setOpacity($0 / 100) }
+                    .frame(width: Theme.colourOpacity)
+                    .accessibilityLabel("Colour opacity")
+            }
+        }
+    }
+}
+
+/// A plain square of colour, as high as a field, that opens Twine's colour
+/// picker beside the inspector.
+struct ColorWell: View {
+    let color: RGBA
+    /// What the picker's card is called.
+    var title = "Colour"
+    /// Every step of a drag in the picker. The first arrives after `onBegin`,
+    /// and `onEnd` comes when the drag lets go, so a drag is one undo step.
     let onChange: (RGBA) -> Void
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
 
     @Environment(MenuHost.self) private var menus
-    @State private var text = ""
-    @State private var frame: CGRect = .zero
+    @Environment(\.projectColours) private var projectColours
     @State private var hovering = false
+    @State private var frame: CGRect = .zero
+
+    var body: some View {
+        Button {
+            // Beside the well, towards the viewer, level with it.
+            let x = frame.minX - Theme.cardWidth - Theme.floatGap * 2
+            let swatches = projectColours()
+            menus.showPopup(at: CGPoint(x: x, y: frame.minY - Theme.pickerLift)) {
+                PopupCard(title: title, width: Theme.cardWidth) {
+                    ColorPicker(color: color, projectColours: swatches, onChange: onChange, onBegin: onBegin, onEnd: onEnd)
+                }
+            }
+        } label: {
+            RoundedRectangle(cornerRadius: Theme.radiusControl)
+                .fill(color.opaque)
+                .frame(width: Theme.control, height: Theme.control)
+                // The hairline answers the pointer, not the fill: a hover that
+                // tinted the square would be showing the wrong colour.
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusControl)
+                    .strokeBorder(hovering ? Theme.edgeHover : Theme.edge, lineWidth: Theme.hairline))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+        .accessibilityLabel(title)
+    }
+}
+
+extension EnvironmentValues {
+    /// The colours the open project uses, for the colour picker's swatches.
+    @Entry var projectColours = ProjectColours { [] }
+}
+
+/// Reads the open project's colours when a colour picker opens. It reads the
+/// project as it is then, so one reader is as good as another, and views
+/// reading it never need redrawing when the window hands it a new one.
+struct ProjectColours: Equatable {
+    let read: @MainActor () -> [RGBA]
+
+    init(_ read: @escaping @MainActor () -> [RGBA]) { self.read = read }
+
+    @MainActor func callAsFunction() -> [RGBA] { read() }
+
+    static func == (_: ProjectColours, _: ProjectColours) -> Bool { true }
+}
+
+/// Six hex digits after a hash, typed, as Twine's: commits on Return or on
+/// leaving the field, filling out a short entry, and puts the old value back
+/// if what was typed is not a colour.
+struct HexField: View {
+    let color: RGBA
+    /// Several clips with different colours: reads `Mixed`.
+    var mixed = false
+    let commit: (RGBA) -> Void
+
+    @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: Theme.space6) {
-            Button {
-                // Beside the field, towards the viewer, level with it.
-                let x = frame.minX - Theme.cardWidth - Theme.floatGap * 2
-                menus.showPopup(at: CGPoint(x: x, y: frame.minY - Theme.pickerLift)) {
-                    PopupCard(title: title, width: Theme.cardWidth) {
-                        ColorPicker(color: color, onChange: onChange, onBegin: onBegin, onEnd: onEnd)
-                    }
-                }
-            } label: {
-                RoundedRectangle(cornerRadius: Theme.radiusSwatch)
-                    .fill(color.opaque)
-                    .frame(width: Theme.swatch, height: Theme.swatch)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSwatch)
-                        .strokeBorder(hovering ? Theme.edgeHover : Theme.borderControl, lineWidth: Theme.hairline))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .tip("Edit colour")
-            .accessibilityLabel(title)
-            TextField("", text: $text, prompt: Text(UnitField.mixedText).foregroundStyle(Theme.inkPrimary))
+        HStack(spacing: Theme.space2) {
+            // In a square as wide as the field is high, as Twine's names are.
+            Text("#")
+                .font(ThemeFont.label)
+                .foregroundStyle(Theme.inkTertiary)
+                .frame(width: Theme.control, height: Theme.control)
+                .accessibilityLabel("Hex colour")
+            TextField("", text: $text, prompt: Text(mixed ? UnitField.mixedText : "").foregroundStyle(Theme.inkPrimary))
                 .textFieldStyle(.plain)
                 .font(ThemeFont.label)
                 .foregroundStyle(Theme.inkPrimary)
@@ -178,65 +250,9 @@ struct ColourField: View {
                 }
                 .onChange(of: focused) { _, now in if !now { apply() } }
                 .onAppear { text = shown }
-                .onChange(of: shown) { _, now in if !focused { text = now } }
-                .overlay {
-                    if !focused { ClickToType { ScrubSurface.focus { focused = true } } }
-                }
+                .onChange(of: shown) { old, now in if !focused || text == old { text = now } }
         }
-        .modifier(FieldInsets())
-        .frame(height: Theme.control)
-        .frame(maxWidth: .infinity)
-        .fieldGround()
-        .focusRing(focused)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-    }
-
-    private var shown: String { mixed ? "" : color.hex6 }
-
-    private func apply() {
-        if var parsed = RGBA(typed: text) {
-            parsed.a = color.a
-            if parsed.hex6 != color.hex6 || mixed { onChange(parsed) }
-            text = parsed.hex6
-        } else {
-            text = shown
-        }
-    }
-}
-
-/// Six hex digits after a hash, typed, for Twine's colour picker: commits
-/// on Return or on leaving the field, filling out a short entry, and puts
-/// the old value back if what was typed is not a colour.
-struct HexField: View {
-    let color: RGBA
-    let commit: (RGBA) -> Void
-
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: Theme.space2) {
-            Text("#")
-                .font(ThemeFont.unit)
-                .foregroundStyle(Theme.inkTertiary)
-                .fixedSize()
-            TextField("", text: $text)
-                .textFieldStyle(.plain)
-                .font(ThemeFont.label)
-                .foregroundStyle(Theme.inkPrimary)
-                .autocorrectionDisabled()
-                .liftedFieldText()
-                .focused($focused)
-                .onSubmit(UnitField.returned)
-                .onExitCommand {
-                    text = color.hex6
-                    UnitField.leaveField()
-                }
-                .onChange(of: focused) { _, now in if !now { apply() } }
-                .onAppear { text = color.hex6 }
-                .onChange(of: color) { old, now in if !focused || text == old.hex6 { text = now.hex6 } }
-        }
-        .modifier(FieldInsets())
+        .modifier(FieldInsets(identified: true))
         .frame(height: Theme.control)
         .frame(maxWidth: .infinity)
         .fieldGround()
@@ -246,13 +262,20 @@ struct HexField: View {
         }
     }
 
+    private var shown: String { mixed ? "" : color.hex6 }
+
     private func apply() {
         if var parsed = RGBA(typed: text) {
-            parsed.a = color.a
-            if parsed.hex6 != color.hex6 { commit(parsed) }
+            // Eight digits carry an opacity (#FF000080, as CSS and Figma
+            // write it), which is kept; six or fewer leave the colour's own.
+            let carriesAlpha = text.trimmingCharacters(in: .whitespaces).drop { $0 == "#" }.count == 8
+            if !carriesAlpha { parsed.a = color.a }
+            // Compared as the six digits shown, not as exact numbers, so a
+            // click in and out never rounds a colour.
+            if parsed.hex6 != color.hex6 || mixed || (carriesAlpha && abs(parsed.a - color.a) > 0.002) { commit(parsed) }
             text = parsed.hex6
         } else {
-            text = color.hex6
+            text = shown
         }
     }
 }

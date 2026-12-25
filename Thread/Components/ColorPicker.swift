@@ -2,9 +2,8 @@ import SwiftUI
 import AppKit
 import Theme
 
-/// Twine's colour picker, brought over unchanged but for its document
-/// swatches, which Thread has no use for yet (milestone 8, 22 December
-/// 2026).
+/// Twine's colour picker, brought over unchanged (milestone 8, 22 December
+/// 2026); its document colours are Thread's project colours.
 ///
 /// The app's own colour picker, drawn on the panel card like Flip's: a
 /// saturation and brightness square, a hue bar, an opacity bar, an eyedropper
@@ -18,8 +17,8 @@ import Theme
 struct ColorPicker: View {
     let color: RGBA
     /// The colours the project uses, most used first, shown as swatches
-    /// under the hex, as Figma's document colours are.
-    var documentColors: [RGBA] = []
+    /// under the hex, as Twine's document colours are.
+    var projectColours: [RGBA] = []
     let onChange: (RGBA) -> Void
     let onBegin: () -> Void
     let onEnd: () -> Void
@@ -49,8 +48,8 @@ struct ColorPicker: View {
                 EyedropperButton(pick: sample)
                 HexField(color: current, commit: take)
             }
-            if !documentColors.isEmpty {
-                DocumentSwatches(colors: documentColors, current: current, pick: take)
+            if !projectColours.isEmpty {
+                ProjectSwatches(colors: projectColours, current: current, pick: take)
             }
         }
         .onAppear { pull(color) }
@@ -251,7 +250,7 @@ private struct AlphaBar: View {
 
 /// The project's own colours in a grid of swatches, eight to a row; a click
 /// takes one. The one matching the colour being edited is ringed.
-private struct DocumentSwatches: View {
+private struct ProjectSwatches: View {
     let colors: [RGBA]
     let current: RGBA
     let pick: (RGBA) -> Void
@@ -260,7 +259,7 @@ private struct DocumentSwatches: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space8) {
-            Text("Document colours")
+            Text("Project colours")
                 .font(ThemeFont.caption)
                 .foregroundStyle(Theme.inkTertiary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.space6), count: Self.perRow), spacing: Theme.space6) {

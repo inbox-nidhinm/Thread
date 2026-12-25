@@ -72,9 +72,8 @@ extension Theme {
     public static let transitionIconInset: CGFloat = 9
     /// A clip mark's icon (reverse, freeze).
     public static let clipMarkIcon: CGFloat = 10
-    /// Weave / Swatch: a colour field's square, and its corners.
-    public static let swatch: CGFloat = 12
-    public static let radiusSwatch: CGFloat = 3
+    /// The opacity beside a colour's hex, as wide as in Twine.
+    public static let colourOpacity: CGFloat = 58
     /// How far above its field the colour picker's card opens, so the
     /// picker's square sits level with the field, as in Twine.
     public static let pickerLift: CGFloat = 40

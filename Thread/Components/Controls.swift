@@ -1113,13 +1113,16 @@ private struct FieldGround: ViewModifier {
 /// A field's insets: 10 before its words and 8 after, as Figma's field
 /// has. Inside a `JoinedFields` the fields after the first sit closer, as
 /// the trailing part of one field (a fill's opacity after its hex).
+/// `identified` is for a field whose name has a square of its own at the
+/// start, which sits flush with the box.
 struct FieldInsets: ViewModifier {
     var trailingPart = false
+    var identified = false
     @Environment(\.joinedField) private var joined
 
     func body(content: Content) -> some View {
         content
-            .padding(.leading, joined ? (trailingPart ? Theme.space6 : Theme.space10) : Theme.space10)
+            .padding(.leading, identified ? 0 : joined ? (trailingPart ? Theme.space6 : Theme.space10) : Theme.space10)
             .padding(.trailing, joined && !trailingPart ? 0 : Theme.space8)
     }
 }
