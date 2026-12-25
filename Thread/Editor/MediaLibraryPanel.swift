@@ -3,8 +3,9 @@ import Theme
 import ThreadModel
 
 /// The left panel: every file in the project, as tiles or a list, to drag
-/// onto the timeline. Import, at its foot, brings more in; files dropped here from the
-/// Finder come in too.
+/// onto the timeline, and under them the transitions, to drag onto a clip.
+/// Each folds. Import, at the files' foot, brings more in; files dropped here
+/// from the Finder come in too.
 struct MediaLibraryPanel: View {
     @Bindable var editor: EditorModel
     /// The file under the pointer: one for the whole library, so no two are
@@ -16,7 +17,9 @@ struct MediaLibraryPanel: View {
             ProjectTitle(editor: editor)
             PanelDivider()
             header
-            if editor.project.media.isEmpty {
+            if editor.libraryFolds.contains(.media) {
+                EmptyView()
+            } else if editor.project.media.isEmpty {
                 empty
             } else {
                 ScrollViewReader { proxy in
@@ -31,7 +34,21 @@ struct MediaLibraryPanel: View {
                         editor.revealedMedia = nil
                     }
                 }
+                // An empty library has the button in its middle.
+                PanelDivider()
+                importButton
             }
+            PanelDivider()
+            SectionHeader(title: "Transitions", isOpen: !editor.libraryFolds.contains(.transitions)) {
+                editor.libraryFolds.formSymmetricDifference([.transitions])
+            }
+            .accessibilityValue(editor.libraryFolds.contains(.transitions) ? "Closed" : "Open")
+            .frame(height: Theme.barRow)
+            if !editor.libraryFolds.contains(.transitions) {
+                TransitionLibrary(editor: editor)
+            }
+            // The open files take what room is left; folded, nothing does.
+            if editor.libraryFolds.contains(.media) { Spacer(minLength: 0) }
             if editor.work != nil || editor.notice != nil {
                 PanelDivider()
                 status
@@ -44,12 +61,8 @@ struct MediaLibraryPanel: View {
                 PanelDivider()
                 proxies(making)
             }
-            // An empty library has the button in its middle.
-            if !editor.project.media.isEmpty {
-                PanelDivider()
-                importButton
-            }
         }
+        .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
             editor.importFiles(urls)
             return true
@@ -57,20 +70,23 @@ struct MediaLibraryPanel: View {
     }
 
     private var header: some View {
-        HStack(spacing: Theme.space6) {
-            Text("Media")
-                .font(ThemeFont.labelStrong)
-                .foregroundStyle(Theme.inkPrimary)
-            Spacer(minLength: 0)
-            SegmentRow(selection: editor.libraryShowsList, options: [false, true],
-                       title: { $0 ? "List view" : "Tile view" }, icon: { $0 ? .textAlignLeft : .group },
-                       height: Theme.mediaViewTab, iconSize: Theme.mediaViewIcon) {
-                editor.libraryShowsList = $0
+        let isOpen = !editor.libraryFolds.contains(.media)
+        return SectionHeader(title: "Media", isOpen: isOpen) { editor.libraryFolds.formSymmetricDifference([.media]) }
+            .accessibilityValue(isOpen ? "Open" : "Closed")
+            .overlay(alignment: .trailing) {
+                // Clear of the chevron.
+                if isOpen { viewSwitch.padding(.trailing, Theme.panelPad + Theme.iconRow + Theme.space8) }
             }
-            .frame(width: Theme.mediaViewTab * 2)
+            .frame(height: Theme.barRow)
+    }
+
+    private var viewSwitch: some View {
+        SegmentRow(selection: editor.libraryShowsList, options: [false, true],
+                   title: { $0 ? "List view" : "Tile view" }, icon: { $0 ? .textAlignLeft : .group },
+                   height: Theme.mediaViewTab, iconSize: Theme.mediaViewIcon) {
+            editor.libraryShowsList = $0
         }
-        .padding(.horizontal, Theme.panelPad)
-        .frame(height: Theme.barRow)
+        .frame(width: Theme.mediaViewTab * 2)
     }
 
     private var importButton: some View {

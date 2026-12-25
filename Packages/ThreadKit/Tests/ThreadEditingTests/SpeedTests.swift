@@ -156,6 +156,27 @@ import ThreadModel
         #expect(placed[0].outgoing == nil && placed[1].incoming == nil)
     }
 
+    @Test func aDroppedTransitionGoesToTheNearerEdge() {
+        var (seq, a, b, aS, _) = sequence()
+        let wipe = Transition(kind: .wipe)
+        #expect(seq.droppedTransition(wipe, on: a, at: s(2))?.edge == .start)
+        #expect(seq.droppedTransition(wipe, on: a, at: s(8))?.edge == .end)
+        #expect(seq.droppedTransition(wipe, on: a, at: s(8))?.transition == wipe)
+        // Not on sound.
+        #expect(seq.droppedTransition(wipe, on: aS, at: s(2)) == nil)
+        // From either side of a cut with one already, it changes kind alone.
+        let there = Transition(duration: s(3), colour: "#FFFFFF")
+        seq.addTransition(there, at: b, .start)
+        for (clip, time) in [(a, s(8)), (b, s(11))] {
+            let dropped = seq.droppedTransition(wipe, on: clip, at: time)?.transition
+            #expect(dropped?.id == there.id && dropped?.duration == s(3) && dropped?.colour == "#FFFFFF" && dropped?.kind == .wipe)
+        }
+        // The clips' other edges are still free.
+        #expect(seq.droppedTransition(wipe, on: b, at: s(15))?.transition == wipe)
+        seq.videoTracks[0].isLocked = true
+        #expect(seq.droppedTransition(wipe, on: a, at: s(2)) == nil)
+    }
+
     @Test func transitionsSurviveSavingAndSplitting() throws {
         var (seq, a, b, _, _) = sequence()
         seq.addTransition(Transition(kind: .wipe, direction: .up), at: b, .start)

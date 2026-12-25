@@ -67,6 +67,13 @@ final class EditorModel {
         didSet { UserDefaults.standard.set(libraryShowsList, forKey: "libraryShowsList") }
     }
 
+    /// The library's two sections, and the ones that are folded: none to
+    /// start with, and remembered (the user, 25 December 2026).
+    enum LibraryFold: String { case media, transitions }
+    var libraryFolds = Set((UserDefaults.standard.stringArray(forKey: "libraryFolds") ?? []).compactMap(LibraryFold.init)) {
+        didSet { UserDefaults.standard.set(libraryFolds.map(\.rawValue), forKey: "libraryFolds") }
+    }
+
     /// The inspector's sections that fold, and the ones that are open. All
     /// are closed as a project opens (the user, 23 December 2026).
     enum Fold {
@@ -1173,6 +1180,18 @@ final class EditorModel {
         guard !added.isEmpty else { return }
         change(.addTransitions(added))
         if added.count == 1 { selectedTransition = added[0].transition.id }
+    }
+
+    /// A transition from the library dropped on a clip, worked out by
+    /// `EditSequence.droppedTransition`, and selected.
+    func drop(_ transition: Transition, on clip: UUID, _ edge: ClipEdge) {
+        if sequence.placedTransition(transition.id) != nil {
+            change(.updateTransition(transition))
+        } else {
+            change(.addTransitions([TransitionPlacement(transition, clip: clip, edge: edge)]))
+        }
+        if sequence.placedTransition(transition.id) != nil { selectedTransition = transition.id }
+        focus = .timeline
     }
 
     /// The picture clip edge nearest the playhead on an unlocked track, a

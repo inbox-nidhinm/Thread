@@ -111,6 +111,20 @@ extension EditSequence {
         videoTracks.lazy.flatMap(\.placedTransitions).first { $0.transition.id == id }
     }
 
+    /// What `new` becomes dropped on a picture clip at `time`, and the edge
+    /// it goes to: the nearer one. Where that edge or its cut has a
+    /// transition already, that one changes its kind and keeps the rest.
+    /// Nil on a locked track.
+    public func droppedTransition(_ new: Transition, on id: UUID, at time: Rational) -> (transition: Transition, edge: ClipEdge)? {
+        guard let p = place(of: id), p.kind == .video, !videoTracks[p.track].isLocked else { return nil }
+        let clip = videoTracks[p.track].clips[p.index]
+        let edge: ClipEdge = time - clip.start < clip.end - time ? .start : .end
+        let there = videoTracks[p.track].placedTransitions.first { (edge == .start ? $0.incoming : $0.outgoing)?.id == id }
+        guard var changed = there?.transition else { return (new, edge) }
+        changed.kind = new.kind
+        return (changed, edge)
+    }
+
     /// Puts `transition` at an edge of a clip: at its start, or at its end.
     /// An end touching a clip after it puts it at that clip's start, as the
     /// cut's. One already there is replaced.

@@ -74,6 +74,7 @@ extension EditorModel {
                 showLibrary = true
                 focus = .library
                 selectedMedia = [id]
+                libraryFolds.remove(.media)
                 revealedMedia = id
             })
         }

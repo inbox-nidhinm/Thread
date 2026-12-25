@@ -112,6 +112,9 @@ final class TimelineNSView: NSView {
     private var hoveredTransition: UUID?
     /// What a drop from the media library would place, drawn as clips.
     private var dropPreview: EditSequence? { didSet { showDraft() } }
+    /// The transition being dragged in from the library: one for the whole
+    /// drag, so its preview is the same wherever the pointer rests.
+    private var incoming: ThreadModel.Transition?
 
     init(editor: EditorModel, menus: MenuHost) {
         self.editor = editor
@@ -1897,6 +1900,22 @@ final class TimelineNSView: NSView {
         info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
+    /// A transition from the library.
+    private func droppedKind(_ info: NSDraggingInfo) -> ThreadModel.Transition.Kind? {
+        info.draggingPasteboard.string(forType: .string).flatMap(TransitionDrag.kind)
+    }
+
+    /// The picture clip a dragged transition is over, what it would become
+    /// there and at which edge.
+    private func transitionTarget(_ info: NSDraggingInfo, _ kind: ThreadModel.Transition.Kind) -> (UUID, ThreadModel.Transition, ClipEdge)? {
+        let p = convert(info.draggingLocation, from: nil)
+        let new = incoming?.kind == kind ? incoming! : ThreadModel.Transition(kind: kind)
+        incoming = new
+        guard p.y >= Theme.ruler, let (clip, row) = clip(at: p), row.kind == .video,
+              let (transition, edge) = editor.sequence.droppedTransition(new, on: clip.id, at: time(atX: p.x)) else { return nil }
+        return (clip.id, transition, edge)
+    }
+
     /// Where a drop would go: the time under the pointer and the tracks.
     /// Held past the last track of a kind it brings, it gets a new one.
     private func dropTarget(_ info: NSDraggingInfo, picture: Bool, sound: Bool) -> (Rational, Int, Int) {
@@ -1919,6 +1938,17 @@ final class TimelineNSView: NSView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let kind = droppedKind(sender) {
+            defer { needsDisplay = true }
+            guard let (clip, transition, edge) = transitionTarget(sender, kind) else {
+                dropPreview = nil
+                return []
+            }
+            var s = editor.sequence
+            s.addTransition(transition, at: clip, edge)
+            dropPreview = s
+            return .copy
+        }
         if let ids = droppedMedia(sender) {
             let has = brings(ids)
             let (at, v, a) = dropTarget(sender, picture: has.picture, sound: has.sound)
@@ -1955,6 +1985,7 @@ final class TimelineNSView: NSView {
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         dropPreview = nil
+        incoming = nil
         endNewTracks()
         needsDisplay = true
     }
@@ -1962,8 +1993,15 @@ final class TimelineNSView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer {
             dropPreview = nil
+            incoming = nil
             endNewTracks()
             needsDisplay = true
+        }
+        if let kind = droppedKind(sender) {
+            guard let (clip, transition, edge) = transitionTarget(sender, kind) else { return false }
+            editor.drop(transition, on: clip, edge)
+            window?.makeFirstResponder(self)
+            return true
         }
         let has = droppedMedia(sender).map(brings) ?? (true, true)
         let (at, v, a) = dropTarget(sender, picture: has.0, sound: has.1)
