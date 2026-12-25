@@ -432,16 +432,36 @@ final class TimelineNSView: NSView {
         return (clip, row)
     }
 
-    /// Where a transition is drawn in its row: across its time, as high as
-    /// the clips (Weave DS, Weave / Transition 245:98).
+    /// Where a transition is drawn in its row: across its time, at the clips'
+    /// top and as high as a collapsed clip (Weave DS, transition chips
+    /// 308:25967). The clips under it still show, and answer, below it.
     func rect(of placed: PlacedTransition, in row: Row) -> NSRect {
         let left = x(placed.range.lowerBound), right = x(placed.range.upperBound)
-        if row.rect.height == Theme.collapsedTrack {
-            return NSRect(x: left, y: row.rect.midY - Theme.collapsedClip / 2, width: max(right - left, 1),
-                          height: Theme.collapsedClip)
+        let top = row.rect.height == Theme.collapsedTrack ? row.rect.midY - Theme.collapsedClip / 2 : row.rect.minY + Theme.space2
+        return NSRect(x: left, y: top, width: max(right - left, 1), height: Theme.collapsedClip)
+    }
+
+    /// How far transitions lie over a clip: from its start to `start`, and
+    /// from `end` to its end.
+    private struct Covered {
+        var start: Rational?
+        var end: Rational?
+    }
+
+    private func covered(on track: Track) -> [UUID: Covered] {
+        var found: [UUID: Covered] = [:]
+        for placed in track.placedTransitions {
+            if let clip = placed.outgoing { found[clip.id, default: Covered()].end = placed.range.lowerBound }
+            if let clip = placed.incoming { found[clip.id, default: Covered()].start = placed.range.upperBound }
         }
-        return NSRect(x: left, y: row.rect.minY + Theme.space2, width: max(right - left, 1),
-                      height: row.rect.height - Theme.space2 * 2)
+        return found
+    }
+
+    /// The part of a clip's box no transition lies over, where its name and
+    /// marks go.
+    private func open(_ r: NSRect, _ covered: Covered?) -> NSRect {
+        let left = covered?.start.map(x) ?? r.minX, right = covered?.end.map(x) ?? r.maxX
+        return NSRect(x: left, y: r.minY, width: max(right - left, 0), height: r.height)
     }
 
     /// The transition under a point, on an unlocked picture track, and
@@ -593,13 +613,7 @@ final class TimelineNSView: NSView {
         let hidden = sequence.hiddenUnderGraphics(editor.footage)
         for row in rows where row.rect.maxY > Theme.ruler && row.rect.minY < bounds.maxY {
             let track = sequence.tracks(row.kind)[row.index]
-            look.covered = [:]
-            if row.kind == .video {
-                for placed in track.placedTransitions {
-                    guard let under = placed.outgoing, placed.range.lowerBound > under.start else { continue }
-                    look.covered[under.id] = placed.range.lowerBound
-                }
-            }
+            look.covered = row.kind == .video ? covered(on: track) : [:]
             for clip in track.clips where clip.end.seconds > visibleStart && clip.start.seconds < visibleEnd {
                 func draw(hidden: Bool) {
                     drawClip(clip, in: row, track: track, hidden: hidden, lit: lit[clip.id] ?? [], look: look, context: context)
@@ -829,8 +843,8 @@ final class TimelineNSView: NSView {
         var files: [UUID: (asset: MediaAsset?, url: URL?)] = [:]
         /// The clips showing their trim handles.
         let hovered: Set<UUID>
-        /// Where a transition begins to cover a clip's end, on this track.
-        var covered: [UUID: Rational] = [:]
+        /// What transitions lie over, on this track.
+        var covered: [UUID: Covered] = [:]
 
         init(hovered: Set<UUID>) { self.hovered = hovered }
     }
@@ -862,7 +876,7 @@ final class TimelineNSView: NSView {
         if track.isCollapsed || missing || clip.text != nil {
             // A collapsed track's clips are strips carrying their names; a
             // missing file has nothing else to show, nor has a text.
-            drawName(clip, asset: asset, in: r, missing: missing)
+            drawName(clip, asset: asset, in: open(r, look.covered[clip.id]), missing: missing)
         } else if let asset, let url {
             switch row.kind {
             case .video: drawFilmstrip(clip, url: url, kind: asset.kind, in: r, context: context)
@@ -888,8 +902,7 @@ final class TimelineNSView: NSView {
             context.restoreGState()
         }
         if !missing {
-            // Clear of a transition lying over the clip's end.
-            drawMarks(clip, kind: row.kind, in: r, end: look.covered[clip.id].map(x) ?? r.maxX)
+            drawMarks(clip, kind: row.kind, in: open(r, look.covered[clip.id]))
         }
         // Selected: a line drawn inside the clip; otherwise its edge.
         let width = selected ? Theme.line : Theme.hairline
@@ -901,10 +914,10 @@ final class TimelineNSView: NSView {
         context.restoreGState()
     }
 
-    /// A transition (Weave DS, Weave / Transition 245:98): a dark bar
-    /// with a cross, both diagonals between clips, one on a fade. Under the
-    /// pointer, its name and pale purple handles on the ends that drag; selected,
-    /// a purple line inside.
+    /// A transition (Weave DS, transition chips 308:25967): a blue pill as
+    /// long as it plays, with its icon where there is room. Under the pointer,
+    /// its name and pale purple handles on the ends that drag; selected, a
+    /// purple line inside.
     private func drawTransition(_ placed: PlacedTransition, in row: Row, dimmed: Bool, context: CGContext) {
         let r = rect(of: placed, in: row)
         let id = placed.transition.id
@@ -913,25 +926,13 @@ final class TimelineNSView: NSView {
         let hovered = (hoveredTransition == id || dragging) && drag.map { _ in dragging } ?? true
         let between = placed.outgoing != nil && placed.incoming != nil
         let fadeIn = !between && placed.incoming != nil
+        let radius = min(r.width, r.height) / 2
         context.saveGState()
         if dimmed { context.setAlpha(Theme.disabledOpacity) }
-        let shape = NSBezierPath(roundedRect: r, xRadius: Theme.radiusClip, yRadius: Theme.radiusClip)
         context.saveGState()
-        shape.addClip()
+        NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).addClip()
         color(Theme.fillTransition).setFill()
         r.fill()
-        let cross = NSBezierPath()
-        if between || fadeIn {
-            cross.move(to: NSPoint(x: r.minX, y: r.maxY))
-            cross.line(to: NSPoint(x: r.maxX, y: r.minY))
-        }
-        if between || !fadeIn {
-            cross.move(to: NSPoint(x: r.minX, y: r.minY))
-            cross.line(to: NSPoint(x: r.maxX, y: r.maxY))
-        }
-        cross.lineWidth = Theme.transitionCross
-        color(Theme.inkOnClip).withAlphaComponent(Theme.transitionCrossOpacity).setStroke()
-        cross.stroke()
         if hovered {
             // The ends that drag: both between clips, the inner one on a fade.
             color(Theme.fillClipHandle).setFill()
@@ -940,23 +941,34 @@ final class TimelineNSView: NSView {
             if between || fadeIn { NSRect(x: r.maxX - w, y: r.minY, width: w, height: r.height).fill() }
         }
         context.restoreGState()
-        let inset = selected ? Theme.line : Theme.hairline
-        let outline = NSBezierPath(roundedRect: r.insetBy(dx: inset / 2, dy: inset / 2), xRadius: Theme.radiusClip, yRadius: Theme.radiusClip)
-        outline.lineWidth = inset
-        color(selected ? Theme.borderClipSelected : Theme.borderClipEdge).setStroke()
+        let line = selected ? Theme.line : Theme.transitionLine
+        let outline = NSBezierPath(roundedRect: r.insetBy(dx: min(line, r.width) / 2, dy: line / 2),
+                                   xRadius: max(radius - line / 2, 0), yRadius: max(radius - line / 2, 0))
+        outline.lineWidth = line
+        color(selected ? Theme.borderClipSelected : Theme.edge).setStroke()
         outline.stroke()
-        // Its name, 4 from the top: centred between clips, from the clip's
-        // edge on a fade. Hidden while its length is dragged.
+        // 9 from the start, or in the middle of a pill too short for that,
+        // clear of its handles.
+        let icon = Theme.transitionIcon, inset = Theme.transitionIconInset
+        if r.width >= icon + Theme.clipHandle * 2 {
+            drawIcon(.transition, in: NSRect(x: min(r.minX + inset, r.midX - icon / 2), y: r.midY - icon / 2, width: icon, height: icon),
+                     color: Theme.inkOnClip)
+        }
+        // Its name, beside the icon where the pill is long enough and else
+        // in a tag after it. Hidden while its length is dragged.
         if hovered && !dragging {
             let attributes: [NSAttributedString.Key: Any] = [.font: TimelineType.clipName, .foregroundColor: color(Theme.inkOnClip)]
             let name = placed.transition.kind.title as NSString
             let size = name.size(withAttributes: attributes)
-            let width = size.width + Theme.space6 * 2
-            let left = between ? r.midX - width / 2 : fadeIn ? r.minX : r.maxX - width
-            let tag = NSRect(x: left, y: r.minY + Theme.clipTagTop, width: width, height: Theme.badgeHeight)
-            color(Theme.fillTransition).setFill()
-            NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
-            name.draw(at: NSPoint(x: tag.minX + Theme.space6, y: tag.midY - size.height / 2), withAttributes: attributes)
+            var left = r.minX + inset + icon + Theme.space4
+            if left + size.width + inset > r.maxX {
+                let tag = NSRect(x: r.maxX + Theme.space4, y: r.midY - Theme.badgeHeight / 2, width: size.width + Theme.space6 * 2,
+                                 height: Theme.badgeHeight)
+                color(Theme.fillTransition).setFill()
+                NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
+                left = tag.minX + Theme.space6
+            }
+            name.draw(at: NSPoint(x: left, y: r.midY - size.height / 2), withAttributes: attributes)
         }
         context.restoreGState()
     }
@@ -965,7 +977,7 @@ final class TimelineNSView: NSView {
     /// Weave / Clip marks 245:23): its speed when not 100%, a reverse mark,
     /// a freeze mark. Left out when the clip is too short to hold it beside
     /// its name.
-    private func drawMarks(_ clip: Clip, kind: TrackKind, in r: NSRect, end: CGFloat) {
+    private func drawMarks(_ clip: Clip, kind: TrackKind, in r: NSRect) {
         let speed: String? = clip.isFreeze || clip.speed == Rational(1) ? nil : Self.percent(clip.speed)
         var icons: [Icon] = []
         if clip.isReversed && !clip.isFreeze { icons.append(.reverse) }
@@ -975,8 +987,8 @@ final class TimelineNSView: NSView {
         let words = speed.map { ($0 as NSString, ($0 as NSString).size(withAttributes: attributes)) }
         var width = Theme.space6 * 2 + (words?.1.width ?? 0) + CGFloat(icons.count) * Theme.clipMarkIcon
         width += Theme.space3 * CGFloat(max(icons.count + (words == nil ? 0 : 1) - 1, 0))
-        guard end - r.minX >= width + Theme.clipTagInset * 2 + Theme.space20 else { return }
-        let right = min(end, bounds.maxX) - Theme.clipTagInset
+        guard r.width >= width + Theme.clipTagInset * 2 + Theme.space20 else { return }
+        let right = min(r.maxX, bounds.maxX) - Theme.clipTagInset
         guard right - width > max(r.minX, clipsLeft) else { return }
         let tag = NSRect(x: right - width, y: r.minY + Theme.clipTagTop, width: width, height: Theme.badgeHeight)
         color(kind == .video ? Theme.fillClipVideo : Theme.fillClipAudio).setFill()
@@ -1062,15 +1074,15 @@ final class TimelineNSView: NSView {
             let clip = sequence.tracks(place.kind)[place.track].clips[place.index]
             // A text carries its name already.
             guard clip.text == nil else { continue }
-            let r = rect(of: clip, in: row)
+            let r = open(rect(of: clip, in: row), place.kind == .video ? covered(on: sequence.videoTracks[place.track])[id] : nil)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: TimelineType.clipName,
                 .foregroundColor: color(Theme.inkOnClip),
             ]
             let name = (editor.asset(clip.mediaID)?.name ?? "") as NSString
             let size = name.size(withAttributes: attributes)
-            // 10 from the clip's start, clear of the trim handle; cut off at
-            // the clip's end.
+            // 10 from the clip's start, clear of the trim handle, or from a
+            // transition over it; cut off at the clip's end.
             let left = max(r.minX, clipsLeft) + Theme.clipTagInset
             let width = min(size.width + Theme.space6 * 2, max(r.maxX - left, 0))
             guard width > Theme.space20 else { continue }

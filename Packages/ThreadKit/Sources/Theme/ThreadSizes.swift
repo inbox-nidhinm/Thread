@@ -62,12 +62,14 @@ extension Theme {
     /// A selected clip's line: deep in light, where the handles' pale purple
     /// was lost against the lane, and pale in dark.
     public static let borderClipSelected = pair("#8d53d3", "#decbfe")
-    /// fill/transition (page "Transitions and speed", approved 22 December
-    /// 2026): a transition's bar and its name tag.
-    public static let fillTransition = pair("#3B3B3B", "#4D4D4D")
-    /// The cross on a transition's bar: its line, and how strong.
-    public static let transitionCross: CGFloat = 1
-    public static let transitionCrossOpacity: CGFloat = 0.5
+    /// A transition's pill and its name tag, from the user's drawing
+    /// (Weave DS, transition chips 308:25967, 25 December 2026): fill/info,
+    /// `edge` for its line, as high as a collapsed clip. Its icon is Weave
+    /// DS's XS, 9 from the pill's start.
+    public static let fillTransition = pair("#3F86BD", "#2F6790")
+    public static let transitionLine: CGFloat = 1
+    public static let transitionIcon: CGFloat = 12
+    public static let transitionIconInset: CGFloat = 9
     /// A clip mark's icon (reverse, freeze).
     public static let clipMarkIcon: CGFloat = 10
     /// Weave / Swatch: a colour field's square, and its corners.

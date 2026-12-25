@@ -9,6 +9,7 @@ Icons Thread needed that Weave DS does not have yet, taken from Hugeicons' free 
 | reverse | `Timeline/reverse.svg` | ArrowTurnBackwardIcon | A reversed clip's mark (Weave DS Icon / reverse 245:6) |
 | appearance | `Commands/appearance.svg` | DarkModeIcon | Toggle app appearance in search |
 | exitFullScreen | `Commands/exit-full-screen.svg` | ArrowShrink02Icon | Leaving the full-screen preview (Weave DS Icon / exit-full-screen 273:22) |
+| transition | `Timeline/transition.svg` | KeyframesMultipleIcon | A transition's pill, from the user's drawing (Weave DS transition chips 308:25967) |
 | freeze | `Timeline/freeze.svg` | SnowflakeIcon | A freeze frame's mark (Weave DS Icon / freeze 245:8) |
 
 ## Pointers
