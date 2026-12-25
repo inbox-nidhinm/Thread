@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 83
+    static let pushes = 84
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -43,6 +43,7 @@ enum VersionHistory {
     static let builds: [Build] = [
         .init(date: "23 December 2026", title: "Stitching and AI apps", features: [
             "Transitions have a place of their own under the media. Drag one onto a clip and it goes to the nearer end, or onto the cut there, and shows before you let go. Dropped where there is a transition already, it changes that one's kind and keeps its length. Media and Transitions both fold: click the name.",
+            "Import Media is on the media's right-click menu, on a file or beside one, in place of the button under them. Command-I still does it.",
             "Text, with the Text tool (T). Click the picture and type: the text is a clip on a track above, to move, trim, cut and fade like any other. The inspector has its font, weight, size, alignment and colour. Double-click a text, or press Return with it selected, to type into it again.",
             "Stitching: Thread and Twine work on one video together. Choose Stitch in Twine on a clip's right-click menu or in the Clip menu, and Twine opens a see-through project of the clip's size and length with the footage in it as a guide. What you make there shows on the track above the clip, and the clip stays as it is.",
             "Changes made in Twine show in Thread as they are saved, about a second after you make them. Open in Twine, on a Twine clip or in the media library, takes you back to one.",
@@ -80,7 +81,7 @@ enum VersionHistory {
             "Clips show filmstrips and waveforms, with their names under the pointer.",
             "Tracks collapse to a thin strip, one with a double click on its header, or all from the header's menu.",
             "Drag a clip above the top video track, or a sound below the last audio track, and hold for half a second: a new track is made for it. Tracks above the first two go when nothing is left on them.",
-            "The media library, as tiles or a list with each file's picture. The pointer across a video's thumbnail scrubs it.",
+            "The media library, as tiles with each file's picture. The pointer across a video's thumbnail scrubs it.",
             "The project's name and its folder stand over the media library. A click on the name renames the project.",
             "A viewer that keeps frames in memory, so scrubbing backwards is as quick as forwards, and shows HDR. It shows the frame under the Blade's line, and a clip being moved as it reaches the playhead.",
             "J, K and L play backwards, stop and play forwards, faster with each press. With K held, J and L step a frame.",

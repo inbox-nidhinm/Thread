@@ -62,11 +62,6 @@ final class EditorModel {
 
     func saveTimelineHeight() { UserDefaults.standard.set(timelineHeight, forKey: "timelineHeight") }
 
-    /// The media library shows tiles, or a list.
-    var libraryShowsList = UserDefaults.standard.bool(forKey: "libraryShowsList") {
-        didSet { UserDefaults.standard.set(libraryShowsList, forKey: "libraryShowsList") }
-    }
-
     /// The library's two sections, and the ones that are folded: none to
     /// start with, and remembered (the user, 25 December 2026).
     enum LibraryFold: String { case media, transitions }

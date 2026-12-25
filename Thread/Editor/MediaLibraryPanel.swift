@@ -2,10 +2,10 @@ import SwiftUI
 import Theme
 import ThreadModel
 
-/// The left panel: every file in the project, as tiles or a list, to drag
-/// onto the timeline, and under them the transitions, to drag onto a clip.
-/// Each folds. Import, at the files' foot, brings more in; files dropped here
-/// from the Finder come in too.
+/// The left panel: every file in the project, as tiles to drag onto the
+/// timeline, and under them the transitions, to drag onto a clip. Each folds.
+/// Import, on the media's right-click menu, brings more in; files dropped
+/// here from the Finder come in too.
 struct MediaLibraryPanel: View {
     @Bindable var editor: EditorModel
     /// The file under the pointer: one for the whole library, so no two are
@@ -22,21 +22,24 @@ struct MediaLibraryPanel: View {
             } else if editor.project.media.isEmpty {
                 empty
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        if editor.libraryShowsList { list } else { tiles }
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { editor.selectedMedia = [] }
-                    .onChange(of: editor.revealedMedia, initial: true) { _, id in
-                        guard let id else { return }
-                        proxy.scrollTo(id)
-                        editor.revealedMedia = nil
+                GeometryReader { room in
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            tiles
+                                // All the room there is, so a right-click
+                                // anywhere off a tile opens the menu.
+                                .frame(minHeight: room.size.height, alignment: .top)
+                                .rightClickMenu(behind: true) { [importEntry(editor)] }
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { editor.selectedMedia = [] }
+                        .onChange(of: editor.revealedMedia, initial: true) { _, id in
+                            guard let id else { return }
+                            proxy.scrollTo(id)
+                            editor.revealedMedia = nil
+                        }
                     }
                 }
-                // An empty library has the button in its middle.
-                PanelDivider()
-                importButton
             }
             PanelDivider()
             SectionHeader(title: "Transitions", isOpen: !editor.libraryFolds.contains(.transitions)) {
@@ -73,28 +76,8 @@ struct MediaLibraryPanel: View {
         let isOpen = !editor.libraryFolds.contains(.media)
         return SectionHeader(title: "Media", isOpen: isOpen) { editor.libraryFolds.formSymmetricDifference([.media]) }
             .accessibilityValue(isOpen ? "Open" : "Closed")
-            .overlay(alignment: .trailing) {
-                // Clear of the chevron.
-                if isOpen { viewSwitch.padding(.trailing, Theme.panelPad + Theme.iconRow + Theme.space8) }
-            }
             .frame(height: Theme.barRow)
-    }
-
-    private var viewSwitch: some View {
-        SegmentRow(selection: editor.libraryShowsList, options: [false, true],
-                   title: { $0 ? "List view" : "Tile view" }, icon: { $0 ? .textAlignLeft : .group },
-                   height: Theme.mediaViewTab, iconSize: Theme.mediaViewIcon) {
-            editor.libraryShowsList = $0
-        }
-        .frame(width: Theme.mediaViewTab * 2)
-    }
-
-    private var importButton: some View {
-        PillButton(title: "Import media", icon: .fileImport, kind: .outline, wide: true, disabled: editor.work != nil, small: true) {
-            editor.chooseFilesToImport()
-        }
-        .tip("Import Media (⌘I)")
-        .padding(Theme.panelPad)
+            .rightClickMenu { [importEntry(editor)] }
     }
 
     private var empty: some View {
@@ -106,6 +89,7 @@ struct MediaLibraryPanel: View {
                 .tip("Import Media (⌘I)")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .rightClickMenu { [importEntry(editor)] }
     }
 
     // MARK: Tiles
@@ -118,17 +102,6 @@ struct MediaLibraryPanel: View {
         }
         // The header above has room of its own under its words.
         .padding([.horizontal, .bottom], Theme.panelPad)
-    }
-
-    // MARK: List
-
-    private var list: some View {
-        LazyVStack(spacing: Theme.space4) {
-            ForEach(editor.project.media) { asset in
-                MediaRow(asset: asset, editor: editor, hovered: $hovered)
-            }
-        }
-        .padding([.horizontal, .bottom], Theme.space8)
     }
 
     /// How many files cannot be found, and the way to find them.
@@ -199,6 +172,14 @@ private func dragItem(_ asset: MediaAsset, in editor: EditorModel) -> NSItemProv
     return NSItemProvider(object: MediaDrag.text(ids) as NSString)
 }
 
+/// Import, on every right-click menu of the media.
+@MainActor
+private func importEntry(_ editor: EditorModel) -> MenuEntry {
+    .item("Import Media\u{2026}", disabled: editor.work != nil || editor.versions != nil, shortcut: "⌘I") {
+        editor.chooseFilesToImport()
+    }
+}
+
 @MainActor
 private func menu(for asset: MediaAsset, in editor: EditorModel) -> [MenuEntry] {
     let ids = editor.selectedMedia.contains(asset.id) ? editor.selectedMedia : [asset.id]
@@ -210,12 +191,14 @@ private func menu(for asset: MediaAsset, in editor: EditorModel) -> [MenuEntry] 
             ? .item("Locate\u{2026}", disabled: editor.work != nil) { editor.locate(asset.id) }
             : .item("Show in Finder", disabled: ids.allSatisfy { editor.missing.contains($0) }) { editor.showInFinder(ids) },
         .separator,
+        importEntry(editor),
+        .separator,
         .item("Remove from Project", danger: true) { editor.removeMediaAsking(ids) },
     ]
 }
 
-/// What a file answers to, as a tile or a row: a click to pick it, the
-/// pointer, a drag to the timeline and its menu.
+/// What a file answers to: a click to pick it, the pointer, a drag to the
+/// timeline and its menu.
 private struct MediaActions: ViewModifier {
     let asset: MediaAsset
     let editor: EditorModel
@@ -248,27 +231,6 @@ private struct MediaTile: View {
             MediaCaption(asset: asset, missing: editor.missing.contains(asset.id))
                 .padding(.horizontal, Theme.space2)
                 .padding(.bottom, Theme.space2)
-        }
-        .padding(Theme.space4)
-        .background(selected ? Theme.fillAccentHighlight : hovered == asset.id ? Theme.fillHighlight : .clear,
-                    in: RoundedRectangle(cornerRadius: Theme.radiusTile))
-        .modifier(MediaActions(asset: asset, editor: editor, hovered: $hovered))
-    }
-}
-
-/// A file as a row of the list: a small picture, then its name over its
-/// length (the user, 22 December 2026).
-private struct MediaRow: View {
-    let asset: MediaAsset
-    let editor: EditorModel
-    @Binding var hovered: UUID?
-
-    var body: some View {
-        let selected = editor.selectedMedia.contains(asset.id)
-        HStack(spacing: Theme.space8) {
-            MediaPicture(asset: asset, editor: editor)
-                .frame(width: Theme.mediaRowPicture)
-            MediaCaption(asset: asset, missing: editor.missing.contains(asset.id))
         }
         .padding(Theme.space4)
         .background(selected ? Theme.fillAccentHighlight : hovered == asset.id ? Theme.fillHighlight : .clear,

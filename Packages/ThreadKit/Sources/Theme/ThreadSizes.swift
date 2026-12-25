@@ -116,15 +116,9 @@ extension Theme {
     public static let libraryWidth: CGFloat = panelWidth
     public static let mediaTileAspect: CGFloat = 16 / 9
     /// A tile's ground, and its picture 4 inside it, so the two corners
-    /// follow each other; a row of the list has the same pair.
+    /// follow each other.
     public static let radiusTile: CGFloat = 8
     public static let radiusTilePicture: CGFloat = 4
-    /// A picture in the list, 16 to 9.
-    public static let mediaRowPicture: CGFloat = 56
-    /// The Tiles and List switch, at Weave DS's XS button size: 24 high,
-    /// each side as wide as it is high, icons 12.
-    public static let mediaViewTab: CGFloat = 24
-    public static let mediaViewIcon: CGFloat = 12
 
     /// Weave DS's S button (size/button-s): 28 high, its icon 14, standing
     /// 7 in and 5 from the words, which stand 12 in from an end.

@@ -611,17 +611,26 @@ struct MenuField: View {
 
 extension View {
     /// Opens the app's menu at the pointer on a right-click or control-click.
-    func rightClickMenu(_ entries: @escaping () -> [MenuEntry]) -> some View {
-        modifier(RightClickMenu(entries: entries))
+    /// `behind` leaves what is inside its own menus: this one is for the room
+    /// around them.
+    func rightClickMenu(behind: Bool = false, _ entries: @escaping () -> [MenuEntry]) -> some View {
+        modifier(RightClickMenu(behind: behind, entries: entries))
     }
 }
 
 private struct RightClickMenu: ViewModifier {
+    let behind: Bool
     let entries: () -> [MenuEntry]
     @Environment(MenuHost.self) private var menus
 
     func body(content: Content) -> some View {
-        content.overlay(RightClickCatcher { point in menus.show(entries(), at: point) })
+        content
+            .background { if behind { catcher } }
+            .overlay { if !behind { catcher } }
+    }
+
+    private var catcher: some View {
+        RightClickCatcher { point in menus.show(entries(), at: point) }
     }
 }
 
