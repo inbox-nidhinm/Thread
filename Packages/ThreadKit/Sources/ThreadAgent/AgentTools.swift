@@ -15,7 +15,7 @@ public enum AgentCatalog {
     after an insert, ripple or range removal move too. Tools act on the project showing; with several open, pass project \
     (its name). Change only what was asked.
 
-    Comments are notes people leave on a frame of the sequence, often what to change there. To act on them: get_project \
+    Comments are notes people leave on a frame of the sequence, or over a stretch of it (time to end), often what to change there. To act on them: get_project \
     lists them, and render_frame with comments shows where each points and any line drawn with it. They and markers stay at \
     their times when clips move, so work from the last to the first. Resolve each one done with set_comments; leave open, \
     and tell the person about, any that is unclear or not done.
@@ -83,8 +83,8 @@ public enum AgentCatalog {
                                          ["clip_id", "edge"])), "project": project], ["transitions"]),
         edit("set_markers", "Adds markers (without id) or changes them (with id).",
              ["markers": list(object(["id": string(), "time": seconds, "name": string()])), "project": project], ["markers"]),
-        edit("set_comments", "Leaves comments on the picture (without id) or changes them (with id): their words, or resolved. time is the playhead and x, y the middle if left out.",
-             ["comments": list(object(["id": string(), "text": string(), "resolved": boolean(), "time": seconds, "x": number(), "y": number()])),
+        edit("set_comments", "Leaves comments on the picture (without id) or changes them (with id): their words, or resolved. time is the playhead and x, y the middle if left out; end makes a new one cover a stretch.",
+             ["comments": list(object(["id": string(), "text": string(), "resolved": boolean(), "time": seconds, "end": seconds, "x": number(), "y": number()])),
               "project": project], ["comments"]),
         edit("set_tracks", "Changes tracks' switches. A track past the last is added.",
              ["tracks": list(object(["track": string("Such as A1"), "muted": boolean(), "solo": boolean(), "hidden": boolean(), "locked": boolean()], ["track"])),

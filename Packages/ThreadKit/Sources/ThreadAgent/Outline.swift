@@ -64,7 +64,7 @@ struct Outline {
             members.append(.init("left_out", .string("\(left) more clips. Ask again with from \(Self.seconds(resume).text), or for fewer tracks.")))
         }
         if !sequence.markers.isEmpty { members.append(.init("markers", markers(sequence.markers))) }
-        let comments = sequence.commentsNewestFirst.filter { comment in (from.map { comment.time >= $0 } ?? true) && (to.map { comment.time < $0 } ?? true) }
+        let comments = sequence.commentsNewestFirst.filter { comment in (from.map { comment.time >= $0 || comment.end > $0 } ?? true) && (to.map { comment.time < $0 } ?? true) }
         if !comments.isEmpty { members.append(.init("comments", self.comments(comments))) }
         return .object(members)
     }
@@ -77,6 +77,7 @@ struct Outline {
         return .array(comments.map { comment in
             var m: [Member] = [.init("id", ids.short(comment.id)), .init("time", Self.seconds(comment.time)), .init("text", .string(comment.text)),
                                .init("x", pixels(comment.point.x, width)), .init("y", pixels(comment.point.y, height))]
+            if comment.hasLength { m.insert(.init("end", Self.seconds(comment.end)), at: 2) }
             let xs = comment.stroke.map(\.x), ys = comment.stroke.map(\.y)
             if let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() {
                 m.append(.init("drawn", ["left": pixels(left, width), "top": pixels(top, height), "right": pixels(right, width), "bottom": pixels(bottom, height)]))

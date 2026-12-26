@@ -32,6 +32,9 @@ final class TimelineNSView: NSView {
         /// `grip`: how far the playhead is from the pointer that took hold
         /// of its pill, so it does not jump.
         case scrub(grip: CGFloat)
+        /// A stretch of the ruler being dragged out for a comment, from the
+        /// time it was pressed at.
+        case comment(start: NSPoint, from: Rational)
         case move(grabbed: UUID, kind: TrackKind, track: Int, ids: Set<UUID>, start: NSPoint, startTime: Rational)
         /// `alone`: with Option, the clip without its linked clips (J and
         /// L cuts).
@@ -102,6 +105,11 @@ final class TimelineNSView: NSView {
     private var hoveredMarker: UUID?
     /// The frame whose comments' dot is under the pointer.
     private var hoveredDot: Rational?
+    /// The stretch being dragged out for a comment, once past a click.
+    private var commentStretch: Range<Rational>?
+    /// How far a press on the ruler may wander and still be a click, as over
+    /// the viewer.
+    private static let clickReach: CGFloat = 3
     /// A marker being dragged, and where it would land.
     private var markerPreview: (UUID, Rational)?
     /// How far the trim being dragged has moved its edge, held as it lands.
@@ -169,6 +177,7 @@ final class TimelineNSView: NSView {
             _ = editor.pointsPerSecond
             _ = editor.tool
             _ = editor.showsComments
+            _ = editor.commentDraft
             _ = editor.snapping
             _ = editor.previews.generation
             _ = editor.missing
@@ -809,9 +818,43 @@ final class TimelineNSView: NSView {
         }
     }
 
+    /// The stretches comments cover: the open ones while comments show, and
+    /// always the one being written or dragged out.
+    private var commentStretches: [Range<Rational>] {
+        var comments = editor.showsComments ? sequence.comments.filter { !$0.isResolved } : []
+        if let draft = editor.commentDraft { comments.append(draft) }
+        return comments.filter(\.hasLength).map { $0.time..<$0.end } + (commentStretch.map { [$0] } ?? [])
+    }
+
+    private func drawCommentStretches() {
+        color(Theme.commentBandColor).setFill()
+        let side = Theme.commentDot
+        for stretch in commentStretches {
+            // Its round start is behind its dot. Held near the view, as a
+            // long one zoomed in can be very wide.
+            let left = max(x(stretch.lowerBound) - side / 2, clipsLeft - side)
+            let right = min(max(x(stretch.upperBound), left + side), bounds.maxX + side)
+            guard right > left else { continue }
+            NSBezierPath(roundedRect: NSRect(x: left, y: Theme.ruler - Theme.commentDotRise - side / 2, width: right - left, height: side),
+                         xRadius: side / 2, yRadius: side / 2).fill()
+        }
+    }
+
+    /// The stretch from a press to a point, its ends on clips' edges and
+    /// markers when close, held inside the sequence.
+    private func stretch(from: Rational, to p: NSPoint) -> Range<Rational> {
+        func placed(_ time: Rational) -> Rational {
+            let near = snap([time], excluding: [], toPlayhead: false)?.at ?? time
+            return min(max(near, .zero), max(editor.sequenceEnd, .zero)).floored(to: rate)
+        }
+        let a = placed(from), b = placed(time(atX: p.x))
+        return min(a, b)..<max(a, b)
+    }
+
     private func drawCommentDots(context: CGContext) {
         context.saveGState()
         context.clip(to: NSRect(x: clipsLeft, y: 0, width: clipsWidth, height: Theme.ruler))
+        drawCommentStretches()
         color(Theme.commentDotColor).setFill()
         for dot in commentDots() {
             let side = dot.time == hoveredDot ? Theme.commentDotHover : Theme.commentDot
@@ -1363,7 +1406,15 @@ final class TimelineNSView: NSView {
             Cursors.hand.set()
             return
         }
-        Cursors.arrow.set()
+        (takesComment(at: p) ? Cursors.comment : Cursors.arrow).set()
+    }
+
+    /// The Comment tool on the ruler, off the pins and dots on it and the
+    /// playhead's pill (which still scrubs): a drag leaves a comment over
+    /// what it covers.
+    private func takesComment(at p: NSPoint) -> Bool {
+        editor.tool == .comment && editor.versions == nil && p.y < Theme.ruler && p.x >= clipsLeft
+            && marker(at: p) == nil && commentDot(at: p) == nil && playheadPill()?.contains(p) != true
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1392,6 +1443,15 @@ final class TimelineNSView: NSView {
             guard p.x >= clipsLeft else { return }
             editor.selectMarker(nil)
             if editor.isPlaying { editor.isPlaying = false }
+            if takesComment(at: p) {
+                // One being written is kept if it has words.
+                editor.finishCommentDraft()
+                editor.openComment = nil
+                editor.commentClosing = false
+                editor.setPlayhead(time(atX: p.x))
+                drag = .comment(start: p, from: time(atX: p.x))
+                return
+            }
             if let pill = playheadPill(), pill.contains(p) {
                 drag = .scrub(grip: x(editor.playhead) - p.x)
             } else {
@@ -1468,6 +1528,14 @@ final class TimelineNSView: NSView {
         case .scrub(let grip):
             editor.setPlayhead(time(atX: p.x + grip))
             Cursors.handGrabbed.set()
+        case .comment(let start, let from):
+            // The playhead goes along, so the viewer shows what is covered.
+            guard commentStretch != nil || abs(p.x - start.x) > Self.clickReach else { return }
+            let stretch = stretch(from: from, to: p)
+            commentStretch = stretch
+            editor.setPlayhead(p.x < start.x ? stretch.lowerBound : stretch.upperBound)
+            Cursors.comment.set()
+            needsDisplay = true
         case .move:
             dragClips(to: p, copying: event.modifierFlags.contains(.option))
         case .trim(let id, let edge, let start, let alone), .ripple(let id, let edge, let start, let alone):
@@ -1611,6 +1679,7 @@ final class TimelineNSView: NSView {
             markerPreview = nil
             trimDelta = nil
             transitionLength = nil
+            commentStretch = nil
             needsDisplay = true
         }
         guard let drag else { return }
@@ -1647,6 +1716,9 @@ final class TimelineNSView: NSView {
             if let preview, let placed = preview.placedTransition(transition.id), placed.transition.duration != transition.duration {
                 editor.updateTransition(placed.transition)
             }
+        case .comment:
+            guard let commentStretch, !commentStretch.isEmpty else { return }
+            editor.beginComment(over: commentStretch)
         case .scrub, .marquee:
             break
         }
@@ -1678,9 +1750,9 @@ final class TimelineNSView: NSView {
 
     /// The nearest snap within reach for any of `times`: how far to shift
     /// them, and where the line goes.
-    private func snap(_ times: [Rational], excluding: Set<UUID>, markersExcept: UUID? = nil) -> (shift: Rational, at: Rational)? {
+    private func snap(_ times: [Rational], excluding: Set<UUID>, markersExcept: UUID? = nil, toPlayhead: Bool = true) -> (shift: Rational, at: Rational)? {
         guard editor.snapping else { return nil }
-        var targets: [Rational] = [.zero, editor.playhead]
+        var targets: [Rational] = toPlayhead ? [.zero, editor.playhead] : [.zero]
         targets += editor.sequence.markers.filter { $0.id != markersExcept }.map(\.time)
         for clip in editor.sequence.allClips where !excluding.contains(clip.id) {
             targets.append(clip.start)

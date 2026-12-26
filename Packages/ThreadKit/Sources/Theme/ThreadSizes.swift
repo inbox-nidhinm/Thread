@@ -171,6 +171,9 @@ extension Theme {
     public static let commentPinDotStep: CGFloat = 7.8125
     /// How far past a pin's box a press still opens it.
     public static let commentPinReach: CGFloat = 2
+    /// How far beside another a pin put down for you goes, as a share of the
+    /// picture's width.
+    public static let commentPinBeside: Double = 0.06
     /// A comment's brush line, in screen points at any size of the viewer.
     public static let commentBrush: CGFloat = 4
     /// The card a pin opens.
@@ -182,6 +185,9 @@ extension Theme {
     public static let commentDotHover: CGFloat = 10
     public static let commentDotColor = pair("#915ad8", "#b482f8")
     public static let commentDotRise: CGFloat = 9
+    /// The stretch of a comment dragged out along the ruler: a band as tall
+    /// as its dot, which sits at its start, the dot's colour let through.
+    public static let commentBandColor = commentDotColor.opacity(0.4)
     /// A comment's pin growing into its card, and back.
     public static let commentGrowLength: Double = 0.3
     public static let commentGrow = Animation.timingCurve(0.5, 0, 0, 1, duration: commentGrowLength)

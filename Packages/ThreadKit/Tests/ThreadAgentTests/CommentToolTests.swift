@@ -67,6 +67,21 @@ struct CommentToolTests {
         #expect(b.editor.store.project == before)
     }
 
+    @Test func aCommentCanCoverAStretch() async throws {
+        let b = Bench()
+        _ = try await b.placed()
+        let made = try await b.call("set_comments", ["comments": [["text": "Drags", "time": 2, "end": 4], ["text": "Here", "time": 1, "end": 1]]])
+        let s = b.editor.sequence
+        #expect(s.comments[0].hasLength && s.comments[0].isAt(Rational(3), rate: s.format.frameRate) && !s.comments[1].hasLength)
+        let read = try #require(made["comments"]?.array)
+        // 23.976: whole seconds fall just off its frames.
+        #expect(abs((read.first { $0["text"] == "Drags" }?["end"]?.number ?? 0) - 4) < 0.05)
+        #expect(read.first { $0["text"] == "Here" }?["end"] == nil)
+        // Asked for a part it reaches into but does not start in.
+        #expect(try await b.call("get_project", ["from": 3, "to": 5])["comments"]?.array?.count == 1)
+        #expect(await b.refusal("set_comments", ["comments": [["text": "Back", "time": 3, "end": 2]]]) != nil)
+    }
+
     @Test func framesShowWhatWasDrawnOnlyWhenAsked() async throws {
         let b = Bench(), file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: file) }

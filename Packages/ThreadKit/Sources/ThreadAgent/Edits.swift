@@ -382,7 +382,11 @@ extension ThreadAgent {
                     let half = Double(size) / 2
                     return (try item.number(key, -half...half) ?? 0) / Double(size) + 0.5
                 }
-                let comment = Comment(text: words, time: min(time, last).floored(to: rate),
+                let start = min(time, last).floored(to: rate)
+                // Up to a frame long is a comment on that frame, as by hand.
+                let end = min(try item.time("end", rate) ?? start, sequence.duration)
+                guard try item.time("end", rate).map({ $0 >= time }) ?? true else { throw AgentError("end cannot be before time") }
+                let comment = Comment(text: words, time: start, duration: end - start > rate.frameDuration ? end - start : .zero,
                                       point: .init(try share("x", sequence.format.width), try share("y", sequence.format.height)), isResolved: resolved ?? false)
                 steps.apply(.sequence(id, .addComment(comment)))
                 touched.insert(comment.id)

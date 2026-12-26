@@ -76,6 +76,24 @@ import ThreadModel
         #expect(!comment.isAt(Rational(44) * frame, rate: .film))
     }
 
+    /// Dragged out along the ruler: it shows on every frame it covers, the
+    /// last one before its end, and only a file with one needs format 5.
+    @Test func aCommentOverAStretchCoversItsFrames() throws {
+        let frame = FrameRate.film.frameDuration
+        let comment = Comment(text: "Too slow", time: Rational(48) * frame, duration: Rational(24) * frame, point: .init(0.5, 0.5))
+        #expect(comment.end == Rational(72) * frame)
+        for (at, shows) in [(47, false), (48, true), (60, true), (71, true), (72, false)] as [(Int64, Bool)] {
+            #expect(comment.isAt(Rational(at) * frame, rate: .film) == shows, "frame \(at)")
+        }
+        var project = Project()
+        project.sequences[0].addComment(comment)
+        let data = try ProjectFormat.encode(project)
+        #expect(String(decoding: data, as: UTF8.self).contains("\"formatVersion\":5"))
+        #expect(try ProjectFormat.decode(data) == project)
+        project.sequences[0].addComment(Comment(text: "Backwards", time: .zero, duration: Rational(-1), point: .init(0, 0)))
+        #expect(project.sequences[0].comments == [comment])
+    }
+
     @Test func theListIsNewestFirst() {
         var sequence = EditSequence(name: "S")
         sequence.addComment(Comment(text: "Old", time: .zero, created: Date(timeIntervalSince1970: 100), point: .init(0, 0)))

@@ -27,7 +27,7 @@ The user, 23 December 2026: AI apps should read the comments and act on them.
 
 - `get_project` lists them, newest first, resolved ones marked. A comment's place is given in pixels from the middle, the measure a clip's `x` and `y` use, so "logo here" can be done with the numbers as they are; a drawn line comes as the box round it (`drawn`).
 - `render_frame` with `comments` draws each frame's open comments on it: "remove this" with a circle round something means nothing without seeing the circle. It is only ever in the picture the AI gets, off unless asked for, and never on a file looked at by `media_id`.
-- `set_comments` leaves comments and changes their words or whether they are resolved, many in a call; `delete` takes `comment_ids`. A new one lands on the playhead's frame and the picture's middle unless told otherwise. A line cannot be drawn through it.
+- `set_comments` leaves comments and changes their words or whether they are resolved, many in a call; `delete` takes `comment_ids`. A new one lands on the playhead's frame and the picture's middle unless told otherwise. A line cannot be drawn through it. `end` makes a new one cover a stretch from `time`, and `get_project` gives it back; a part asked for with `from` and `to` includes those that reach into it.
 - The instructions tell the AI to work from the last comment to the first (comments stay at their times when clips move, so an earlier cut would leave the later ones pointing at other footage), to resolve each one it has done, and to leave open and mention any that is unclear.
 - An AI's change to a comment whose card is open reaches the card, unless the person has begun changing its words, which are kept.
 

@@ -15,7 +15,7 @@ enum VersionHistory {
     /// How many pushes to GitHub the app has had, this one included: the
     /// repo's commit count once the commit that raises it is made. The first
     /// was v0.0.01, the 100th is v0.1.00.
-    static let pushes = 87
+    static let pushes = 88
 
     static var version: String { "\(builds.count)" }
     static var release: String { String(format: "v0.%d.%02d", pushes / 100, pushes % 100) }
@@ -42,6 +42,7 @@ enum VersionHistory {
 
     static let builds: [Build] = [
         .init(date: "23 December 2026", title: "Stitching and AI apps", features: [
+            "Comments over a stretch of time. With the Comment tool (C), drag along the timeline's ruler, and the comment covers what you dragged over. It shows on every frame of it, with a purple band on the ruler, and the list gives its start and end. The ends snap to clips and markers. Drag the playhead's pill to scrub as before.",
             "Colour fields are Twine's: a square of the colour that opens the picker, the hex, and the opacity beside it. The picker shows the project's colours, most used first, and a click takes one.",
             "Transitions have a place of their own under the media. Drag one onto a clip and it goes to the nearer end, or onto the cut there, and shows before you let go. Dropped where there is a transition already, it changes that one's kind and keeps its length. Media and Transitions both fold: click the name.",
             "A transition is a small blue pill along the top of its clips, so the cut under it can be seen and trimmed. The pointer over it shows its name.",

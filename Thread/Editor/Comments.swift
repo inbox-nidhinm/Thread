@@ -43,6 +43,28 @@ extension EditorModel {
         openComment = nil
     }
 
+    /// A new comment over a stretch of the timeline, dragged out along the
+    /// ruler: its card opens for the words at the stretch's start, its pin in
+    /// the picture's middle, or beside any already there on a frame it
+    /// covers, so each can be clicked. A stretch of one frame is a comment
+    /// on it.
+    func beginComment(over stretch: Range<Rational>) {
+        let length = stretch.upperBound - stretch.lowerBound
+        let there = sequence.comments.filter {
+            !$0.isResolved && $0.time < stretch.upperBound && max($0.end, $0.time + rate.frameDuration) > stretch.lowerBound
+        }
+        var point = Comment.Point(0.5, 0.5)
+        while point.x + Theme.commentPinBeside < 1,
+              there.contains(where: { abs($0.point.x - point.x) < Theme.commentPinBeside / 2 && abs($0.point.y - point.y) < Theme.commentPinBeside / 2 }) {
+            point.x += Theme.commentPinBeside
+        }
+        setPlayhead(stretch.lowerBound)
+        openComment = nil
+        commentClosing = false
+        commentDraft = Comment(text: "", time: stretch.lowerBound, duration: length > rate.frameDuration ? length : .zero,
+                               point: point)
+    }
+
     /// Adds the comment being written, if it has words, and lets it go.
     /// Says whether it was added.
     @discardableResult
@@ -410,7 +432,7 @@ private struct CommentRow: View {
             // Its moment first, then its words, then how long ago (the
             // user's order, 12 December 2026), with its states beside that.
             VStack(alignment: .leading, spacing: Theme.space3) {
-                Text(editor.timecode(comment.time))
+                Text(editor.timecode(comment.time) + (comment.hasLength ? " to " + editor.timecode(comment.end) : ""))
                     .monospacedDigit()
                     .font(ThemeFont.caption)
                     .foregroundStyle(Theme.inkTertiary)
